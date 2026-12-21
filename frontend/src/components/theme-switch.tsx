@@ -28,7 +28,7 @@ export function ThemeSwitch() {
           <Palette className='size-[1.15rem]' />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align='end' className='w-56'>
+      <DropdownMenuContent align='end' className='max-h-[75vh] w-56 overflow-y-auto'>
         <DropdownMenuLabel className='text-xs font-semibold tracking-wider text-muted-foreground'>
           国风主题
         </DropdownMenuLabel>

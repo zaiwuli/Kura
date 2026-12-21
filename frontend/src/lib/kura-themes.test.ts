@@ -26,12 +26,12 @@ function createMemoryStorage() {
   }
 }
 
-test('includes all 9 Kura themes across 3 groups', () => {
-  assert.equal(KURA_THEMES.length, 9)
-  assert.equal(KURA_THEME_GROUPS.length, 3)
+test('includes all 11 themes across 4 groups', () => {
+  assert.equal(KURA_THEMES.length, 11)
+  assert.equal(KURA_THEME_GROUPS.length, 4)
   assert.deepEqual(
     KURA_THEME_GROUPS.map((g) => g.themes.length),
-    [3, 3, 3]
+    [3, 3, 3, 2]
   )
   assert.equal(DEFAULT_KURA_THEME, 'dai-amber')
 })
@@ -46,8 +46,14 @@ test('classifies dark and light themes accurately', () => {
     'azure-gold',
     'plum-jade',
     'bamboo-ochre',
+    'classic-dark',
   ])
-  assert.deepEqual(lightIds, ['celadon-gilt', 'moon-mist', 'frost-cinnabar'])
+  assert.deepEqual(lightIds, [
+    'celadon-gilt',
+    'moon-mist',
+    'frost-cinnabar',
+    'classic-light',
+  ])
 })
 
 test('validates theme ids and falls back to dai-amber on invalid values', () => {

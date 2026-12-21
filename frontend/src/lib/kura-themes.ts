@@ -8,8 +8,10 @@ export type KuraThemeId =
   | 'celadon-gilt'
   | 'moon-mist'
   | 'frost-cinnabar'
+  | 'classic-light'
+  | 'classic-dark'
 
-export type KuraThemeGroupId = 'library' | 'mineral' | 'celadon'
+export type KuraThemeGroupId = 'library' | 'mineral' | 'celadon' | 'classic'
 
 export type KuraThemeMeta = {
   id: KuraThemeId
@@ -125,6 +127,27 @@ export const KURA_THEMES: ReadonlyArray<KuraThemeMeta> = [
     accentSecondary: '#B84B39',
     themeColor: '#E7EDF1',
   },
+  // 经典原版
+  {
+    id: 'classic-light',
+    name: '经典 · 浅色',
+    group: 'classic',
+    isDark: false,
+    bgBase: '#FFFFFF',
+    accentPrimary: '#0F172A',
+    accentSecondary: '#D97706',
+    themeColor: '#FFFFFF',
+  },
+  {
+    id: 'classic-dark',
+    name: '经典 · 深色',
+    group: 'classic',
+    isDark: true,
+    bgBase: '#020817',
+    accentPrimary: '#E2E8F0',
+    accentSecondary: '#F59E0B',
+    themeColor: '#0B1020',
+  },
 ] as const
 
 export const KURA_THEME_GROUPS: ReadonlyArray<KuraThemeGroup> = [
@@ -142,6 +165,11 @@ export const KURA_THEME_GROUPS: ReadonlyArray<KuraThemeGroup> = [
     id: 'celadon',
     label: '仙侠清冷',
     themes: KURA_THEMES.filter((t) => t.group === 'celadon'),
+  },
+  {
+    id: 'classic',
+    label: '经典原版',
+    themes: KURA_THEMES.filter((t) => t.group === 'classic'),
   },
 ] as const
 
