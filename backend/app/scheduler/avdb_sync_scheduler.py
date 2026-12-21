@@ -556,30 +556,31 @@ def stream_import_csv(
     allowed_websites: set[str] | None = None,
     batch_size: int = DEFAULT_BATCH_SIZE,
 ) -> tuple[int, int]:
-    """流式读取 CSV 并分批幂等入库，返回 (新增数, 跳过数)。"""
+    """流式读取 CSV 并按批次独立事务幂等入库（避免长事务锁大表），返回 (新增数, 跳过数)。"""
     inserted = 0
     skipped = 0
     batch: list[dict[str, Any]] = []
 
     with csv_path.open("r", encoding="utf-8-sig", newline="") as fh:
         reader = csv.DictReader(fh)
-        with session_scope() as session:
-            for row in reader:
-                mapped = map_csv_row_to_article(row, allowed_websites=allowed_websites)
-                if mapped is None:
-                    skipped += 1
-                    continue
-                batch.append(mapped)
-                if len(batch) >= batch_size:
+        for row in reader:
+            mapped = map_csv_row_to_article(row, allowed_websites=allowed_websites)
+            if mapped is None:
+                skipped += 1
+                continue
+            batch.append(mapped)
+            if len(batch) >= batch_size:
+                with session_scope() as session:
                     added = _flush_batch(session, batch)
-                    inserted += added
-                    skipped += len(batch) - added
-                    batch.clear()
-            if batch:
-                added = _flush_batch(session, batch)
                 inserted += added
                 skipped += len(batch) - added
                 batch.clear()
+        if batch:
+            with session_scope() as session:
+                added = _flush_batch(session, batch)
+            inserted += added
+            skipped += len(batch) - added
+            batch.clear()
     return inserted, skipped
 
 
@@ -670,4 +671,19 @@ def sync_avdb_library(
             except OSError:
                 pass
 
+    summary["saved_count"] = summary["total_inserted"]
+    site_parts = []
+    for site, info in summary["sites"].items():
+        status = info.get("status")
+        if status == "ok":
+            site_parts.append(f"{site}:+{info.get('inserted', 0)}")
+        elif status == "skipped":
+            site_parts.append(f"{site}:跳过")
+        else:
+            site_parts.append(f"{site}:{status}")
+    summary["message"] = (
+        f"AVdb 同步完成（源：{source}，新增 {summary['total_inserted']} 条，"
+        f"跳过 {summary['total_skipped']} 条）"
+        + (f" | {'，'.join(site_parts)}" if site_parts else "")
+    )
     return summary

@@ -15,6 +15,7 @@ from fastapi import Request
 
 from app.api.services.article_service import _apply_keyword_filters, _normalize_search_movie_number
 from app.api.v1 import img_proxy
+from app.migration.setup import ensure_article_title_trgm_index
 from app.scheduler import avdb_sync_scheduler
 
 
@@ -161,6 +162,24 @@ class TestArticleSearch(unittest.TestCase):
         _apply_keyword_filters(fake_query, "ssis001 中文字幕")
         # 应生成 2 次 filter 调用（AND 语义）
         self.assertEqual(fake_query.filter.call_count, 2)
+
+
+class TestTrgmMigrationSavepoint(unittest.TestCase):
+    def test_uses_savepoint_and_swallows_ddl_error(self):
+        fake_session = MagicMock()
+        fake_bind = MagicMock()
+        fake_bind.dialect.name = "postgresql"
+        fake_session.get_bind.return_value = fake_bind
+        nested_cm = MagicMock()
+        nested_cm.__enter__.return_value = None
+        nested_cm.__exit__.return_value = False
+        fake_session.begin_nested.return_value = nested_cm
+        fake_session.execute.side_effect = RuntimeError("permission denied")
+
+        # 无权限时不应抛出异常，且必须通过 begin_nested() 隔离 DDL
+        ensure_article_title_trgm_index(fake_session)
+        fake_session.begin_nested.assert_called_once()
+        fake_session.execute.assert_called_once()
 
 
 if __name__ == "__main__":

@@ -70,13 +70,13 @@ def ensure_article_title_trgm_index(session) -> None:
     if bind is None or bind.dialect.name != 'postgresql':
         return
     try:
-        session.execute(text('CREATE EXTENSION IF NOT EXISTS pg_trgm'))
-        session.execute(
-            text('CREATE INDEX IF NOT EXISTS idx_article_title_trgm ON article USING gin (title gin_trgm_ops)')
-        )
-        session.flush()
+        with session.begin_nested():
+            session.execute(text('CREATE EXTENSION IF NOT EXISTS pg_trgm'))
+            session.execute(
+                text('CREATE INDEX IF NOT EXISTS idx_article_title_trgm ON article USING gin (title gin_trgm_ops)')
+            )
     except Exception as exc:
-        logger.warning(f'创建 pg_trgm 扩展或 article(title) GIN 索引失败，已跳过不阻断启动 | error={exc}')
+        logger.warning(f'创建 pg_trgm 扩展或 article(title) GIN 索引失败，已回滚保存点并跳过 | error={exc}')
 
 
 def upgrade():
