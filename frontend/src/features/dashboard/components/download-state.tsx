@@ -283,7 +283,7 @@ function NightingaleChart({
   data: SectionCount[]
   title?: string
 }) {
-  const { theme } = useTheme()
+  const { resolvedTheme } = useTheme()
   const option = {
     tooltip: {
       trigger: 'item',
@@ -299,7 +299,7 @@ function NightingaleChart({
           value: d.count,
         })),
         label: {
-          color: theme === 'dark' ? '#fff' : '#333',
+          color: resolvedTheme === 'dark' ? '#E8DFCE' : '#253330',
           textBorderWidth: 2,
           fontSize: 14,
           fontWeight: 'bold',
@@ -316,7 +316,7 @@ function NightingaleChart({
 }
 
 export function DownloadDashboard({ data }: { data: DownloadState }) {
-  const isDark = useTheme().theme === 'dark'
+  const isDark = useTheme().resolvedTheme === 'dark'
   const COLORS = isDark ? COLORS_DARK : COLORS_LIGHT
 
   const currentLevel = getLevel(data.download_count)

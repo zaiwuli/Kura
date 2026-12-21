@@ -1,32 +1,78 @@
-import { useEffect } from 'react'
-import { Moon, Sun } from 'lucide-react'
+import { Check, Palette } from 'lucide-react'
+import { KURA_THEME_GROUPS } from '@/lib/kura-themes'
+import { cn } from '@/lib/utils'
 import { useTheme } from '@/context/theme-provider'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 
 export function ThemeSwitch() {
   const { theme, setTheme } = useTheme()
 
-  // Update theme-color meta tag
-  useEffect(() => {
-    const themeColor = theme === 'dark' ? '#020817' : '#fff'
-    const metaThemeColor = document.querySelector("meta[name='theme-color']")
-    if (metaThemeColor) metaThemeColor.setAttribute('content', themeColor)
-  }, [theme])
-
-  const toggleTheme = () => {
-    setTheme(theme === 'dark' ? 'light' : 'dark')
-  }
-
   return (
-    <Button
-      variant="ghost"
-      size="icon"
-      className="scale-95 rounded-full"
-      onClick={toggleTheme}
-      aria-label="Toggle theme"
-    >
-      <Sun className="size-[1.2rem] rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
-      <Moon className="absolute size-[1.2rem] rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
-    </Button>
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant='ghost'
+          size='icon'
+          className='scale-95 rounded-full'
+          aria-label='切换国风主题'
+        >
+          <Palette className='size-[1.15rem]' />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align='end' className='w-56'>
+        <DropdownMenuLabel className='text-xs font-semibold tracking-wider text-muted-foreground'>
+          国风主题
+        </DropdownMenuLabel>
+        {KURA_THEME_GROUPS.map((group, groupIndex) => (
+          <DropdownMenuGroup key={group.id}>
+            {groupIndex > 0 && <DropdownMenuSeparator />}
+            <DropdownMenuLabel className='py-1 text-[11px] font-medium text-muted-foreground/80'>
+              {group.label}
+            </DropdownMenuLabel>
+            {group.themes.map((item) => {
+              const active = theme === item.id
+              return (
+                <DropdownMenuItem
+                  key={item.id}
+                  onSelect={() => setTheme(item.id)}
+                  className={cn(
+                    'flex items-center justify-between gap-2 rounded-md px-2 py-1.5',
+                    active && 'bg-accent text-accent-foreground'
+                  )}
+                >
+                  <span className='flex items-center gap-2.5'>
+                    <span
+                      className='flex items-center gap-1 rounded-full border border-border/80 px-1.5 py-1'
+                      style={{ backgroundColor: item.bgBase }}
+                      aria-hidden='true'
+                    >
+                      <span
+                        className='size-2.5 rounded-full'
+                        style={{ backgroundColor: item.accentPrimary }}
+                      />
+                      <span
+                        className='size-2.5 rounded-full'
+                        style={{ backgroundColor: item.accentSecondary }}
+                      />
+                    </span>
+                    <span className='text-sm'>{item.name}</span>
+                  </span>
+                  {active && <Check className='size-4 text-primary' />}
+                </DropdownMenuItem>
+              )
+            })}
+          </DropdownMenuGroup>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

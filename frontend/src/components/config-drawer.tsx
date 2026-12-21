@@ -9,9 +9,7 @@ import { IconMobileBottomNav } from '@/assets/custom/icon-mobile-bottom-nav'
 import { IconMobileSidebar } from '@/assets/custom/icon-mobile-sidebar'
 import { IconSidebarFloating } from '@/assets/custom/icon-sidebar-floating'
 import { IconSidebarSidebar } from '@/assets/custom/icon-sidebar-sidebar'
-import { IconThemeDark } from '@/assets/custom/icon-theme-dark'
-import { IconThemeLight } from '@/assets/custom/icon-theme-light'
-import { IconThemeSystem } from '@/assets/custom/icon-theme-system'
+import { KURA_THEME_GROUPS, type KuraThemeId } from '@/lib/kura-themes'
 import { cn } from '@/lib/utils'
 import { useDirection } from '@/context/direction-provider'
 import {
@@ -19,11 +17,7 @@ import {
   type MobileNavigation,
   useLayout,
 } from '@/context/layout-provider'
-import {
-  ACCENT_COLOR_OPTIONS,
-  type AccentColor,
-  useTheme,
-} from '@/context/theme-provider'
+import { useTheme } from '@/context/theme-provider'
 import { useIsMobile } from '@/hooks/use-mobile.tsx'
 import { Button } from '@/components/ui/button'
 import {
@@ -75,7 +69,6 @@ export function ConfigDrawer() {
         </SheetHeader>
         <div className='space-y-6 overflow-y-auto px-4'>
           <ThemeConfig />
-          <AccentColorConfig />
           <MobileNavigationConfig />
           <SidebarConfig />
           <LayoutConfig />
@@ -188,97 +181,71 @@ function ThemeConfig() {
   return (
     <div>
       <SectionTitle
-        title='主题'
+        title='国风主题'
         showReset={theme !== defaultTheme}
         onReset={() => setTheme(defaultTheme)}
       />
       <Radio
         value={theme}
-        onValueChange={setTheme}
-        className='grid w-full max-w-md grid-cols-3 gap-4'
-        aria-label='Select theme preference'
+        onValueChange={(value) => setTheme(value as KuraThemeId)}
+        className='space-y-3'
+        aria-label='选择国风主题'
         aria-describedby='theme-description'
       >
-        {[
-          {
-            value: 'system',
-            label: '系统',
-            icon: IconThemeSystem,
-          },
-          {
-            value: 'light',
-            label: '明亮',
-            icon: IconThemeLight,
-          },
-          {
-            value: 'dark',
-            label: '暗黑',
-            icon: IconThemeDark,
-          },
-        ].map((item) => (
-          <RadioGroupItem key={item.value} item={item} isTheme />
+        {KURA_THEME_GROUPS.map((group) => (
+          <div key={group.id} className='space-y-1.5'>
+            <div className='text-[11px] font-medium text-muted-foreground'>
+              {group.label}
+            </div>
+            <div className='grid w-full max-w-md grid-cols-3 gap-2.5'>
+              {group.themes.map((option) => (
+                <Item
+                  key={option.id}
+                  value={option.id}
+                  className='group outline-none transition duration-200 ease-in'
+                  aria-label={`选择${option.name}主题`}
+                >
+                  <div
+                    className={cn(
+                      'relative flex h-12 items-center justify-center gap-1.5 rounded-[8px] border border-border ring-[1px] ring-border',
+                      'group-data-[state=checked]:shadow-sm group-data-[state=checked]:ring-2 group-data-[state=checked]:ring-primary',
+                      'group-focus-visible:ring-2'
+                    )}
+                    style={{ backgroundColor: option.bgBase }}
+                  >
+                    <CircleCheck
+                      className={cn(
+                        'size-4 fill-primary stroke-primary-foreground',
+                        'group-data-[state=unchecked]:hidden',
+                        'absolute top-0 right-0 translate-x-1/3 -translate-y-1/3'
+                      )}
+                      aria-hidden='true'
+                    />
+                    <span
+                      className='size-4 rounded-full border border-black/15'
+                      style={{ backgroundColor: option.accentPrimary }}
+                      aria-hidden='true'
+                    />
+                    <span
+                      className='size-4 rounded-full border border-black/15'
+                      style={{ backgroundColor: option.accentSecondary }}
+                      aria-hidden='true'
+                    />
+                  </div>
+                  <div
+                    className='mt-1 text-center text-[11px] leading-tight text-foreground'
+                    aria-live='polite'
+                  >
+                    {option.name}
+                  </div>
+                </Item>
+              ))}
+            </div>
+          </div>
         ))}
       </Radio>
       <div id='theme-description' className='sr-only'>
-        选择根据系统、明亮、暗黑主题
-      </div>
-    </div>
-  )
-}
-
-function AccentColorConfig() {
-  const { defaultAccent, accent, setAccent, resetAccent } = useTheme()
-
-  return (
-    <div>
-      <SectionTitle
-        title='强调色'
-        showReset={accent !== defaultAccent}
-        onReset={resetAccent}
-      />
-      <Radio
-        value={accent}
-        onValueChange={(value) => setAccent(value as AccentColor)}
-        className='grid w-full max-w-md grid-cols-3 gap-4'
-        aria-label='选择强调色'
-        aria-describedby='accent-color-description'
-      >
-        {ACCENT_COLOR_OPTIONS.map((option) => (
-          <Item
-            key={option.value}
-            value={option.value}
-            className='group outline-none transition duration-200 ease-in'
-            aria-label={`选择${option.label}强调色`}
-          >
-            <div
-              className={cn(
-                'relative flex h-12 items-center justify-center rounded-[6px] border border-border bg-card ring-[1px] ring-border',
-                'group-data-[state=checked]:shadow-sm group-data-[state=checked]:ring-primary',
-                'group-focus-visible:ring-2'
-              )}
-            >
-              <CircleCheck
-                className={cn(
-                  'size-5 fill-primary stroke-primary-foreground',
-                  'group-data-[state=unchecked]:hidden',
-                  'absolute top-0 right-0 translate-x-1/2 -translate-y-1/2'
-                )}
-                aria-hidden='true'
-              />
-              <span
-                className='size-6 rounded-full border border-black/10 dark:border-white/15'
-                style={{ backgroundColor: option.swatch }}
-                aria-hidden='true'
-              />
-            </div>
-            <div className='mt-1 text-xs' aria-live='polite'>
-              {option.label}
-            </div>
-          </Item>
-        ))}
-      </Radio>
-      <div id='accent-color-description' className='sr-only'>
-        选择界面强调色
+        在九套国风配色主题之间进行选择
       </div>
     </div>
   )
