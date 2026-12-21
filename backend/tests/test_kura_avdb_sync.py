@@ -119,6 +119,41 @@ class TestAvdbSyncScheduler(unittest.TestCase):
             self.assertEqual(result["sites"]["sehuatang"]["status"], "skipped")
             mock_download.assert_not_called()
 
+    def test_avdb_real_schema_mappings(self):
+        # 1. rejected=True 跳过
+        rejected_row = {"tid": "1", "website": "ltx", "title": "SSIS-001 test", "rejected": "True"}
+        self.assertIsNone(avdb_sync_scheduler.map_csv_row_to_article(rejected_row))
+
+        # 2. number 多番号回退 + ed2k 分流去重 + original_images 回退 + size_bytes 折算兜底
+        row = {
+            "tid": "999",
+            "website": "ltxjav",
+            "title": "无番号标题",
+            "match_number": "",
+            "number": "SSIS-001,SSIS-002",
+            "magnet": '["magnet:?xt=urn:btih:111", "ED2K://|file|a.mp4|100|abc|/", "magnet:?xt=urn:btih:111"]',
+            "edk": "ed2k://|file|b.mp4|200|def|/",
+            "preview_images": "",
+            "original_images": "https://orig.example.com/1.jpg,https://orig.example.com/2.jpg",
+            "size": "0",
+            "size_bytes": str(2048 * 1024 * 1024),
+            "rejected": "0",
+            "section": "jav",
+        }
+        mapped = avdb_sync_scheduler.map_csv_row_to_article(row)
+        self.assertIsNotNone(mapped)
+        self.assertEqual(mapped["match_number"], "SSIS-001")
+        self.assertEqual(mapped["magnet"], ["magnet:?xt=urn:btih:111"])
+        self.assertEqual(
+            mapped["edk"],
+            ["ED2K://|file|a.mp4|100|abc|/", "ed2k://|file|b.mp4|200|def|/"],
+        )
+        self.assertEqual(
+            mapped["preview_images"],
+            ["https://orig.example.com/1.jpg", "https://orig.example.com/2.jpg"],
+        )
+        self.assertEqual(mapped["size"], 2048)
+
 
 class TestImgProxy(unittest.TestCase):
     def test_normalize_and_dynamic_referer_with_retry(self):

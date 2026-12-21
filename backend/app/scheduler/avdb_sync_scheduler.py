@@ -459,9 +459,37 @@ def _parse_string_list(raw: Any) -> list[str]:
     return [part.strip() for part in text.split(",") if part.strip() and part.strip().upper() != "NULL"]
 
 
+def _is_truthy(raw: Any) -> bool:
+    if isinstance(raw, bool):
+        return raw
+    return str(raw or "").strip().lower() in {"true", "1", "yes", "t"}
+
+
+def _split_magnet_and_edk(raw_magnet: Any, raw_edk: Any) -> tuple[list[str], list[str]]:
+    """合并解析 magnet 与 edk 两列，将 ed2k:// 分流至 edk 列表，其余留在 magnet，去重保序。"""
+    magnets: list[str] = []
+    edks: list[str] = []
+    seen_magnet: set[str] = set()
+    seen_edk: set[str] = set()
+
+    for item in _parse_string_list(raw_magnet) + _parse_string_list(raw_edk):
+        if item.lower().startswith("ed2k://"):
+            if item not in seen_edk:
+                seen_edk.add(item)
+                edks.append(item)
+        else:
+            if item not in seen_magnet:
+                seen_magnet.add(item)
+                magnets.append(item)
+    return magnets, edks
+
+
 def map_csv_row_to_article(row: dict[str, Any], allowed_websites: set[str] | None = None) -> dict[str, Any] | None:
     """将 AVdb CSV 单行映射为 immortal Article 表插入字典，并安全截断超长列。"""
     norm_row = {str(k or "").strip().lstrip("\ufeff").lower(): v for k, v in row.items()}
+    if _is_truthy(norm_row.get("rejected")):
+        return None
+
     tid = _parse_int(norm_row.get("tid"))
     if not tid:
         return None
@@ -480,6 +508,11 @@ def map_csv_row_to_article(row: dict[str, Any], allowed_websites: set[str] | Non
 
     match_number = _truncate(norm_row.get("match_number"), ARTICLE_COLUMN_MAX_LENGTHS["match_number"])
     if not match_number:
+        raw_number = str(norm_row.get("number") or "").strip()
+        if raw_number:
+            first_number = next((part.strip() for part in raw_number.split(",") if part.strip()), "")
+            match_number = _truncate(first_number, ARTICLE_COLUMN_MAX_LENGTHS["match_number"])
+    if not match_number:
         extracted = extract_primary_movie_number(title)
         match_number = _truncate(extracted, ARTICLE_COLUMN_MAX_LENGTHS["match_number"])
 
@@ -490,6 +523,15 @@ def map_csv_row_to_article(row: dict[str, Any], allowed_websites: set[str] | Non
     size = _parse_int(norm_row.get("size"))
     if size is not None and size < 0:
         size = None
+    if size is None or size <= 0:
+        size_bytes = _parse_int(norm_row.get("size_bytes"))
+        if size_bytes is not None and size_bytes > 0:
+            size = (size_bytes + 512 * 1024) // (1024 * 1024)
+
+    magnets, edks = _split_magnet_and_edk(norm_row.get("magnet"), norm_row.get("edk"))
+    preview_images = _parse_string_list(norm_row.get("preview_images"))
+    if not preview_images:
+        preview_images = _parse_string_list(norm_row.get("original_images"))
 
     return {
         "tid": tid,
@@ -497,9 +539,9 @@ def map_csv_row_to_article(row: dict[str, Any], allowed_websites: set[str] | Non
         "title": title,
         "match_number": match_number,
         "publish_date": _parse_date(norm_row.get("publish_date")),
-        "magnet": _parse_string_list(norm_row.get("magnet")),
-        "edk": _parse_string_list(norm_row.get("edk")),
-        "preview_images": _parse_string_list(norm_row.get("preview_images")),
+        "magnet": magnets,
+        "edk": edks,
+        "preview_images": preview_images,
         "detail_url": detail_url,
         "size": size,
         "section": section,
