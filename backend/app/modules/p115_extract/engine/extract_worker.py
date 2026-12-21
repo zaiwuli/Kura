@@ -65,6 +65,7 @@ class LocalExtractResult:
     max_dict_mb: float = 0.0
     staging_bytes: int = 0
     extracted_files: int = 0
+    extracted_file_paths: list[str] = field(default_factory=list)
     error_message: str = ""
 
 
@@ -440,12 +441,17 @@ def run_local_extract(
 
             final_size = get_directory_size(out_dir)
             name_mapping = apply_long_name_mapping(out_dir)
-            file_count = sum(1 for _dp, _dn, fns in os.walk(out_dir) for _f in fns)
+            extracted_file_paths = [
+                str((Path(dp) / f).relative_to(out_dir)).replace("\\", "/")
+                for dp, _dn, fns in os.walk(out_dir)
+                for f in fns
+            ]
             return LocalExtractResult(
                 ok=True,
                 output_dir=str(out_dir),
                 name_mapping=name_mapping,
                 max_dict_mb=dict_mb,
                 staging_bytes=final_size,
-                extracted_files=file_count,
+                extracted_files=len(extracted_file_paths),
+                extracted_file_paths=extracted_file_paths,
             )

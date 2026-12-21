@@ -454,7 +454,11 @@ class P115FallbackService:
                 download_dir.mkdir(parents=True, exist_ok=True)
                 downloaded_paths: list[Path] = []
                 for vol in volume_entries:
-                    vol_pc = vol.pickcode or pickcode
+                    if not vol.pickcode:
+                        raise P115RemoteError(
+                            f"分卷「{vol.name}」(fid={vol.fid}) 缺少 pickcode，已中止下载以避免重复下载首卷"
+                        )
+                    vol_pc = vol.pickcode
                     dl_url = self.gateway.execute(
                         priority,
                         lambda client, pc=vol_pc: client.get_download_url(pc),
@@ -560,7 +564,7 @@ class P115FallbackService:
                 output_cid=target_cid,
                 output_path=output_path,
                 work_path=str(work_dir),
-                files=list(last_result.extracted_files or []),
+                files=list(last_result.extracted_file_paths or []),
                 name_mapping=last_result.name_mapping,
                 now_fn=self._now,
                 priority=priority,

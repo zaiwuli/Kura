@@ -76,14 +76,17 @@ def sanitize_work_path(path: str) -> str:
     return f"work:/{name}" if name else "work:/"
 
 
+_HOST_ABS_PREFIXES = ("/tmp/", "/var/", "/home/", "/data/", "/app/", "/opt/", "/mnt/")
+
+
 def _sanitize_file_entries(files: list[str] | None) -> list[str]:
     result: list[str] = []
     for item in files or []:
         text = str(item or "").replace("\\", "/").strip()
         if not text:
             continue
-        # 禁止宿主机盘符或绝对系统路径泄漏
-        if re.match(r"^[A-Za-z]:/", text) or text.startswith("/tmp/") or text.startswith("/var/") or text.startswith("/home/"):
+        # 禁止宿主机盘符或常见容器/NAS 绝对系统路径泄漏
+        if re.match(r"^[A-Za-z]:/", text) or text.startswith(_HOST_ABS_PREFIXES):
             result.append(sanitize_work_path(text))
         else:
             result.append(text.lstrip("/"))

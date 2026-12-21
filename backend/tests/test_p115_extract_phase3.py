@@ -488,7 +488,12 @@ class TestMultipartFallbackAndHandoff(_BaseDBTestCase):
             def _fake_extract(archive_path: Path, out_dir: Path, **kwargs):
                 out_dir.mkdir(parents=True, exist_ok=True)
                 (out_dir / "ep1.mkv").write_bytes(b"video")
-                return LocalExtractResult(ok=True, extracted_files=["ep1.mkv"], name_mapping={})
+                return LocalExtractResult(
+                    ok=True,
+                    extracted_files=1,
+                    extracted_file_paths=["ep1.mkv"],
+                    name_mapping={},
+                )
 
             fallback = P115FallbackService(
                 gateway=self.gateway,
@@ -510,6 +515,69 @@ class TestMultipartFallbackAndHandoff(_BaseDBTestCase):
                 ],
             )
             self.assertEqual(len(self.client.uploaded), 1)
+            manifest_id = res["postprocess"]["manifest_id"]
+            self.assertTrue(manifest_id)
+            manifest = get_handoff_manifest(manifest_id)
+            self.assertIsNotNone(manifest)
+            self.assertEqual(manifest["files"], ["ep1.mkv"])
+
+    def test_fallback_rejects_multipart_volume_missing_pickcode(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with self.session_scope() as session:
+                session.add(
+                    Config(
+                        key=StorageEnum.P115.value,
+                        content=json.dumps({"local_temp_dir": tmpdir}),
+                    )
+                )
+                session.add(
+                    Config(
+                        key=SETTINGS_CONFIG_KEY,
+                        content=json.dumps({"flatten_enabled": False, "source_policy": "keep"}),
+                    )
+                )
+                task = P115ExtractTask(
+                    identity="id-mp-missing-pc",
+                    file_name="series.part1.rar",
+                    fid="vp1",
+                    cid="cid-mp",
+                    pickcode="pc1",
+                    size_bytes=2048,
+                    status=ExtractTaskStatus.LOCAL_QUEUED.value,
+                    output_cid="out-root",
+                    output_path="/2026-12-21/series",
+                )
+                session.add(task)
+                session.flush()
+                tid = task.id
+
+            self.client.files = {
+                "cid-mp": [
+                    RemoteFileEntry(fid="vp1", cid="cid-mp", name="series.part1.rar", path="/series.part1.rar", size=1024, pickcode="pc1"),
+                    RemoteFileEntry(fid="vp2", cid="cid-mp", name="series.part2.rar", path="/series.part2.rar", size=1024, pickcode=""),
+                ]
+            }
+            downloaded: list[tuple[str, str]] = []
+
+            def _fake_downloader(url: str, target_path: Path) -> int:
+                target_path.parent.mkdir(parents=True, exist_ok=True)
+                target_path.write_bytes(b"part")
+                downloaded.append((url, target_path.name))
+                return 4
+
+            fallback = P115FallbackService(
+                gateway=self.gateway,
+                session_provider=self.session_scope,
+                downloader=_fake_downloader,
+            )
+            with mock.patch("app.modules.p115_extract.services.fallback_service._notify"):
+                res = fallback.execute_local_fallback(tid)
+
+            self.assertFalse(res["ok"])
+            self.assertEqual(res["status"], ExtractTaskStatus.FAILED.value)
+            self.assertIn("series.part2.rar", res["message"])
+            self.assertIn("pickcode", res["message"])
+            self.assertEqual(downloaded, [("https://example.test/dl/pc1", "series.part1.rar")])
 
     def test_handoff_atomic_write_sanitize_and_cleanup(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -523,7 +591,14 @@ class TestMultipartFallbackAndHandoff(_BaseDBTestCase):
                 output_cid="out-1",
                 output_path="/2026-12-21/demo",
                 work_path="/var/lib/kura/tmp/task-42",
-                files=["movie.mkv", "/tmp/kura-p115-extract/task-42/note.txt"],
+                files=[
+                    "movie.mkv",
+                    "/tmp/kura-p115-extract/task-42/note.txt",
+                    "/data/kura/task-42/a.mkv",
+                    "/app/work/task-42/b.mkv",
+                    "/opt/cache/task-42/c.mkv",
+                    "/mnt/nas/task-42/d.mkv",
+                ],
                 name_mapping={"a" * 300: "a~1234.mkv"},
                 base_dir=base,
                 now=now,
@@ -533,6 +608,9 @@ class TestMultipartFallbackAndHandoff(_BaseDBTestCase):
             self.assertTrue(m["output"]["work_ref"].startswith("work:/task-42"))
             self.assertNotIn("/var/lib/kura", json.dumps(m))
             self.assertTrue(m["files"][1].startswith("work:/task-42"))
+            for idx, prefix in enumerate(("/data/", "/app/", "/opt/", "/mnt/"), start=2):
+                self.assertTrue(m["files"][idx].startswith("work:/task-42"))
+                self.assertNotIn(prefix, m["files"][idx])
 
             # 读取列表与详情 + 拦截非法穿越 ID
             items = list_handoff_manifests(base_dir=base)
