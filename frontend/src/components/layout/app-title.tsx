@@ -3,14 +3,10 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from '@/components/ui/sidebar'
-import { useUIStore } from '@/stores/ui-store'
 
 const brandLogo = `${import.meta.env.BASE_URL}kura_icon_64.png?v=20261221-cn`
 
 export function AppTitle() {
-  const routeNamingMode = useUIStore((s) => s.routeNamingMode)
-  const isSimple = routeNamingMode === 'simple'
-
   return (
     <SidebarMenu>
       <SidebarMenuItem>
@@ -30,10 +26,10 @@ export function AppTitle() {
             </div>
             <div className='grid flex-1 text-left leading-none group-data-[collapsible=icon]:hidden'>
               <span className='truncate text-[15px] font-semibold tracking-[0.12em] text-sidebar-foreground'>
-                {isSimple ? '归藏 Kura' : '归藏'}
+                归藏
               </span>
               <span className='mt-1 truncate text-[11px] text-sidebar-foreground/65'>
-                {isSimple ? '私有资源归档库' : '山海归卷，万象藏珍'}
+                山海归卷，万象藏珍
               </span>
             </div>
           </div>
