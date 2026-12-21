@@ -1,4 +1,4 @@
-﻿import { request } from '@/api/request.ts'
+import { request } from '@/api/request.ts'
 
 export interface CastSubscribeSummary {
   id: number
@@ -25,7 +25,7 @@ export interface Cast {
   subscribe?: CastSubscribeSummary | null
 }
 
-export interface CastSearchParams {
+interface CastSearchParams {
   page: number
   pageSize: number
   keyword?: string
@@ -51,7 +51,7 @@ export function searchCasts(params: CastSearchParams) {
   })
 }
 
-export interface CastNetworkSearchResult {
+interface CastNetworkSearchResult {
   keyword: string
   usedKeyword?: string
   attemptedKeywords?: string[]

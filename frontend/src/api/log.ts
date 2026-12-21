@@ -1,6 +1,6 @@
 import { request } from '@/api/request.ts'
 
-export interface LogFilter {
+interface LogFilter {
   page_size?: number
   before_line_no?: number
   after_line_no?: number
@@ -11,7 +11,7 @@ export interface LogEntry {
   text: string
 }
 
-export interface LogPage {
+interface LogPage {
   items: LogEntry[]
   total_lines: number
   page_size: number

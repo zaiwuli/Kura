@@ -188,14 +188,18 @@ export function P115ExtractPage() {
   }, [])
 
   useEffect(() => {
+    // 挂载时拉取初始数据，属外部数据同步
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadBase()
   }, [loadBase])
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 状态筛选变化时重新拉取任务列表
     void loadTasks(statusFilter)
   }, [loadTasks, statusFilter])
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 挂载时拉取初始数据
     void loadManifests()
   }, [loadManifests])
 

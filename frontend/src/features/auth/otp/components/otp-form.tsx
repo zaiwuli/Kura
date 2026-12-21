@@ -40,6 +40,7 @@ export function OtpForm({ className, ...props }: OtpFormProps) {
     defaultValues: { otp: '' },
   })
 
+  // eslint-disable-next-line react-hooks/incompatible-library -- RHF watch 无法被 React Compiler 安全记忆化
   const otp = form.watch('otp')
 
   function onSubmit(data: z.infer<typeof formSchema>) {

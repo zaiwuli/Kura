@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -171,6 +171,8 @@ export function ServerLogDialog() {
 
   useEffect(() => {
     if (!open) return
+    // 打开时按当前移动端状态初始化折叠，属外部状态同步
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setControlsCollapsed(isMobile)
   }, [open, isMobile])
 
@@ -299,6 +301,8 @@ export function ServerLogDialog() {
   useEffect(() => {
     if (!open) return
 
+    // 打开时拉取最新日志并启动轮询，属外部数据同步
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadLatestLogs(true)
     const timer = setInterval(() => {
       void refreshLogs()

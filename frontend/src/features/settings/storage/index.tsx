@@ -66,6 +66,8 @@ export function SettingsStorage() {
   }, [])
 
   useEffect(() => {
+    // 挂载时拉取初始数据，属外部数据同步
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadData()
   }, [loadData])
 

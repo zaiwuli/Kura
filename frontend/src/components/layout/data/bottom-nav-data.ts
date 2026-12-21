@@ -21,7 +21,7 @@ import {
 } from 'lucide-react'
 import { useUIStore } from '@/stores/ui-store'
 
-export const fantasyMainNavItems = [
+const fantasyMainNavItems = [
   {
     id: 'dashboard',
     label: '观星台',
@@ -43,7 +43,7 @@ export const fantasyMainNavItems = [
   { id: 'rank-overview', url: '/rank/movie', label: '天榜', icon: Trophy },
 ]
 
-export const simpleMainNavItems = [
+const simpleMainNavItems = [
   {
     id: 'dashboard',
     label: '总览',
@@ -65,7 +65,7 @@ export const simpleMainNavItems = [
   { id: 'rank-overview', url: '/rank/movie', label: '排行', icon: Trophy },
 ]
 
-export const fantasyMoreMenuItems = [
+const fantasyMoreMenuItems = [
   {
     title: '天机阁',
     items: [
@@ -137,7 +137,7 @@ export const fantasyMoreMenuItems = [
   },
 ]
 
-export const simpleMoreMenuItems = [
+const simpleMoreMenuItems = [
   {
     title: '工具',
     items: [

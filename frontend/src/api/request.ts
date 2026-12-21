@@ -2,7 +2,7 @@ import type { AxiosRequestConfig } from 'axios'
 import { toast } from 'sonner'
 import axios from './axios'
 
-export interface ApiResponse<T> {
+interface ApiResponse<T> {
   code: number
   message: string
   data: T

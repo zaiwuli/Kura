@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import * as z from 'zod'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -214,11 +214,8 @@ export default function TaskManager() {
     name: 'push_enable',
   })
 
-  useEffect(() => {
-    if (!isFormOpen || !pushEnabled) {
-      setIsTemplateHelpOpen(false)
-    }
-  }, [isFormOpen, pushEnabled])
+  // 表单关闭或推送未启用时派生为不显示帮助，不必再 effect 里复位状态
+  const templateHelpOpen = isTemplateHelpOpen && isFormOpen && !!pushEnabled
 
   const selectedTaskFunc = useMemo(
     () => taskFunctions?.find((item) => item.func_name === selectedFunc),
@@ -695,7 +692,7 @@ export default function TaskManager() {
                           </Button>
                         </div>
 
-                        {isTemplateHelpOpen && (
+                        {templateHelpOpen && (
                           <div className='max-h-96 touch-pan-y space-y-4 overflow-y-auto overscroll-contain rounded-md border bg-background/95 p-4 text-sm shadow-sm'>
                             <div className='space-y-1'>
                               <p className='font-medium'>可用字段说明</p>

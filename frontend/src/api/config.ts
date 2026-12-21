@@ -5,7 +5,7 @@ export interface SavePath {
   label: string
 }
 
-export interface Downloader {
+interface Downloader {
   id: string
   save_paths: SavePath[]
 }

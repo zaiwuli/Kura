@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { addDays, format } from 'date-fns'
 import { useQuery } from '@tanstack/react-query'
 import { CheckCircle2, Clock } from 'lucide-react'
@@ -83,6 +83,8 @@ export function ArticlesTable() {
   })
 
   useEffect(() => {
+    // 搜索词变化时回到第一页，属跨字段状态同步
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setFilter((prev) => ({ ...prev, page: 1 }))
   }, [debouncedKeyword])
 
@@ -130,6 +132,8 @@ export function ArticlesTable() {
   useEffect(() => {
     const sectionNames = new Set((sections ?? []).map((item) => item.name))
     if (filter.section !== 'ALL' && !sectionNames.has(filter.section)) {
+      // 选项树变化导致当前筛选失效时复位，属外部数据同步
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setFilter((prev) => ({
         ...prev,
         section: 'ALL',

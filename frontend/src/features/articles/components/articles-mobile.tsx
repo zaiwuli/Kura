@@ -147,7 +147,10 @@ export function ArticlesMobile() {
     })
   }
 
-  const articles = data?.pages.flatMap((page) => page.items) || []
+  const articles = useMemo(
+    () => data?.pages.flatMap((page) => page.items) || [],
+    [data?.pages]
+  )
   const total = data?.pages[0]?.total || 0
 
   const openDownloadDialog = (articleId: number) => {

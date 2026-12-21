@@ -12,7 +12,7 @@ export interface ArgRule {
   placeholder?: string
 }
 
-export interface TaskFunc {
+interface TaskFunc {
   func_name: string
   func_label: string
   func_args: string[]
@@ -31,27 +31,27 @@ export interface Task {
   push_message_template: string | null
 }
 
-export interface TaskDirectoryItem {
+interface TaskDirectoryItem {
   name: string
   path: string
 }
 
-export interface TaskDirectoryBrowseResult {
+interface TaskDirectoryBrowseResult {
   current_path: string
   parent_path: string | null
   items: TaskDirectoryItem[]
 }
 
-export interface TaskRunningResult {
+interface TaskRunningResult {
   task_ids: number[]
 }
 
-export interface TaskLogFilter {
+interface TaskLogFilter {
   page: number
   pageSize: number
   task_func: string
 }
-export interface TaskLog {
+interface TaskLog {
   id: number
   task_name: string
   task_func: string
@@ -64,7 +64,7 @@ export interface TaskLog {
   error: string
   create_time: string
 }
-export interface TaskLogResult {
+interface TaskLogResult {
   total: number
   items: TaskLog[]
 }

@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { getCookie, setCookie } from '@/lib/cookies'
 
-export type ImageMode = 'show' | 'blur' | 'hide'
+type ImageMode = 'show' | 'blur' | 'hide'
 const DEFAULT_IMAGE_MODE = 'hide'
 const IMAGE_CSS_NAME = 'data-image-mode'
 const IMAGE_COOKIE_NAME = 'image-mode'

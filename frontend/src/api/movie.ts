@@ -1,4 +1,4 @@
-﻿import { type Cast } from '@/api/cast.ts'
+import { type Cast } from '@/api/cast.ts'
 import { request } from '@/api/request.ts'
 
 export type SubscribeStatus =
@@ -30,13 +30,13 @@ export interface Movie {
   in_library?: boolean
 }
 
-export interface MovieSearchParams {
+interface MovieSearchParams {
   page: number
   pageSize: number
   keyword?: string
 }
 
-export interface MovieSearchResult {
+interface MovieSearchResult {
   items: Movie[]
   total: number
   hasMore: boolean
@@ -44,7 +44,7 @@ export interface MovieSearchResult {
   pageSize: number
 }
 
-export interface MovieRecommendParams {
+interface MovieRecommendParams {
   page: number
   pageSize: number
 }
@@ -57,7 +57,7 @@ export interface MovieFrequencyStatItem {
   subscribe?: import('@/api/cast.ts').CastSubscribeSummary | null
 }
 
-export interface MovieFrequencyStats {
+interface MovieFrequencyStats {
   actors: MovieFrequencyStatItem[]
   producers: MovieFrequencyStatItem[]
   series: MovieFrequencyStatItem[]
@@ -75,7 +75,7 @@ export function searchMovies(params: MovieSearchParams) {
   })
 }
 
-export interface MovieNetworkSearchResult {
+interface MovieNetworkSearchResult {
   keyword: string
   found: boolean
   savedCount: number

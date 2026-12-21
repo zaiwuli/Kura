@@ -1,4 +1,4 @@
-﻿import axios from './axios'
+import axios from './axios'
 import { request } from './request'
 
 export interface Article {
@@ -52,7 +52,7 @@ export interface WebsiteCategoryTree {
   sections?: Section[]
 }
 
-export interface UploadResult {
+interface UploadResult {
   inserted: number
   skipped: number
 }

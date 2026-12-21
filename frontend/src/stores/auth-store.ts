@@ -1,8 +1,8 @@
 import { create } from 'zustand'
 import { getCookie, setCookie, removeCookie } from '@/lib/cookies'
 
-export const ACCESS_TOKEN = 'jwt_token'
-export const USERNAME = 'user'
+const ACCESS_TOKEN = 'jwt_token'
+const USERNAME = 'user'
 
 interface AuthState {
   auth: {

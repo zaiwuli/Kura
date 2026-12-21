@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   Copy,
   Image as ImageIcon,
@@ -50,11 +50,13 @@ export function ArticleCard({
     [article.img_list]
   )
   const [activeImageIndex, setActiveImageIndex] = useState(0)
-  const titleSegments = splitHighlightSegments(article.title, highlightTerms)
-
-  useEffect(() => {
+  const [prevArticleId, setPrevArticleId] = useState(article.id)
+  // 切换文章时回到第一张图（render 期调整状态，避免 effect 级联渲染）
+  if (article.id !== prevArticleId) {
+    setPrevArticleId(article.id)
     setActiveImageIndex(0)
-  }, [article.id])
+  }
+  const titleSegments = splitHighlightSegments(article.title, highlightTerms)
 
   const currentImage = images[activeImageIndex]
   const allImagesFailed = images.length > 0 && activeImageIndex >= images.length

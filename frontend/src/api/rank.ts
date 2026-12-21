@@ -3,7 +3,7 @@ import { type Movie } from '@/api/movie.ts'
 import { request } from '@/api/request.ts'
 import type { LibraryFilterValue } from '@/features/rank/movie/rank-filter.tsx'
 
-export interface RankMovieInfo {
+interface RankMovieInfo {
   sync_time: string
   movies?: Movie[]
   page: number
@@ -12,7 +12,7 @@ export interface RankMovieInfo {
   totalPages: number
 }
 
-export interface RankCastInfo {
+interface RankCastInfo {
   sync_time: string
   casts?: Cast[]
 }

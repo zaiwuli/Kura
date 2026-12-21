@@ -1,24 +1,24 @@
-﻿import type { Cast } from '@/api/cast.ts'
+import type { Cast } from '@/api/cast.ts'
 import { type Movie } from '@/api/movie.ts'
 import { request } from '@/api/request.ts'
 
 export type SubscribeStatus = 'active' | 'paused' | 'completed' | 'canceled'
 
-export interface SubscribeParam {
+interface SubscribeParam {
   movie_id: number
   filter_id?: number
   priority_id?: number
   pre_download_enabled?: boolean
 }
 
-export interface SubscribeUpdateParam {
+interface SubscribeUpdateParam {
   subscribe_id: number
   filter_id?: number
   priority_id?: number
   pre_download_enabled?: boolean
 }
 
-export interface CastSubscribeParam {
+interface CastSubscribeParam {
   cast_id: number
   max_coactors?: number
   max_page?: number
@@ -30,7 +30,7 @@ export interface CastSubscribeParam {
   priority_id?: number
 }
 
-export interface CastSubscribeUpdateParam {
+interface CastSubscribeUpdateParam {
   cast_subscribe_id: number
   max_coactors?: number
   max_page?: number
@@ -42,7 +42,7 @@ export interface CastSubscribeUpdateParam {
   priority_id?: number
 }
 
-export interface GeneralSubscribeParam {
+interface GeneralSubscribeParam {
   number_prefix?: string
   publisher?: string
   series?: string
@@ -55,7 +55,7 @@ export interface GeneralSubscribeParam {
   priority_id?: number
 }
 
-export interface GeneralSubscribeUpdateParam extends GeneralSubscribeParam {
+interface GeneralSubscribeUpdateParam extends GeneralSubscribeParam {
   general_subscribe_id: number
 }
 
@@ -75,7 +75,7 @@ export interface GeneralSubscribeItem {
   create_time: string
 }
 
-export interface GeneralSubscribeListResult {
+interface GeneralSubscribeListResult {
   items: GeneralSubscribeItem[]
   total: number
   hasMore: boolean
@@ -83,14 +83,14 @@ export interface GeneralSubscribeListResult {
   pageSize: number
 }
 
-export interface GeneralSubscribeOptionsResult {
+interface GeneralSubscribeOptionsResult {
   publishers: string[]
   series: string[]
   producers: string[]
   genres: string[]
 }
 
-export interface FetchSubscribesPageParams {
+interface FetchSubscribesPageParams {
   page: number
   pageSize: number
   keyword?: string
@@ -99,7 +99,7 @@ export interface FetchSubscribesPageParams {
   releaseDateEnd?: string
 }
 
-export interface SubscribeListResult {
+interface SubscribeListResult {
   items: Movie[]
   total: number
   hasMore: boolean
@@ -123,7 +123,7 @@ export interface CastSubscribeItem {
   cast: Cast
 }
 
-export interface CastSubscribeListResult {
+interface CastSubscribeListResult {
   items: Cast[]
   total: number
   hasMore: boolean
@@ -163,7 +163,7 @@ export function resumeSubscribe(subscribe_id: number) {
   })
 }
 
-export interface ExecuteSubscribeDownloadResult {
+interface ExecuteSubscribeDownloadResult {
   subscribe_id: number
   movie_id: number
   movie_number: string

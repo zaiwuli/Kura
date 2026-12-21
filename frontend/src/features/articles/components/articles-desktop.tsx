@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
@@ -97,7 +97,7 @@ export function ArticlesDesktop() {
     () => flattenSectionsByWebsite(categoryTree ?? []),
     [categoryTree]
   )
-  const previewArticles = data?.items ?? []
+  const previewArticles = useMemo(() => data?.items ?? [], [data?.items])
 
   const openPreview = (article: Article, index: number) => {
     setPreviewImages(
@@ -119,20 +119,23 @@ export function ArticlesDesktop() {
     setPendingPreviewPageSwitch(null)
   }
 
-  const switchPreviewArticle = (nextIndex: number) => {
-    const article = previewArticles[nextIndex]
-    if (!article) {
-      return
-    }
-    setPreviewImages(
-      filterValidArticleImages(
-        article.img_list,
-        import.meta.env.VITE_API_BASE_URL
+  const switchPreviewArticle = useCallback(
+    (nextIndex: number) => {
+      const article = previewArticles[nextIndex]
+      if (!article) {
+        return
+      }
+      setPreviewImages(
+        filterValidArticleImages(
+          article.img_list,
+          import.meta.env.VITE_API_BASE_URL
+        )
       )
-    )
-    setAlt(article.title)
-    setPreviewArticleIndex(nextIndex)
-  }
+      setAlt(article.title)
+      setPreviewArticleIndex(nextIndex)
+    },
+    [previewArticles]
+  )
 
   useEffect(() => {
     if (!pendingPreviewPageSwitch || isLoading) {

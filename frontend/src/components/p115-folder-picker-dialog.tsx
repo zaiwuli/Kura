@@ -86,9 +86,17 @@ export function P115FolderPickerDialog({
     }
   }, [])
 
+  const [prevOpen, setPrevOpen] = useState(open)
+  // 每次打开时清空搜索关键字（render 期调整，避免 effect 级联渲染）
+  if (open !== prevOpen) {
+    setPrevOpen(open)
+    if (open) setKeyword('')
+  }
+
   useEffect(() => {
     if (open) {
-      setKeyword('')
+      // 打开时加载初始目录（loadFolder 内部 setState 均在异步回调中）
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       void loadFolder(initialCid || '0')
     } else {
       // 关闭弹窗时让在途请求失效

@@ -1,4 +1,4 @@
-﻿import { request } from '@/api/request.ts'
+import { request } from '@/api/request.ts'
 
 export interface Rule {
   id: number
@@ -8,27 +8,6 @@ export interface Rule {
   regex: string
   downloader: string
   save_path: string
-}
-
-export interface RuleCategoryOption {
-  name: string
-  count: number
-}
-
-export interface RuleSectionOption {
-  name: string
-  count: number
-  categories?: RuleCategoryOption[]
-}
-
-export interface RuleWebsiteOption {
-  name: string
-  count: number
-}
-
-export interface RuleOptionsResult {
-  websites: RuleWebsiteOption[]
-  sections: RuleSectionOption[]
 }
 
 export function getRules() {

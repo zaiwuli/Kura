@@ -117,5 +117,3 @@ export function useSidebarData(): SidebarData {
   const routeNamingMode = useUIStore((state) => state.routeNamingMode)
   return routeNamingMode === 'simple' ? simpleSidebarData : fantasySidebarData
 }
-
-export { fantasySidebarData, simpleSidebarData }

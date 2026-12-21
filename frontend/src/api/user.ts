@@ -1,6 +1,6 @@
-﻿import { request } from './request'
+import { request } from './request'
 
-export interface User {
+interface User {
   username: string
   access_token: string
 }

@@ -1,4 +1,4 @@
-﻿import { type WheelEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { type WheelEvent, useEffect, useMemo, useRef, useState } from 'react'
 import * as z from 'zod'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -289,6 +289,7 @@ export default function RulesManager() {
 
   const isMobile = useIsMobile()
 
+  // eslint-disable-next-line react-hooks/incompatible-library -- RHF watch 无法被 React Compiler 安全记忆化
   const selectedWebsites = form.watch('website')
   const selectedSections = form.watch('section')
   const selectedDownloader = form.watch('downloader')

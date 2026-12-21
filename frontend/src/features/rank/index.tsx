@@ -14,7 +14,7 @@ import { RankList as CastRankList } from '@/features/rank/cast/rank-list.tsx'
 import { RANK_MOVIE_SITES } from '@/features/rank/movie/rank-filter.tsx'
 import { RankList as MovieRankList } from '@/features/rank/movie/rank-list.tsx'
 
-export type RankTab = 'movie' | 'cast'
+type RankTab = 'movie' | 'cast'
 
 export function RankPage({ defaultTab = 'movie' }: { defaultTab?: RankTab }) {
   const [tabValue, setTabValue] = useState(defaultTab)

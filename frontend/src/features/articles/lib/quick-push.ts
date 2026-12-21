@@ -4,18 +4,18 @@
 
 export const DOWNLOAD_PREF_KEY = 'download:last-selection'
 
-export interface DownloadPref {
+interface DownloadPref {
   downloader: string
   savePath: string
 }
 
-export interface QuickPushArticleLike {
+interface QuickPushArticleLike {
   id: number
   magnet?: string[] | null
   edk?: string[] | null
 }
 
-export interface FallbackDecision {
+interface FallbackDecision {
   fallback: boolean
   reason?: string
 }

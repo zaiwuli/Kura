@@ -31,6 +31,7 @@ interface LibraryOption {
   value: LibraryFilterValue
 }
 
+// eslint-disable-next-line react-refresh/only-export-components -- 站点常量与筛选组件同文件导出，供选择器复用
 export const RANK_MOVIE_SITES: SiteOption[] = [
   {
     id: 'library',
@@ -274,11 +275,14 @@ export function RankFilter({
   const [dialogOpen, setDialogOpen] = useState(false)
 
   useEffect(() => {
+    // 默认站点变化时重置选择并通知父组件，属外部配置同步
     const site = resolveInitialSite(defaultSiteId)
+    /* eslint-disable react-hooks/set-state-in-effect -- 同步重置一组联动选择 */
     setSelectedSite(site)
     setSelectedList(site.lists[0])
     setSelectedPeriod(site.hasPeriod ? PERIODS[0] : null)
     setSelectedLibraryFilter('all')
+    /* eslint-enable react-hooks/set-state-in-effect */
     onApply({
       key: buildKey(site, site.lists[0], site.hasPeriod ? PERIODS[0] : null),
       site,

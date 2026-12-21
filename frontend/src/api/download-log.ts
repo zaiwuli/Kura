@@ -1,13 +1,13 @@
 import { request } from '@/api/request.ts'
 
-export interface DownloadLogFilter {
+interface DownloadLogFilter {
   page: number
   page_size: number
   downloader: string
   save_path: string
 }
 
-export interface DownloadLog {
+interface DownloadLog {
   id: number
   article_id: number
   section: string
@@ -20,7 +20,7 @@ export interface DownloadLog {
   download_time: string
 }
 
-export interface DownloadLogResult {
+interface DownloadLogResult {
   total: number
   items: DownloadLog[]
 }

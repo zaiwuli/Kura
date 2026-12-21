@@ -6,6 +6,7 @@ type Theme = 'dark' | 'light' | 'system'
 type ResolvedTheme = Exclude<Theme, 'system'>
 export type AccentColor = 'default' | 'blue'
 
+// eslint-disable-next-line react-refresh/only-export-components -- 主题选项与组件同文件导出，供设置页复用
 export const ACCENT_COLOR_OPTIONS: ReadonlyArray<{
   value: AccentColor
   label: string

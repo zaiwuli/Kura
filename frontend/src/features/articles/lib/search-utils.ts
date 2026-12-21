@@ -6,12 +6,12 @@
  * - 排除词（如 -无码 / -"东京 热"）
  */
 
-export interface ParsedSearchTerms {
+interface ParsedSearchTerms {
   include: string[]
   exclude: string[]
 }
 
-export interface HighlightSegment {
+interface HighlightSegment {
   text: string
   matched: boolean
 }

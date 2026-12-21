@@ -1,4 +1,4 @@
-﻿import { getConfig, postConfig } from '@/api/config.ts'
+import { getConfig, postConfig } from '@/api/config.ts'
 
 export interface SubscribePreferenceConfig {
   earliest_release_date?: string | null
@@ -11,7 +11,7 @@ export interface SubscribePreferenceConfig {
   keyword_blacklist: string[]
 }
 
-export const SUBSCRIBE_PREFERENCE_CONFIG_KEY = 'SubscribePreferenceConfig'
+const SUBSCRIBE_PREFERENCE_CONFIG_KEY = 'SubscribePreferenceConfig'
 export const SUBSCRIBE_PREFERENCE_CONFIG_QUERY_KEY = [
   SUBSCRIBE_PREFERENCE_CONFIG_KEY,
 ] as const

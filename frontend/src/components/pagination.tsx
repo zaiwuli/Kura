@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -26,10 +26,12 @@ export function CommonPagination({ page, total, pageSize, onChange }: Props) {
   const totalPages = Math.ceil(total / pageSize)
   const pages = getPageNumbers(page, totalPages)
   const [jumpPage, setJumpPage] = useState(String(page))
-
-  useEffect(() => {
+  const [prevPage, setPrevPage] = useState(page)
+  // 外部 page 变化时同步跳转框（render 期调整状态，避免 effect 级联渲染）
+  if (page !== prevPage) {
+    setPrevPage(page)
     setJumpPage(String(page))
-  }, [page])
+  }
 
   if (totalPages <= 1) return null
 

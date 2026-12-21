@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   Check,
@@ -30,13 +30,16 @@ export function DirectoryPicker({
   const [open, setOpen] = useState(false)
   const [browsePath, setBrowsePath] = useState('')
   const [draftPath, setDraftPath] = useState('')
-
-  useEffect(() => {
-    if (!open) return
-    const initialPath = value.trim()
-    setBrowsePath(initialPath)
-    setDraftPath(initialPath)
-  }, [open, value])
+  const [prevOpen, setPrevOpen] = useState(open)
+  // 每次打开时以当前 value 重置浏览/草稿路径（render 期调整，避免 effect 级联渲染）
+  if (open !== prevOpen) {
+    setPrevOpen(open)
+    if (open) {
+      const initialPath = value.trim()
+      setBrowsePath(initialPath)
+      setDraftPath(initialPath)
+    }
+  }
 
   const { data, isFetching } = useQuery({
     queryKey: ['task-directory-browse', browsePath],

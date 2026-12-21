@@ -159,7 +159,7 @@ export function MediaServerForm() {
       const res = await postConfig(key, payload as never)
       await queryClient.invalidateQueries({ queryKey, exact: true })
       toast.success(res.message || '保存成功')
-    } catch (e) {
+    } catch {
       toast.error('保存失败')
     }
   }

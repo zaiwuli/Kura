@@ -45,7 +45,7 @@ export interface P115StorageConfig {
   governor: P115GovernorStatus
 }
 
-export interface P115StorageUpdatePayload {
+interface P115StorageUpdatePayload {
   cookie?: string
   hourly_budget?: number
   daily_budget?: number
@@ -68,13 +68,13 @@ export interface P115BreadcrumbItem {
   name: string
 }
 
-export interface P115FolderListResult {
+interface P115FolderListResult {
   cid: string
   breadcrumbs: P115BreadcrumbItem[]
   folders: P115FolderItem[]
 }
 
-export interface Cd2SavePathItem {
+interface Cd2SavePathItem {
   label: string
   path: string
 }
@@ -160,7 +160,7 @@ export interface P115PeekResult {
   route_reason: string
 }
 
-export interface P115PeekPayload {
+interface P115PeekPayload {
   task_id?: number
   pickcode?: string
   fid?: string
@@ -195,7 +195,7 @@ export interface P115ExtractTask {
   update_time: string | null
 }
 
-export interface P115TaskListResult {
+interface P115TaskListResult {
   items: P115ExtractTask[]
   total: number
 }
