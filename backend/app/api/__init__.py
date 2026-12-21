@@ -37,9 +37,6 @@ ROUTER_SPECS = [
     ('app.api.v1.filter', '/api/v1/filters', ['filters']),
     ('app.api.v1.priority', '/api/v1/priorities', ['priorities']),
     ('app.api.v1.subscribe', '/api/v1/subscribes', ['subscribes']),
-    ('app.api.v1.sql', '/api/v1/sql', ['sql']),
-    ('app.api.v1.page_agent', '/api/v1/page-agent', ['page-agent']),
-    ('app.api.v1.wecom_bot', '/api/v1/wecom-bot', ['wecom-bot']),
 ]
 
 
@@ -229,33 +226,13 @@ async def lifespan(app: FastAPI):
     _safe_call('load_media_server_manager', load_media_server_manager)
 
     scheduler_module = _safe_import('app.scheduler')
-    tg_bot_module = _safe_import('app.modules.tg_bot')
-    discord_bot_module = _safe_import('app.modules.discord_bot')
 
     if scheduler_module is not None:
         _safe_call('start_scheduler', getattr(scheduler_module, 'start_scheduler'))
-    if tg_bot_module is not None:
-        tg_bot_manager = getattr(tg_bot_module, 'tg_bot_manager', None)
-        if tg_bot_manager is not None:
-            _safe_call('tg_bot_start', tg_bot_manager.start)
-    if discord_bot_module is not None:
-        discord_bot_manager = getattr(discord_bot_module, 'discord_bot_manager', None)
-        if discord_bot_manager is not None:
-            _safe_call('discord_bot_start', discord_bot_manager.start)
 
     logger.success('服务已启动 http://127.0.0.1:8000')
-    from app.api.services.update_service import get_current_version
-    logger.success(f'当前版本号:{get_current_version()}')
     yield
 
-    if tg_bot_module is not None:
-        tg_bot_manager = getattr(tg_bot_module, 'tg_bot_manager', None)
-        if tg_bot_manager is not None:
-            _safe_call('tg_bot_stop', tg_bot_manager.stop)
-    if discord_bot_module is not None:
-        discord_bot_manager = getattr(discord_bot_module, 'discord_bot_manager', None)
-        if discord_bot_manager is not None:
-            _safe_call('discord_bot_stop', discord_bot_manager.stop)
     if scheduler_module is not None:
         scheduler = getattr(scheduler_module, 'scheduler', None)
         if scheduler is not None and getattr(scheduler, 'running', False):

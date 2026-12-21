@@ -15,7 +15,7 @@ from app.api.services.subscribe_preference_service import (
 from app.core.database import session_scope
 from app.enums import SubscribeStatus
 from app.models import Cast, CastSubscribe, GeneralSubscribe, Subscribe, Movie, Article, Filter, Priority, RankMovie
-from app.modules.ai_bot.movie_number import extract_primary_movie_number
+from app.utils.movie_number import extract_primary_movie_number
 from app.modules.crawler.avbase import av_base
 from app.modules.mediaserver import mediaServerManager
 from app.scheduler.movie_scheduler import sync_casts, upsert_movie

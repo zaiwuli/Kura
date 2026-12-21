@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from fastapi.security import OAuth2PasswordRequestForm
 
 from app.api.deps import get_current_user
-from app.api.services import user_service, update_service
+from app.api.services import user_service
 from app.core import security
 from app.core.database import get_db
 from app.core.security import create_access_token
@@ -48,13 +48,3 @@ def init_reset_token():
 @router.delete("/reset")
 def delete_user(token: str, db: Session = Depends(get_db)):
     return user_service.clear_user(db, token)
-
-
-@router.get('/version')
-def get_version():
-    return success(update_service.get_current_version())
-
-
-@router.get('/check-update')
-def check_update(force_refresh: bool = False):
-    return success(update_service.check_update(force_refresh=force_refresh))

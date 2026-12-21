@@ -24,7 +24,7 @@ from app.schemas.response import success, error
 import pandas as pd
 import re
 
-from app.modules.ai_bot.movie_number import extract_movie_numbers, extract_primary_movie_number
+from app.utils.movie_number import extract_movie_numbers, extract_primary_movie_number
 from app.utils import logger
 
 ARRAY_FIELDS = {"magnet", "edk", "preview_images"}

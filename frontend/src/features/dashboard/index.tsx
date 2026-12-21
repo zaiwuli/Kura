@@ -21,7 +21,6 @@ import { MovieFrequencyStatsPanel } from '@/features/dashboard/components/movie-
 import { SubscriptionRecommendations } from '@/features/dashboard/components/subscription-recommendations.tsx'
 import { SummaryCards } from '@/features/dashboard/components/summary-cards.tsx'
 import { RecentReleaseSubscribes } from '@/features/dashboard/components/today-release-subscribes.tsx'
-import { DashboardUpdateNotice } from '@/features/dashboard/components/update-notice.tsx'
 import {
   DASHBOARD_CONFIG_KEY,
   DASHBOARD_CONFIG_QUERY_KEY,
@@ -124,7 +123,6 @@ export function Dashboard() {
           />
 
           <div className='w-full space-y-4 md:space-y-6'>
-            <DashboardUpdateNotice />
             {visibleSections.map((sectionKey) => (
               <div key={sectionKey} className='w-full'>
                 {sectionComponents[sectionKey]}

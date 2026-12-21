@@ -5,7 +5,6 @@ import requests
 from sqlalchemy import any_, or_, select
 from sqlalchemy.orm import Session
 
-from app.api.services.page_agent_service import load_page_agent_config
 from app.models import Cast, CastSubscribe, Movie
 from app.modules.crawler.avbase import av_base
 from app.schemas.cast import CastSearchParam
@@ -296,11 +295,7 @@ def network_search_casts(param: CastSearchParam, db: Session):
     if talent:
         source = 'avbase'
     else:
-        resolved_candidates = [
-            candidate
-            for candidate in _resolve_cast_name_candidates(keyword, db)
-            if candidate.casefold() != keyword.casefold()
-        ]
+        resolved_candidates = []
         attempted_keywords.extend(resolved_candidates)
 
         for candidate in resolved_candidates:

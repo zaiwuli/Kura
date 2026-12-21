@@ -1,4 +1,3 @@
-import { GlobalPageAgent } from '@/components/page-agent/global-page-agent'
 import { cn } from '@/lib/utils'
 
 type MainProps = React.HTMLAttributes<HTMLElement> & {
@@ -20,7 +19,6 @@ export function Main({ fixed, className, fluid, children, ...props }: MainProps)
       {...props}
     >
       {children}
-      <GlobalPageAgent />
     </main>
   )
 }

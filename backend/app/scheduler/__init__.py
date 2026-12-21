@@ -22,7 +22,6 @@ from app.scheduler.subscribe_scheduler import execute_subscribe, execute_rank_su
     execute_general_subscribe
 from app.scheduler.x1080x_scheduler import sync_x1080_by_max_page, x1080x_section_list
 from app.scheduler.report_scheduler import push_subscription_report
-from app.scheduler.update_scheduler import check_version_update_and_notify
 from app.utils import logger
 
 scheduler = AsyncIOScheduler()
@@ -261,12 +260,6 @@ FUNC_MAP = [
              ]},
             {'label': '兼容聊天ID列表', 'key': 'chat_ids', 'require': False, 'type': 'string'}
         ]
-    },
-    {
-        'func_name': 'check_version_update_and_notify',
-        'func_label': '版本更新检查通知',
-        'func': check_version_update_and_notify,
-        'func_args_rule': []
     },
     {
         'func_name': 'sync_avdb_library',

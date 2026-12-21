@@ -19,12 +19,7 @@ class PusherEnum(Enum):
 @unique
 class SystemConfigEnum(Enum):
     SYSTEM_CONFIG = "SystemConfig"
-    PAGE_AGENT_CONFIG = "PageAgentConfig"
-    TG_BOT_CONFIG = "TGBotConfig"
-    DISCORD_BOT_CONFIG = "DiscordBotConfig"
-    WECOM_BOT_CONFIG = "WeComBotConfig"
     SUBSCRIBE_PREFERENCE_CONFIG = "SubscribePreferenceConfig"
-    UPDATE_CHECK_NOTIFY_STATE = "UpdateCheckNotifyState"
 
 
 @unique

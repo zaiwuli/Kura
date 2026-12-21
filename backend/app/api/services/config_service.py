@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import config_manager
 from app.enums import DownloadClientEnum, PusherEnum, SystemConfigEnum, MediaServerEnum
-from app.api.services import subscribe_preference_service, page_agent_service, wecom_bot_service
+from app.api.services import subscribe_preference_service
 from app.models import Config
 from app.modules.downloadclient.manager import downloadManager
 from app.modules.mediaserver import mediaServerManager
@@ -18,10 +18,6 @@ def save_option(json_payload: JsonPayload, db: Session):
     payload = json_payload.payload
     if key == SystemConfigEnum.SUBSCRIBE_PREFERENCE_CONFIG.value:
         payload = subscribe_preference_service.normalize_subscribe_preference_config(payload)
-    if key == SystemConfigEnum.PAGE_AGENT_CONFIG.value:
-        payload = page_agent_service.normalize_page_agent_config(payload)
-    if key == SystemConfigEnum.WECOM_BOT_CONFIG.value:
-        payload = wecom_bot_service.normalize_wecom_bot_config(payload)
     config = db.query(Config).filter(Config.key == key).first()
     if config is None:
         config = Config()
@@ -39,22 +35,6 @@ def save_option(json_payload: JsonPayload, db: Session):
         mediaServerManager.reload(json_payload.key, payload)
     if json_payload.key == SystemConfigEnum.SYSTEM_CONFIG.value:
         config_manager.reload(payload)
-    if json_payload.key == SystemConfigEnum.TG_BOT_CONFIG.value:
-        from app.modules.tg_bot.manager import tg_bot_manager
-
-        tg_bot_manager.reload(tg_bot_manager.build_runtime_config(db=db, bot_config=payload))
-    if json_payload.key == PusherEnum.TELEGRAM.value:
-        from app.modules.tg_bot.manager import tg_bot_manager
-
-        tg_bot_manager.reload(tg_bot_manager.build_runtime_config(db=db, telegram_config=payload))
-    if json_payload.key == SystemConfigEnum.DISCORD_BOT_CONFIG.value:
-        from app.modules.discord_bot.manager import discord_bot_manager
-
-        discord_bot_manager.reload(discord_bot_manager.build_runtime_config(db=db, bot_config=payload))
-    if json_payload.key == PusherEnum.DISCORD.value:
-        from app.modules.discord_bot.manager import discord_bot_manager
-
-        discord_bot_manager.reload(discord_bot_manager.build_runtime_config(db=db, discord_config=payload))
     return success()
 
 
@@ -64,15 +44,7 @@ def get_option(key, db: Session):
         data = json.loads(str(config.content))
         if key == SystemConfigEnum.SUBSCRIBE_PREFERENCE_CONFIG.value:
             data = subscribe_preference_service.normalize_subscribe_preference_config(data)
-        if key == SystemConfigEnum.PAGE_AGENT_CONFIG.value:
-            data = page_agent_service.normalize_page_agent_config(data)
-        if key == SystemConfigEnum.WECOM_BOT_CONFIG.value:
-            data = wecom_bot_service.normalize_wecom_bot_config(data)
         return success(data)
-    if key == SystemConfigEnum.PAGE_AGENT_CONFIG.value:
-        return success(dict(page_agent_service.DEFAULT_PAGE_AGENT_CONFIG))
-    if key == SystemConfigEnum.WECOM_BOT_CONFIG.value:
-        return success(dict(wecom_bot_service.DEFAULT_WECOM_BOT_CONFIG))
     return success()
 
 

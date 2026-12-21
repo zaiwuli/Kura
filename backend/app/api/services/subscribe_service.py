@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.enums import SubscribeStatus
 from app.models import Article, Cast, CastSubscribe, Filter, GeneralSubscribe, Movie, Priority, Subscribe
-from app.modules.ai_bot.movie_number import extract_movie_numbers
+from app.utils.movie_number import extract_movie_numbers
 from app.modules.mediaserver import mediaServerManager
 from app.modules.notification.manager import pushManager
 from app.api.services.subscribe_preference_service import get_subscribe_preference_config

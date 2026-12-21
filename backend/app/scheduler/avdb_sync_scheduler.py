@@ -21,7 +21,7 @@ from app.core.config import config_manager
 from app.core.database import session_scope
 from app.models.article import Article
 from app.models.config import Config
-from app.modules.ai_bot.movie_number import extract_primary_movie_number
+from app.utils.movie_number import extract_primary_movie_number
 from app.utils.log import logger
 from app.utils.wrapper import task_monitor
 

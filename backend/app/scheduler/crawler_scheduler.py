@@ -7,7 +7,7 @@ from sqlalchemy.dialects.postgresql import insert
 from app.core.config import config_manager
 from app.core.database import session_scope
 from app.models import Article
-from app.modules.ai_bot.movie_number import extract_primary_movie_number
+from app.utils.movie_number import extract_primary_movie_number
 from app.utils import logger, safe_post
 
 
