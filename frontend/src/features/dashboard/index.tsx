@@ -113,7 +113,7 @@ export function Dashboard() {
       <Main>
         <div>
           <ContentTitle
-            title={isSimple ? '仪表盘' : '观星台'}
+            title={isSimple ? '资源总览' : '观星台'}
             description={
               isSimple
                 ? '总览系统状态、近期更新和订阅推荐。'

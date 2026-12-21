@@ -28,7 +28,7 @@ export function Tasks() {
 
       <Main fixed>
         <ContentTitle
-          title={isSimple ? '任务管理' : '时轮殿'}
+          title={isSimple ? '任务计划' : '时轮殿'}
           description={
             isSimple
               ? '查看和管理所有任务，包括进行中和已完成的任务。'

@@ -60,7 +60,7 @@ export function FilterBar({ value, categories, onChange }: FilterBarProps) {
           >
             <TabsTrigger
               value='all'
-              className='rounded-xl border border-border/50 bg-background/35 px-3 py-1.5 text-foreground/72 transition-all data-[state=active]:border-amber-500/15 data-[state=active]:bg-amber-500/8 data-[state=active]:text-amber-700 dark:data-[state=active]:text-amber-300'
+              className='rounded-xl border border-border/50 bg-background/35 px-3 py-1.5 text-foreground/72 transition-all data-[state=active]:border-primary/25 data-[state=active]:bg-primary/10 data-[state=active]:text-primary'
             >
               全部
             </TabsTrigger>
@@ -68,7 +68,7 @@ export function FilterBar({ value, categories, onChange }: FilterBarProps) {
               <TabsTrigger
                 key={c.name}
                 value={c.name}
-                className='rounded-xl border border-border/50 bg-background/35 px-3 py-1.5 text-foreground/72 transition-all data-[state=active]:border-amber-500/15 data-[state=active]:bg-amber-500/8 data-[state=active]:text-amber-700 dark:data-[state=active]:text-amber-300'
+                className='rounded-xl border border-border/50 bg-background/35 px-3 py-1.5 text-foreground/72 transition-all data-[state=active]:border-primary/25 data-[state=active]:bg-primary/10 data-[state=active]:text-primary'
               >
                 {c.name}
               </TabsTrigger>

@@ -390,7 +390,7 @@ export function ServerLogDialog() {
                 </div>
                 <div>
                   <DialogTitle className='text-base font-semibold tracking-wide text-foreground md:text-lg'>
-                    服务日志
+                    运行日志
                   </DialogTitle>
                 </div>
               </div>

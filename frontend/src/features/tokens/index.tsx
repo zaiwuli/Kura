@@ -28,7 +28,7 @@ export function Tokens() {
 
       <Main fixed>
         <ContentTitle
-          title={isSimple ? 'Token 管理' : '法印册'}
+          title={isSimple ? '访问令牌' : '法印册'}
           description={
             isSimple
               ? '管理 API Token，用于第三方应用访问。'

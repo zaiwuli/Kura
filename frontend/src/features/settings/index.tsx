@@ -103,7 +103,7 @@ export function Settings() {
 
       <Main fixed>
         <ContentTitle
-          title={routeNamingMode === 'simple' ? '系统设置' : '道枢殿'}
+          title={routeNamingMode === 'simple' ? '设置中心' : '道枢殿'}
           description={
             routeNamingMode === 'simple'
               ? '管理系统设置、下载器、通知和订阅规则。'

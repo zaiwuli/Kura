@@ -78,13 +78,13 @@ const simpleSidebarData: SidebarData = {
     {
       title: '首页',
       items: [
-        { title: '仪表盘', url: '/', icon: LayoutDashboard },
+        { title: '资源总览', url: '/', icon: LayoutDashboard },
         {
           title: '任务管理',
           icon: ListChecks,
           items: [
-            { url: '/tasks', title: '任务列表', icon: BookCheck },
-            { url: '/tasks/log', title: '任务日志', icon: Clock3 },
+            { url: '/tasks', title: '任务计划', icon: BookCheck },
+            { url: '/tasks/log', title: '任务记录', icon: Clock3 },
           ],
         },
         {
@@ -92,23 +92,23 @@ const simpleSidebarData: SidebarData = {
           icon: Trophy,
           url: '/rank/movie',
         },
-        { title: '下载日志', url: '/download-log', icon: Download },
+        { title: '下载记录', url: '/download-log', icon: Download },
         {
           title: '订阅管理',
           icon: Heart,
           url: '/subscribes',
         },
-        { title: '订阅搜索', url: '/subscribes/search', icon: Search },
-        { title: '文章管理', url: '/articles', icon: Newspaper },
+        { title: '在线资源', url: '/subscribes/search', icon: Search },
+        { title: '磁力资源', url: '/articles', icon: Newspaper },
       ],
     },
     {
       title: '系统',
       items: [
         { title: '订阅配置', url: '/sub-config', icon: WandSparkles },
-        { title: '系统设置', url: '/settings', icon: Settings },
-        { title: 'Token 管理', url: '/tokens', icon: KeyRound },
-        { title: '帮助中心', url: '/help-center', icon: HelpCircle },
+        { title: '设置中心', url: '/settings', icon: Settings },
+        { title: '访问令牌', url: '/tokens', icon: KeyRound },
+        { title: '关于程序', url: '/help-center', icon: HelpCircle },
       ],
     },
   ],

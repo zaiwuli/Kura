@@ -131,7 +131,7 @@ export function Articles() {
 
       <Main fixed>
         <ContentTitle
-          title={isSimple ? '文章管理' : '藏经阁'}
+          title={isSimple ? '磁力资源' : '藏经阁'}
           description={
             isSimple
               ? '管理文章数据，支持导入、导出和搜索。'

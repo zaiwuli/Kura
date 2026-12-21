@@ -28,7 +28,7 @@ export function TaskLog() {
 
       <Main fixed>
         <ContentTitle
-          title={isSimple ? '任务日志' : '运转录'}
+          title={isSimple ? '任务记录' : '运转录'}
           description={
             isSimple
               ? '查看所有任务的执行记录。'

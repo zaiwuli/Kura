@@ -19,7 +19,11 @@ import {
   type MobileNavigation,
   useLayout,
 } from '@/context/layout-provider'
-import { useTheme } from '@/context/theme-provider'
+import {
+  ACCENT_COLOR_OPTIONS,
+  type AccentColor,
+  useTheme,
+} from '@/context/theme-provider'
 import { useIsMobile } from '@/hooks/use-mobile.tsx'
 import { Button } from '@/components/ui/button'
 import {
@@ -71,6 +75,7 @@ export function ConfigDrawer() {
         </SheetHeader>
         <div className='space-y-6 overflow-y-auto px-4'>
           <ThemeConfig />
+          <AccentColorConfig />
           <MobileNavigationConfig />
           <SidebarConfig />
           <LayoutConfig />
@@ -216,6 +221,64 @@ function ThemeConfig() {
       </Radio>
       <div id='theme-description' className='sr-only'>
         选择根据系统、明亮、暗黑主题
+      </div>
+    </div>
+  )
+}
+
+function AccentColorConfig() {
+  const { defaultAccent, accent, setAccent, resetAccent } = useTheme()
+
+  return (
+    <div>
+      <SectionTitle
+        title='强调色'
+        showReset={accent !== defaultAccent}
+        onReset={resetAccent}
+      />
+      <Radio
+        value={accent}
+        onValueChange={(value) => setAccent(value as AccentColor)}
+        className='grid w-full max-w-md grid-cols-3 gap-4'
+        aria-label='选择强调色'
+        aria-describedby='accent-color-description'
+      >
+        {ACCENT_COLOR_OPTIONS.map((option) => (
+          <Item
+            key={option.value}
+            value={option.value}
+            className='group outline-none transition duration-200 ease-in'
+            aria-label={`选择${option.label}强调色`}
+          >
+            <div
+              className={cn(
+                'relative flex h-12 items-center justify-center rounded-[6px] border border-border bg-card ring-[1px] ring-border',
+                'group-data-[state=checked]:shadow-sm group-data-[state=checked]:ring-primary',
+                'group-focus-visible:ring-2'
+              )}
+            >
+              <CircleCheck
+                className={cn(
+                  'size-5 fill-primary stroke-primary-foreground',
+                  'group-data-[state=unchecked]:hidden',
+                  'absolute top-0 right-0 translate-x-1/2 -translate-y-1/2'
+                )}
+                aria-hidden='true'
+              />
+              <span
+                className='size-6 rounded-full border border-black/10 dark:border-white/15'
+                style={{ backgroundColor: option.swatch }}
+                aria-hidden='true'
+              />
+            </div>
+            <div className='mt-1 text-xs' aria-live='polite'>
+              {option.label}
+            </div>
+          </Item>
+        ))}
+      </Radio>
+      <div id='accent-color-description' className='sr-only'>
+        选择界面强调色
       </div>
     </div>
   )

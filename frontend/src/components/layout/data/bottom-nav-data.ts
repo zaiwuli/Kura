@@ -45,13 +45,13 @@ export const fantasyMainNavItems = [
 export const simpleMainNavItems = [
   {
     id: 'dashboard',
-    label: '仪表盘',
+    label: '总览',
     url: '/',
     icon: LayoutDashboard,
   },
   {
     id: 'articles',
-    label: '文章',
+    label: '磁力',
     url: '/articles',
     icon: Newspaper,
   },
@@ -137,7 +137,7 @@ export const simpleMoreMenuItems = [
       {
         id: 'database-search',
         url: '/subscribes/search',
-        label: '搜索',
+        label: '在线资源',
         icon: Search,
       },
     ],
@@ -147,13 +147,13 @@ export const simpleMoreMenuItems = [
     items: [
       {
         id: 'tasks',
-        label: '任务列表',
+        label: '任务计划',
         url: '/tasks',
         icon: ListChecks,
       },
       {
         id: 'tasks-log',
-        label: '任务日志',
+        label: '任务记录',
         url: '/tasks/log',
         icon: Clock3,
       },
@@ -170,25 +170,25 @@ export const simpleMoreMenuItems = [
       },
       {
         id: 'download-log',
-        label: '下载日志',
+        label: '下载记录',
         url: '/download-log',
         icon: Download,
       },
       {
         id: 'tokens',
-        label: 'Token',
+        label: '访问令牌',
         url: '/tokens',
         icon: KeyRound,
       },
       {
         id: 'settings',
-        label: '设置',
+        label: '设置中心',
         url: '/settings',
         icon: Settings,
       },
       {
         id: 'help',
-        label: '帮助',
+        label: '关于程序',
         url: '/help-center',
         icon: HelpCircle,
       },

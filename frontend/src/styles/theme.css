@@ -67,6 +67,32 @@
   --chart-5: oklch(0.645 0.246 16.439);
 }
 
+:root[data-accent='blue'] {
+  --primary: #2563eb;
+  --primary-foreground: #f8fafc;
+  --accent: oklch(0.955 0.025 256);
+  --accent-foreground: #1d4ed8;
+  --ring: #3b82f6;
+  --sidebar-primary: #2563eb;
+  --sidebar-primary-foreground: #f8fafc;
+  --sidebar-accent: oklch(0.955 0.025 256);
+  --sidebar-accent-foreground: #1d4ed8;
+  --sidebar-ring: #3b82f6;
+}
+
+.dark[data-accent='blue'] {
+  --primary: #3b82f6;
+  --primary-foreground: #f8fafc;
+  --accent: oklch(0.26 0.05 260);
+  --accent-foreground: #bfdbfe;
+  --ring: #60a5fa;
+  --sidebar-primary: #3b82f6;
+  --sidebar-primary-foreground: #f8fafc;
+  --sidebar-accent: oklch(0.26 0.05 260);
+  --sidebar-accent-foreground: #bfdbfe;
+  --sidebar-ring: #60a5fa;
+}
+
 @theme inline {
   --font-inter: 'Inter', 'sans-serif';
   --font-manrope: 'Manrope', 'sans-serif';

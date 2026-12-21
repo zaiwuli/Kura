@@ -4,10 +4,34 @@ import { parseOklchToHex } from '@/lib/utils.ts'
 
 type Theme = 'dark' | 'light' | 'system'
 type ResolvedTheme = Exclude<Theme, 'system'>
+export type AccentColor = 'default' | 'blue'
+
+export const ACCENT_COLOR_OPTIONS: ReadonlyArray<{
+  value: AccentColor
+  label: string
+  swatch: string
+}> = [
+  {
+    value: 'default',
+    label: '默认',
+    swatch: '#18181b',
+  },
+  {
+    value: 'blue',
+    label: '蓝色',
+    swatch: '#2563eb',
+  },
+]
 
 const DEFAULT_THEME = 'system'
+const DEFAULT_ACCENT: AccentColor = 'default'
 const THEME_COOKIE_NAME = 'vite-ui-theme'
+const ACCENT_COOKIE_NAME = 'vite-ui-accent'
 const THEME_COOKIE_MAX_AGE = 60 * 60 * 24 * 365 // 1 year
+
+function isValidAccentColor(value: string | undefined): value is AccentColor {
+  return ACCENT_COLOR_OPTIONS.some((option) => option.value === value)
+}
 
 const THEME_COLORS = {
   light: parseOklchToHex('oklch(1 0 0)'),
@@ -17,22 +41,32 @@ const THEME_COLORS = {
 type ThemeProviderProps = {
   children: React.ReactNode
   defaultTheme?: Theme
+  defaultAccent?: AccentColor
   storageKey?: string
+  accentStorageKey?: string
 }
 
 type ThemeProviderState = {
   defaultTheme: Theme
+  defaultAccent: AccentColor
   resolvedTheme: ResolvedTheme
   theme: Theme
+  accent: AccentColor
   setTheme: (theme: Theme) => void
+  setAccent: (accent: AccentColor) => void
+  resetAccent: () => void
   resetTheme: () => void
 }
 
 const initialState: ThemeProviderState = {
   defaultTheme: DEFAULT_THEME,
+  defaultAccent: DEFAULT_ACCENT,
   resolvedTheme: 'light',
   theme: DEFAULT_THEME,
+  accent: DEFAULT_ACCENT,
   setTheme: () => null,
+  setAccent: () => null,
+  resetAccent: () => null,
   resetTheme: () => null,
 }
 
@@ -41,12 +75,18 @@ const ThemeContext = createContext<ThemeProviderState>(initialState)
 export function ThemeProvider({
   children,
   defaultTheme = DEFAULT_THEME,
+  defaultAccent = DEFAULT_ACCENT,
   storageKey = THEME_COOKIE_NAME,
+  accentStorageKey = ACCENT_COOKIE_NAME,
   ...props
 }: ThemeProviderProps) {
   const [theme, _setTheme] = useState<Theme>(
     () => (getCookie(storageKey) as Theme) || defaultTheme
   )
+  const [accent, _setAccent] = useState<AccentColor>(() => {
+    const saved = getCookie(accentStorageKey)
+    return isValidAccentColor(saved) ? saved : defaultAccent
+  })
 
   // Optimized: Memoize the resolved theme calculation to prevent unnecessary re-computations
   const resolvedTheme = useMemo((): ResolvedTheme => {
@@ -111,22 +151,47 @@ export function ThemeProvider({
     return () => mediaQuery.removeEventListener('change', handleChange)
   }, [theme, resolvedTheme])
 
+  useEffect(() => {
+    const root = window.document.documentElement
+    if (accent === 'default') {
+      root.removeAttribute('data-accent')
+    } else {
+      root.setAttribute('data-accent', accent)
+    }
+  }, [accent])
+
   const setTheme = (theme: Theme) => {
     setCookie(storageKey, theme, THEME_COOKIE_MAX_AGE)
     _setTheme(theme)
   }
 
+  const setAccent = (nextAccent: AccentColor) => {
+    setCookie(accentStorageKey, nextAccent, THEME_COOKIE_MAX_AGE)
+    _setAccent(nextAccent)
+  }
+
+  const resetAccent = () => {
+    removeCookie(accentStorageKey)
+    _setAccent(defaultAccent)
+  }
+
   const resetTheme = () => {
     removeCookie(storageKey)
+    removeCookie(accentStorageKey)
     _setTheme(DEFAULT_THEME)
+    _setAccent(DEFAULT_ACCENT)
   }
 
   const contextValue = {
     defaultTheme,
+    defaultAccent,
     resolvedTheme,
     resetTheme,
+    resetAccent,
     theme,
+    accent,
     setTheme,
+    setAccent,
   }
 
   return (
