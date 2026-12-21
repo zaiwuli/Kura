@@ -46,21 +46,21 @@ export default defineConfig({
       injectRegister: 'inline',
       base: '/',
       manifest: {
-        name: 'Immortal',
-        short_name: 'Immortal',
-        description: 'Immortal',
+        name: '归藏 · Kura',
+        short_name: '归藏',
+        description: '山海归卷，万象藏珍 · 归藏私有媒体资源归档库',
         theme_color: '#ffffff',
         background_color: '#ffffff',
         display: 'standalone',
         icons: [
           {
-            src: '/hulu_vector_192.png',
+            src: '/kura_icon_192.png',
             sizes: '192x192',
             type: 'image/png',
             purpose: 'any',
           },
           {
-            src: '/hulu_vector_512.png',
+            src: '/kura_icon_512.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'any',

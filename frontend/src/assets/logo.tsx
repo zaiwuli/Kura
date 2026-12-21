@@ -5,7 +5,7 @@ type LogoProps = SVGProps<SVGSVGElement> & {
   title?: string
 }
 
-export function Logo({ className, title = '青灯不灭', ...props }: LogoProps) {
+export function Logo({ className, title = '归藏', ...props }: LogoProps) {
   const id = useId()
   const jadeId = `${id}-jade`
   const goldId = `${id}-gold`
