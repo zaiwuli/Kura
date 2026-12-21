@@ -25,6 +25,7 @@ import {
   releasePushLock,
   tryAcquirePushLock,
 } from '@/features/articles/lib/quick-push.ts'
+import { filterValidArticleImages } from '@/features/articles/lib/image-url.ts'
 import { parseSearchTerms } from '@/features/articles/lib/search-utils.ts'
 
 export function ArticlesMobile() {
@@ -191,7 +192,7 @@ export function ArticlesMobile() {
   }
 
   const openPreview = (article: Article, index: number) => {
-    setPreviewImages(article.img_list.filter(Boolean))
+    setPreviewImages(filterValidArticleImages(article.img_list, import.meta.env.VITE_API_BASE_URL))
     setAlt(article.title)
     setPreviewArticleIndex(index)
     setImgPreviewOpen(true)
@@ -210,7 +211,7 @@ export function ArticlesMobile() {
     if (!article) {
       return
     }
-    setPreviewImages(article.img_list.filter(Boolean))
+    setPreviewImages(filterValidArticleImages(article.img_list, import.meta.env.VITE_API_BASE_URL))
     setAlt(article.title)
     setPreviewArticleIndex(nextIndex)
     const card = cardRefs.current[nextIndex]

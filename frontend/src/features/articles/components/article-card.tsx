@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Copy,
   Image as ImageIcon,
@@ -12,6 +12,7 @@ import {
 import { toast } from 'sonner'
 import type { Article } from '@/api/article.ts'
 import { useImageMode } from '@/context/image-mode-provider.tsx'
+import { filterValidArticleImages } from '@/features/articles/lib/image-url.ts'
 import { splitHighlightSegments } from '@/features/articles/lib/search-utils.ts'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -40,9 +41,19 @@ export function ArticleCard({
   highlightTerms?: string[]
 }) {
   const { mode } = useImageMode()
-  const images = (article.img_list ?? '').filter(Boolean)
-  const [imageError, setImageError] = useState(false)
+  const images = useMemo(
+    () => filterValidArticleImages(article.img_list, import.meta.env.VITE_API_BASE_URL),
+    [article.img_list]
+  )
+  const [activeImageIndex, setActiveImageIndex] = useState(0)
   const titleSegments = splitHighlightSegments(article.title, highlightTerms)
+
+  useEffect(() => {
+    setActiveImageIndex(0)
+  }, [article.id])
+
+  const currentImage = images[activeImageIndex]
+  const allImagesFailed = images.length > 0 && activeImageIndex >= images.length
 
   const copyTextFallback = (text: string) => {
     const textarea = document.createElement('textarea')
@@ -98,18 +109,16 @@ export function ArticleCard({
           className='relative aspect-[16/9] w-full cursor-pointer overflow-hidden'
           onClick={onImgClick}
         >
-          {!imageError && images.length > 0 ? (
+          {!allImagesFailed && currentImage ? (
             <>
               <LazyImage
-                referrerPolicy={
-                  images[0].includes('imgfor80') ? 'no-referrer' : 'origin'
-                }
-                src={images[0]}
+                referrerPolicy='no-referrer'
+                src={currentImage}
                 alt={article.title}
                 className={`h-full w-full object-cover transition-all duration-500 group-hover:scale-110 ${
                   mode === 'blur' ? 'blur-md' : ''
                 }`}
-                onError={() => setImageError(true)}
+                onError={() => setActiveImageIndex((prev) => prev + 1)}
               />
 
               {images.length > 1 && (

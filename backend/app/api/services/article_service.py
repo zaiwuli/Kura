@@ -4,6 +4,7 @@ import json
 import threading
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError, as_completed
 from typing import Dict, List
+from urllib.parse import quote
 from sqlalchemy import func, exists, or_, select, create_engine
 from sqlalchemy.orm import Session
 from starlette.responses import StreamingResponse
@@ -34,6 +35,79 @@ from app.utils import logger
 
 ARRAY_FIELDS = {"magnet", "edk", "preview_images"}
 ARTICLE_SUBSCRIBE_COMPLETED_MESSAGE = '已命中资源并创建下载任务'
+IMG_PROXY_PREFIX = '/api/v1/img-proxy/?url='
+INVALID_TELEGRAM_PROXY_PREFIX = '/api/v1/img-proxy/telegram/'
+
+
+def _wrap_img_proxy_url(raw_url: str | None) -> str | None:
+    """将有效公网图片地址统一规范化并封装为本地图片代理地址，过滤失效路径。"""
+    text = str(raw_url or '').strip()
+    if not text or text.startswith(INVALID_TELEGRAM_PROXY_PREFIX):
+        return None
+    if text.startswith(IMG_PROXY_PREFIX):
+        return text
+    if text.startswith('//'):
+        text = f'https:{text}'
+    if text.startswith(('http://', 'https://')):
+        return f'{IMG_PROXY_PREFIX}{quote(text, safe="")}'
+    return None
+
+
+def _build_article_img_list(preview_images) -> list[str]:
+    """清洗文章预览图列表并去重保序，全部公网外链统一走图片代理。"""
+    if not preview_images:
+        return []
+    result: list[str] = []
+    seen: set[str] = set()
+    for raw in preview_images:
+        wrapped = _wrap_img_proxy_url(raw)
+        if wrapped and wrapped not in seen:
+            seen.add(wrapped)
+            result.append(wrapped)
+    return result
+
+
+def _fetch_fallback_covers(db: Session, match_numbers: list[str]) -> dict[str, str]:
+    """按番号批量查询 Movie 封面及同番号其他 Article 有效图片，避免 N+1 查询。"""
+    if not match_numbers:
+        return {}
+    fallback_map: dict[str, str] = {}
+
+    # 1. 优先从 Movie 表批量读取 poster / banner
+    movie_rows = (
+        db.query(Movie.number, Movie.poster, Movie.banner)
+        .filter(Movie.number.in_(match_numbers))
+        .all()
+    )
+    for number, poster, banner in movie_rows:
+        if not number or number in fallback_map:
+            continue
+        cover = _wrap_img_proxy_url(poster) or _wrap_img_proxy_url(banner)
+        if cover:
+            fallback_map[number] = cover
+
+    # 2. 对仍缺图的番号，批量从同番号 Article 中查找一张有效公网图
+    remaining = [n for n in match_numbers if n not in fallback_map]
+    if remaining:
+        article_rows = (
+            db.query(Article.match_number, Article.preview_images)
+            .filter(
+                Article.match_number.in_(remaining),
+                Article.preview_images.isnot(None),
+            )
+            .order_by(Article.id.desc())
+            .all()
+        )
+        for number, preview_images in article_rows:
+            if not number or number in fallback_map or not preview_images:
+                continue
+            for raw in preview_images:
+                cover = _wrap_img_proxy_url(raw)
+                if cover:
+                    fallback_map[number] = cover
+                    break
+
+    return fallback_map
 
 
 def _extract_article_movie_numbers(title: str | None) -> list[str]:
@@ -261,16 +335,29 @@ def get_article_list(db: Session, query: ArticleQuery) -> Dict:
     )
     article_numbers_map, in_library_map = _build_article_library_lookup(rows)
     items = []
+    missing_cover_numbers: list[str] = []
+    seen_missing: set[str] = set()
     for article, in_stock in rows:
         setattr(article, "in_stock", in_stock)
         article_numbers = article_numbers_map.get(article.id, [])
         setattr(article, "in_library", any(in_library_map.get(number, False) for number in article_numbers))
-        if article.website == 'x1080x' and article.preview_images:
-            imgs = [f'/api/v1/img-proxy/?url={url}' if 'hxmmdd' in url else url for url in article.preview_images]
-            setattr(article, "img_list", imgs)
-        else:
-            setattr(article, "img_list", article.preview_images)
+        img_list = _build_article_img_list(article.preview_images)
+        setattr(article, "img_list", img_list)
+        if not img_list:
+            number = str(getattr(article, "match_number", "") or "").strip()
+            if number and number not in seen_missing:
+                seen_missing.add(number)
+                missing_cover_numbers.append(number)
         items.append(article)
+
+    if missing_cover_numbers:
+        fallback_covers = _fetch_fallback_covers(db, missing_cover_numbers)
+        for article in items:
+            if not getattr(article, "img_list", None):
+                number = str(getattr(article, "match_number", "") or "").strip()
+                cover = fallback_covers.get(number)
+                if cover:
+                    setattr(article, "img_list", [cover])
     has_more = len(items) == query.page_size
     return success({
         "page": page,

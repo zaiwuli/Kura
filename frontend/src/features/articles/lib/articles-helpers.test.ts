@@ -6,6 +6,7 @@ import {
   releasePushLock,
   tryAcquirePushLock,
 } from './quick-push.ts'
+import { filterValidArticleImages, resolveArticleImageUrl } from './image-url.ts'
 import { parseSearchTerms, splitHighlightSegments } from './search-utils.ts'
 
 describe('parseSearchTerms', () => {
@@ -75,5 +76,41 @@ describe('quick-push', () => {
     assert.equal(tryAcquirePushLock(active, 99), true)
     releasePushLock(active, 42)
     assert.equal(tryAcquirePushLock(active, 42), true)
+  })
+})
+
+describe('image-url', () => {
+  it('过滤 telegram 本地代理路径并补全无协议地址', () => {
+    assert.equal(resolveArticleImageUrl('/api/v1/img-proxy/telegram/abc.jpg', 'http://127.0.0.1:8001/api/v1'), null)
+    assert.equal(resolveArticleImageUrl('//cdn.example.com/a.jpg', ''), 'https://cdn.example.com/a.jpg')
+    assert.equal(resolveArticleImageUrl('   ', 'http://127.0.0.1:8001/api/v1'), null)
+  })
+
+  it('按 VITE_API_BASE_URL 解析绝对/同源相对代理路径', () => {
+    const raw = '/api/v1/img-proxy/?url=https%3A%2F%2Fimg.test%2F1.jpg'
+    assert.equal(
+      resolveArticleImageUrl(raw, 'http://127.0.0.1:8001/api/v1'),
+      'http://127.0.0.1:8001/api/v1/img-proxy/?url=https%3A%2F%2Fimg.test%2F1.jpg'
+    )
+    assert.equal(resolveArticleImageUrl(raw, '/api/v1'), raw)
+    assert.equal(resolveArticleImageUrl(raw, ''), raw)
+  })
+
+  it('批量过滤并解析有效图片列表', () => {
+    assert.deepEqual(
+      filterValidArticleImages(
+        [
+          '/api/v1/img-proxy/telegram/bad.jpg',
+          '/api/v1/img-proxy/?url=https%3A%2F%2Fimg.test%2F1.jpg',
+          '//cdn.test/2.jpg',
+          null,
+        ],
+        'http://127.0.0.1:8001/api/v1'
+      ),
+      [
+        'http://127.0.0.1:8001/api/v1/img-proxy/?url=https%3A%2F%2Fimg.test%2F1.jpg',
+        'https://cdn.test/2.jpg',
+      ]
+    )
   })
 })

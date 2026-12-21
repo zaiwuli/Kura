@@ -68,6 +68,14 @@ def build_dynamic_referer(url: str) -> str:
     return ""
 
 
+def _is_html_error_page(content_type: str, content: bytes) -> bool:
+    """判断响应内容是否为 HTML 错误页，避免将错误页写入图片缓存。"""
+    if 'text/html' in (content_type or '').lower():
+        return True
+    head = (content or b'')[:256].lstrip().lower()
+    return head.startswith(b'<!doctype html') or head.startswith(b'<html')
+
+
 @router.get("/")
 def image_proxy(url: str, request: Request):
     target_url = normalize_image_url(url)
@@ -120,6 +128,16 @@ def image_proxy(url: str, request: Request):
             if attempt < 2:
                 continue
 
+    # 上游返回 403/401 且本次携带了 Referer 时，追加一次不带 Referer 的回退请求
+    if response is not None and response.status_code in (401, 403) and 'Referer' in headers:
+        fallback_headers = {k: v for k, v in headers.items() if k != 'Referer'}
+        try:
+            fallback_resp = requests.get(target_url, proxies=proxies, headers=fallback_headers, timeout=10)
+            if fallback_resp.ok:
+                response = fallback_resp
+        except requests.RequestException as exc:
+            last_error = exc
+
     if response is None:
         logger.error(f"下载图片失败（网络异常）：{last_error}")
         return Response(content=f"Error: {str(last_error)}", status_code=500)
@@ -128,8 +146,9 @@ def image_proxy(url: str, request: Request):
         content_type = response.headers.get('content-type', 'image/jpeg')
         content = response.content
 
-        # 存入缓存
-        set_cached_image(target_url, content, content_type)
+        # 仅在非 HTML 错误页时写入缓存
+        if not _is_html_error_page(content_type, content):
+            set_cached_image(target_url, content, content_type)
 
         expires = datetime.now(timezone.utc) + timedelta(days=365)
 

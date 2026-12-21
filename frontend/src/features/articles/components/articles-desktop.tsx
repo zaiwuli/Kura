@@ -28,6 +28,7 @@ import {
   releasePushLock,
   tryAcquirePushLock,
 } from '@/features/articles/lib/quick-push.ts'
+import { filterValidArticleImages } from '@/features/articles/lib/image-url.ts'
 import { parseSearchTerms } from '@/features/articles/lib/search-utils.ts'
 
 export function ArticlesDesktop() {
@@ -91,7 +92,7 @@ export function ArticlesDesktop() {
   const previewArticles = data?.items ?? []
 
   const openPreview = (article: Article, index: number) => {
-    setPreviewImages(article.img_list.filter(Boolean))
+    setPreviewImages(filterValidArticleImages(article.img_list, import.meta.env.VITE_API_BASE_URL))
     setAlt(article.title)
     setPreviewArticleIndex(index)
     setImgPreviewOpen(true)
@@ -110,7 +111,7 @@ export function ArticlesDesktop() {
     if (!article) {
       return
     }
-    setPreviewImages(article.img_list.filter(Boolean))
+    setPreviewImages(filterValidArticleImages(article.img_list, import.meta.env.VITE_API_BASE_URL))
     setAlt(article.title)
     setPreviewArticleIndex(nextIndex)
   }

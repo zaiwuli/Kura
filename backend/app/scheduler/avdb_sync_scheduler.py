@@ -465,6 +465,32 @@ def _is_truthy(raw: Any) -> bool:
     return str(raw or "").strip().lower() in {"true", "1", "yes", "t"}
 
 
+def _normalize_public_image_url(raw: Any) -> str | None:
+    """清洗单张图片链接：过滤 telegram 本地代理路径及非公网相对路径，并将 // 规范化为 https://。"""
+    text = str(raw or "").strip()
+    if not text:
+        return None
+    if text.startswith("/api/v1/img-proxy/telegram/"):
+        return None
+    if text.startswith("//"):
+        return f"https:{text}"
+    if text.startswith(("http://", "https://")):
+        return text
+    return None
+
+
+def _merge_public_image_urls(raw_preview: Any, raw_original: Any) -> list[str]:
+    """合并清洗后的 preview_images 与 original_images，去重并保持原始顺序。"""
+    merged: list[str] = []
+    seen: set[str] = set()
+    for item in _parse_string_list(raw_preview) + _parse_string_list(raw_original):
+        cleaned = _normalize_public_image_url(item)
+        if cleaned and cleaned not in seen:
+            seen.add(cleaned)
+            merged.append(cleaned)
+    return merged
+
+
 def _split_magnet_and_edk(raw_magnet: Any, raw_edk: Any) -> tuple[list[str], list[str]]:
     """合并解析 magnet 与 edk 两列，将 ed2k:// 分流至 edk 列表，其余留在 magnet，去重保序。"""
     magnets: list[str] = []
@@ -529,9 +555,10 @@ def map_csv_row_to_article(row: dict[str, Any], allowed_websites: set[str] | Non
             size = (size_bytes + 512 * 1024) // (1024 * 1024)
 
     magnets, edks = _split_magnet_and_edk(norm_row.get("magnet"), norm_row.get("edk"))
-    preview_images = _parse_string_list(norm_row.get("preview_images"))
-    if not preview_images:
-        preview_images = _parse_string_list(norm_row.get("original_images"))
+    preview_images = _merge_public_image_urls(
+        norm_row.get("preview_images"),
+        norm_row.get("original_images"),
+    )
 
     return {
         "tid": tid,

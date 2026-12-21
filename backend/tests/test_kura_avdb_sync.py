@@ -13,7 +13,13 @@ import requests
 from Crypto.Cipher import AES
 from fastapi import Request
 
-from app.api.services.article_service import _apply_keyword_filters, _normalize_search_movie_number
+from app.api.services.article_service import (
+    _apply_keyword_filters,
+    _build_article_img_list,
+    _fetch_fallback_covers,
+    _normalize_search_movie_number,
+    _wrap_img_proxy_url,
+)
 from app.api.v1 import img_proxy
 from app.migration.setup import ensure_article_title_trgm_index
 from app.scheduler import avdb_sync_scheduler
@@ -154,6 +160,34 @@ class TestAvdbSyncScheduler(unittest.TestCase):
         )
         self.assertEqual(mapped["size"], 2048)
 
+    def test_image_cleaning_and_merge_original_images(self):
+        row = {
+            "tid": "1001",
+            "website": "sehuatang",
+            "title": "SSIS-888 图片清洗测试",
+            "preview_images": json.dumps([
+                "/api/v1/img-proxy/telegram/abc.jpg",
+                "/relative/local.jpg",
+                "//cdn.example.com/a.jpg",
+                "https://img.example.com/b.jpg",
+            ]),
+            "original_images": json.dumps([
+                "https://cdn.example.com/a.jpg",
+                "/api/v1/img-proxy/telegram/def.jpg",
+                "https://orig.example.com/c.jpg",
+            ]),
+        }
+        mapped = avdb_sync_scheduler.map_csv_row_to_article(row)
+        self.assertIsNotNone(mapped)
+        self.assertEqual(
+            mapped["preview_images"],
+            [
+                "https://cdn.example.com/a.jpg",
+                "https://img.example.com/b.jpg",
+                "https://orig.example.com/c.jpg",
+            ],
+        )
+
 
 class TestImgProxy(unittest.TestCase):
     def test_normalize_and_dynamic_referer_with_retry(self):
@@ -184,6 +218,84 @@ class TestImgProxy(unittest.TestCase):
             called_headers = mock_get.call_args.kwargs["headers"]
             self.assertEqual(called_headers["Referer"], "https://img.site-a.test/")
             self.assertIn("Mozilla/5.0", called_headers["User-Agent"])
+
+    def test_403_retry_without_referer_and_skip_html_cache(self):
+        img_proxy.IMAGE_CACHE.clear()
+        resp_403 = MagicMock()
+        resp_403.ok = False
+        resp_403.status_code = 403
+        resp_403.headers = {"content-type": "text/html"}
+        resp_403.content = b"<html>Forbidden</html>"
+
+        ok_resp = MagicMock()
+        ok_resp.ok = True
+        ok_resp.status_code = 200
+        ok_resp.headers = {"content-type": "image/png"}
+        ok_resp.content = b"pngbytes"
+
+        req = Request({"type": "http", "headers": []})
+        with patch.object(img_proxy.requests, "get", side_effect=[resp_403, ok_resp]) as mock_get:
+            resp = img_proxy.image_proxy("https://strict-cdn.example.com/cover.png", req)
+            self.assertEqual(resp.status_code, 200)
+            self.assertEqual(resp.body, b"pngbytes")
+            self.assertEqual(mock_get.call_count, 2)
+            self.assertIn("Referer", mock_get.call_args_list[0].kwargs["headers"])
+            self.assertNotIn("Referer", mock_get.call_args_list[1].kwargs["headers"])
+
+        # HTML 错误页（即便 200）不应写入缓存
+        img_proxy.IMAGE_CACHE.clear()
+        html_ok = MagicMock()
+        html_ok.ok = True
+        html_ok.status_code = 200
+        html_ok.headers = {"content-type": "text/html; charset=utf-8"}
+        html_ok.content = b"<!DOCTYPE html><html>error</html>"
+        with patch.object(img_proxy.requests, "get", return_value=html_ok):
+            resp = img_proxy.image_proxy("https://broken-cdn.example.com/cover.jpg", req)
+            self.assertEqual(resp.status_code, 200)
+            self.assertEqual(len(img_proxy.IMAGE_CACHE), 0)
+
+
+class TestArticleImageProxyAndFallback(unittest.TestCase):
+    def test_wrap_and_build_img_list_all_sites(self):
+        self.assertIsNone(_wrap_img_proxy_url("/api/v1/img-proxy/telegram/123.jpg"))
+        self.assertIsNone(_wrap_img_proxy_url("/local/only.jpg"))
+        already = "/api/v1/img-proxy/?url=https%3A%2F%2Fa.test%2F1.jpg"
+        self.assertEqual(_wrap_img_proxy_url(already), already)
+
+        imgs = _build_article_img_list([
+            "/api/v1/img-proxy/telegram/123.jpg",
+            "//cdn.site.test/1.jpg?a=1&b=2",
+            "https://cdn.site.test/1.jpg?a=1&b=2",
+            already,
+        ])
+        self.assertEqual(
+            imgs,
+            [
+                "/api/v1/img-proxy/?url=https%3A%2F%2Fcdn.site.test%2F1.jpg%3Fa%3D1%26b%3D2",
+                already,
+            ],
+        )
+
+    def test_fetch_fallback_covers_movie_then_article(self):
+        mock_db = MagicMock()
+        movie_query = MagicMock()
+        movie_query.filter.return_value.all.return_value = [
+            ("SSIS-001", "https://movie.test/poster1.jpg", None),
+        ]
+        article_query = MagicMock()
+        article_query.filter.return_value.order_by.return_value.all.return_value = [
+            ("SSIS-002", ["/api/v1/img-proxy/telegram/bad.jpg", "https://art.test/2.jpg"]),
+        ]
+        mock_db.query.side_effect = [movie_query, article_query]
+
+        covers = _fetch_fallback_covers(mock_db, ["SSIS-001", "SSIS-002"])
+        self.assertEqual(
+            covers,
+            {
+                "SSIS-001": "/api/v1/img-proxy/?url=https%3A%2F%2Fmovie.test%2Fposter1.jpg",
+                "SSIS-002": "/api/v1/img-proxy/?url=https%3A%2F%2Fart.test%2F2.jpg",
+            },
+        )
 
 
 class TestArticleSearch(unittest.TestCase):
