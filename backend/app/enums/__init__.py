@@ -37,3 +37,8 @@ class MediaServerEnum(Enum):
     JELLYFIN = "MediaServer.jellyfin"
     PLEX = "MediaServer.plex"
     ZSPACE = "MediaServer.zspace"
+
+
+@unique
+class StorageEnum(Enum):
+    P115 = "Storage.p115"

@@ -3,6 +3,7 @@ import {
   Bell,
   Cog,
   Download,
+  HardDrive,
   Route,
   Server,
   Settings2,
@@ -36,6 +37,11 @@ const fantasyNavItems = [
     icon: <Download size={18} />,
   },
   {
+    title: '灵库凭证',
+    href: '/settings/storage',
+    icon: <HardDrive size={18} />,
+  },
+  {
     title: '媒资洞府',
     href: '/settings/media-server',
     icon: <Server size={18} />,
@@ -67,6 +73,11 @@ const simpleNavItems = [
     title: '下载器',
     href: '/settings/downloader',
     icon: <Download size={18} />,
+  },
+  {
+    title: '115 网盘',
+    href: '/settings/storage',
+    icon: <HardDrive size={18} />,
   },
   {
     title: '媒体服务器',

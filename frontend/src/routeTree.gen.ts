@@ -10,88 +10,45 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
-import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
-import { Route as errors503RouteImport } from './routes/(errors)/503'
-import { Route as errors500RouteImport } from './routes/(errors)/500'
-import { Route as errors404RouteImport } from './routes/(errors)/404'
-import { Route as errors403RouteImport } from './routes/(errors)/403'
-import { Route as errors401RouteImport } from './routes/(errors)/401'
-import { Route as authSignUpRouteImport } from './routes/(auth)/sign-up'
-import { Route as authSignInRouteImport } from './routes/(auth)/sign-in'
-import { Route as authOtpRouteImport } from './routes/(auth)/otp'
 import { Route as authForgotPasswordRouteImport } from './routes/(auth)/forgot-password'
-import { Route as AuthenticatedSubConfigRouteRouteImport } from './routes/_authenticated/sub-config/route'
+import { Route as authOtpRouteImport } from './routes/(auth)/otp'
+import { Route as authSignInRouteImport } from './routes/(auth)/sign-in'
+import { Route as authSignUpRouteImport } from './routes/(auth)/sign-up'
+import { Route as errors401RouteImport } from './routes/(errors)/401'
+import { Route as errors403RouteImport } from './routes/(errors)/403'
+import { Route as errors404RouteImport } from './routes/(errors)/404'
+import { Route as errors500RouteImport } from './routes/(errors)/500'
+import { Route as errors503RouteImport } from './routes/(errors)/503'
+import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
+import { Route as AuthenticatedP115ExtractRouteImport } from './routes/_authenticated/p115-extract'
 import { Route as AuthenticatedSettingsRouteRouteImport } from './routes/_authenticated/settings/route'
-import { Route as AuthenticatedTokensIndexRouteImport } from './routes/_authenticated/tokens/index'
-import { Route as AuthenticatedTasksIndexRouteImport } from './routes/_authenticated/tasks/index'
-import { Route as AuthenticatedSubscribesIndexRouteImport } from './routes/_authenticated/subscribes/index'
-import { Route as AuthenticatedSubConfigIndexRouteImport } from './routes/_authenticated/sub-config/index'
-import { Route as AuthenticatedSettingsIndexRouteImport } from './routes/_authenticated/settings/index'
-import { Route as AuthenticatedHelpCenterIndexRouteImport } from './routes/_authenticated/help-center/index'
-import { Route as AuthenticatedDownloadLogIndexRouteImport } from './routes/_authenticated/download-log/index'
+import { Route as AuthenticatedSubConfigRouteRouteImport } from './routes/_authenticated/sub-config/route'
 import { Route as AuthenticatedArticlesIndexRouteImport } from './routes/_authenticated/articles/index'
-import { Route as AuthenticatedTasksLogRouteImport } from './routes/_authenticated/tasks/log'
-import { Route as AuthenticatedSubscribesSearchRouteImport } from './routes/_authenticated/subscribes/search'
-import { Route as AuthenticatedSubConfigPriorityRouteImport } from './routes/_authenticated/sub-config/priority'
-import { Route as AuthenticatedSubConfigPreferenceRouteImport } from './routes/_authenticated/sub-config/preference'
-import { Route as AuthenticatedSubConfigFilterRouteImport } from './routes/_authenticated/sub-config/filter'
-import { Route as AuthenticatedSettingsSystemRouteImport } from './routes/_authenticated/settings/system'
-import { Route as AuthenticatedSettingsRuleRouteImport } from './routes/_authenticated/settings/rule'
-import { Route as AuthenticatedSettingsNotificationsRouteImport } from './routes/_authenticated/settings/notifications'
-import { Route as AuthenticatedSettingsMediaServerRouteImport } from './routes/_authenticated/settings/media-server'
-import { Route as AuthenticatedSettingsDownloaderRouteImport } from './routes/_authenticated/settings/downloader'
-import { Route as AuthenticatedSettingsAccountRouteImport } from './routes/_authenticated/settings/account'
+import { Route as AuthenticatedDownloadLogIndexRouteImport } from './routes/_authenticated/download-log/index'
 import { Route as AuthenticatedErrorsErrorRouteImport } from './routes/_authenticated/errors/$error'
-import { Route as AuthenticatedRankMovieIndexRouteImport } from './routes/_authenticated/rank/movie/index'
+import { Route as AuthenticatedHelpCenterIndexRouteImport } from './routes/_authenticated/help-center/index'
+import { Route as AuthenticatedSettingsIndexRouteImport } from './routes/_authenticated/settings/index'
+import { Route as AuthenticatedSettingsAccountRouteImport } from './routes/_authenticated/settings/account'
+import { Route as AuthenticatedSettingsDownloaderRouteImport } from './routes/_authenticated/settings/downloader'
+import { Route as AuthenticatedSettingsMediaServerRouteImport } from './routes/_authenticated/settings/media-server'
+import { Route as AuthenticatedSettingsNotificationsRouteImport } from './routes/_authenticated/settings/notifications'
+import { Route as AuthenticatedSettingsRuleRouteImport } from './routes/_authenticated/settings/rule'
+import { Route as AuthenticatedSettingsStorageRouteImport } from './routes/_authenticated/settings/storage'
+import { Route as AuthenticatedSettingsSystemRouteImport } from './routes/_authenticated/settings/system'
+import { Route as AuthenticatedSubConfigIndexRouteImport } from './routes/_authenticated/sub-config/index'
+import { Route as AuthenticatedSubConfigFilterRouteImport } from './routes/_authenticated/sub-config/filter'
+import { Route as AuthenticatedSubConfigPreferenceRouteImport } from './routes/_authenticated/sub-config/preference'
+import { Route as AuthenticatedSubConfigPriorityRouteImport } from './routes/_authenticated/sub-config/priority'
+import { Route as AuthenticatedSubscribesIndexRouteImport } from './routes/_authenticated/subscribes/index'
+import { Route as AuthenticatedSubscribesSearchRouteImport } from './routes/_authenticated/subscribes/search'
+import { Route as AuthenticatedTasksIndexRouteImport } from './routes/_authenticated/tasks/index'
+import { Route as AuthenticatedTasksLogRouteImport } from './routes/_authenticated/tasks/log'
+import { Route as AuthenticatedTokensIndexRouteImport } from './routes/_authenticated/tokens/index'
 import { Route as AuthenticatedRankCastIndexRouteImport } from './routes/_authenticated/rank/cast/index'
+import { Route as AuthenticatedRankMovieIndexRouteImport } from './routes/_authenticated/rank/movie/index'
 
 const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
   id: '/_authenticated',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => AuthenticatedRouteRoute,
-} as any)
-const errors503Route = errors503RouteImport.update({
-  id: '/(errors)/503',
-  path: '/503',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const errors500Route = errors500RouteImport.update({
-  id: '/(errors)/500',
-  path: '/500',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const errors404Route = errors404RouteImport.update({
-  id: '/(errors)/404',
-  path: '/404',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const errors403Route = errors403RouteImport.update({
-  id: '/(errors)/403',
-  path: '/403',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const errors401Route = errors401RouteImport.update({
-  id: '/(errors)/401',
-  path: '/401',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const authSignUpRoute = authSignUpRouteImport.update({
-  id: '/(auth)/sign-up',
-  path: '/sign-up',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const authSignInRoute = authSignInRouteImport.update({
-  id: '/(auth)/sign-in',
-  path: '/sign-in',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const authOtpRoute = authOtpRouteImport.update({
-  id: '/(auth)/otp',
-  path: '/otp',
   getParentRoute: () => rootRouteImport,
 } as any)
 const authForgotPasswordRoute = authForgotPasswordRouteImport.update({
@@ -99,10 +56,55 @@ const authForgotPasswordRoute = authForgotPasswordRouteImport.update({
   path: '/forgot-password',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthenticatedSubConfigRouteRoute =
-  AuthenticatedSubConfigRouteRouteImport.update({
-    id: '/sub-config',
-    path: '/sub-config',
+const authOtpRoute = authOtpRouteImport.update({
+  id: '/(auth)/otp',
+  path: '/otp',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const authSignInRoute = authSignInRouteImport.update({
+  id: '/(auth)/sign-in',
+  path: '/sign-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const authSignUpRoute = authSignUpRouteImport.update({
+  id: '/(auth)/sign-up',
+  path: '/sign-up',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const errors401Route = errors401RouteImport.update({
+  id: '/(errors)/401',
+  path: '/401',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const errors403Route = errors403RouteImport.update({
+  id: '/(errors)/403',
+  path: '/403',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const errors404Route = errors404RouteImport.update({
+  id: '/(errors)/404',
+  path: '/404',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const errors500Route = errors500RouteImport.update({
+  id: '/(errors)/500',
+  path: '/500',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const errors503Route = errors503RouteImport.update({
+  id: '/(errors)/503',
+  path: '/503',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedP115ExtractRoute =
+  AuthenticatedP115ExtractRouteImport.update({
+    id: '/p115-extract',
+    path: '/p115-extract',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedSettingsRouteRoute =
@@ -111,45 +113,10 @@ const AuthenticatedSettingsRouteRoute =
     path: '/settings',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
-const AuthenticatedTokensIndexRoute =
-  AuthenticatedTokensIndexRouteImport.update({
-    id: '/tokens/',
-    path: '/tokens/',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
-const AuthenticatedTasksIndexRoute = AuthenticatedTasksIndexRouteImport.update({
-  id: '/tasks/',
-  path: '/tasks/',
-  getParentRoute: () => AuthenticatedRouteRoute,
-} as any)
-const AuthenticatedSubscribesIndexRoute =
-  AuthenticatedSubscribesIndexRouteImport.update({
-    id: '/subscribes/',
-    path: '/subscribes/',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
-const AuthenticatedSubConfigIndexRoute =
-  AuthenticatedSubConfigIndexRouteImport.update({
-    id: '/',
-    path: '/',
-    getParentRoute: () => AuthenticatedSubConfigRouteRoute,
-  } as any)
-const AuthenticatedSettingsIndexRoute =
-  AuthenticatedSettingsIndexRouteImport.update({
-    id: '/',
-    path: '/',
-    getParentRoute: () => AuthenticatedSettingsRouteRoute,
-  } as any)
-const AuthenticatedHelpCenterIndexRoute =
-  AuthenticatedHelpCenterIndexRouteImport.update({
-    id: '/help-center/',
-    path: '/help-center/',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
-const AuthenticatedDownloadLogIndexRoute =
-  AuthenticatedDownloadLogIndexRouteImport.update({
-    id: '/download-log/',
-    path: '/download-log/',
+const AuthenticatedSubConfigRouteRoute =
+  AuthenticatedSubConfigRouteRouteImport.update({
+    id: '/sub-config',
+    path: '/sub-config',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedArticlesIndexRoute =
@@ -158,63 +125,28 @@ const AuthenticatedArticlesIndexRoute =
     path: '/articles/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
-const AuthenticatedTasksLogRoute = AuthenticatedTasksLogRouteImport.update({
-  id: '/tasks/log',
-  path: '/tasks/log',
-  getParentRoute: () => AuthenticatedRouteRoute,
-} as any)
-const AuthenticatedSubscribesSearchRoute =
-  AuthenticatedSubscribesSearchRouteImport.update({
-    id: '/subscribes/search',
-    path: '/subscribes/search',
+const AuthenticatedDownloadLogIndexRoute =
+  AuthenticatedDownloadLogIndexRouteImport.update({
+    id: '/download-log/',
+    path: '/download-log/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
-const AuthenticatedSubConfigPriorityRoute =
-  AuthenticatedSubConfigPriorityRouteImport.update({
-    id: '/priority',
-    path: '/priority',
-    getParentRoute: () => AuthenticatedSubConfigRouteRoute,
+const AuthenticatedErrorsErrorRoute =
+  AuthenticatedErrorsErrorRouteImport.update({
+    id: '/errors/$error',
+    path: '/errors/$error',
+    getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
-const AuthenticatedSubConfigPreferenceRoute =
-  AuthenticatedSubConfigPreferenceRouteImport.update({
-    id: '/preference',
-    path: '/preference',
-    getParentRoute: () => AuthenticatedSubConfigRouteRoute,
+const AuthenticatedHelpCenterIndexRoute =
+  AuthenticatedHelpCenterIndexRouteImport.update({
+    id: '/help-center/',
+    path: '/help-center/',
+    getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
-const AuthenticatedSubConfigFilterRoute =
-  AuthenticatedSubConfigFilterRouteImport.update({
-    id: '/filter',
-    path: '/filter',
-    getParentRoute: () => AuthenticatedSubConfigRouteRoute,
-  } as any)
-const AuthenticatedSettingsSystemRoute =
-  AuthenticatedSettingsSystemRouteImport.update({
-    id: '/system',
-    path: '/system',
-    getParentRoute: () => AuthenticatedSettingsRouteRoute,
-  } as any)
-const AuthenticatedSettingsRuleRoute =
-  AuthenticatedSettingsRuleRouteImport.update({
-    id: '/rule',
-    path: '/rule',
-    getParentRoute: () => AuthenticatedSettingsRouteRoute,
-  } as any)
-const AuthenticatedSettingsNotificationsRoute =
-  AuthenticatedSettingsNotificationsRouteImport.update({
-    id: '/notifications',
-    path: '/notifications',
-    getParentRoute: () => AuthenticatedSettingsRouteRoute,
-  } as any)
-const AuthenticatedSettingsMediaServerRoute =
-  AuthenticatedSettingsMediaServerRouteImport.update({
-    id: '/media-server',
-    path: '/media-server',
-    getParentRoute: () => AuthenticatedSettingsRouteRoute,
-  } as any)
-const AuthenticatedSettingsDownloaderRoute =
-  AuthenticatedSettingsDownloaderRouteImport.update({
-    id: '/downloader',
-    path: '/downloader',
+const AuthenticatedSettingsIndexRoute =
+  AuthenticatedSettingsIndexRouteImport.update({
+    id: '/',
+    path: '/',
     getParentRoute: () => AuthenticatedSettingsRouteRoute,
   } as any)
 const AuthenticatedSettingsAccountRoute =
@@ -223,16 +155,92 @@ const AuthenticatedSettingsAccountRoute =
     path: '/account',
     getParentRoute: () => AuthenticatedSettingsRouteRoute,
   } as any)
-const AuthenticatedErrorsErrorRoute =
-  AuthenticatedErrorsErrorRouteImport.update({
-    id: '/errors/$error',
-    path: '/errors/$error',
+const AuthenticatedSettingsDownloaderRoute =
+  AuthenticatedSettingsDownloaderRouteImport.update({
+    id: '/downloader',
+    path: '/downloader',
+    getParentRoute: () => AuthenticatedSettingsRouteRoute,
+  } as any)
+const AuthenticatedSettingsMediaServerRoute =
+  AuthenticatedSettingsMediaServerRouteImport.update({
+    id: '/media-server',
+    path: '/media-server',
+    getParentRoute: () => AuthenticatedSettingsRouteRoute,
+  } as any)
+const AuthenticatedSettingsNotificationsRoute =
+  AuthenticatedSettingsNotificationsRouteImport.update({
+    id: '/notifications',
+    path: '/notifications',
+    getParentRoute: () => AuthenticatedSettingsRouteRoute,
+  } as any)
+const AuthenticatedSettingsRuleRoute =
+  AuthenticatedSettingsRuleRouteImport.update({
+    id: '/rule',
+    path: '/rule',
+    getParentRoute: () => AuthenticatedSettingsRouteRoute,
+  } as any)
+const AuthenticatedSettingsStorageRoute =
+  AuthenticatedSettingsStorageRouteImport.update({
+    id: '/storage',
+    path: '/storage',
+    getParentRoute: () => AuthenticatedSettingsRouteRoute,
+  } as any)
+const AuthenticatedSettingsSystemRoute =
+  AuthenticatedSettingsSystemRouteImport.update({
+    id: '/system',
+    path: '/system',
+    getParentRoute: () => AuthenticatedSettingsRouteRoute,
+  } as any)
+const AuthenticatedSubConfigIndexRoute =
+  AuthenticatedSubConfigIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AuthenticatedSubConfigRouteRoute,
+  } as any)
+const AuthenticatedSubConfigFilterRoute =
+  AuthenticatedSubConfigFilterRouteImport.update({
+    id: '/filter',
+    path: '/filter',
+    getParentRoute: () => AuthenticatedSubConfigRouteRoute,
+  } as any)
+const AuthenticatedSubConfigPreferenceRoute =
+  AuthenticatedSubConfigPreferenceRouteImport.update({
+    id: '/preference',
+    path: '/preference',
+    getParentRoute: () => AuthenticatedSubConfigRouteRoute,
+  } as any)
+const AuthenticatedSubConfigPriorityRoute =
+  AuthenticatedSubConfigPriorityRouteImport.update({
+    id: '/priority',
+    path: '/priority',
+    getParentRoute: () => AuthenticatedSubConfigRouteRoute,
+  } as any)
+const AuthenticatedSubscribesIndexRoute =
+  AuthenticatedSubscribesIndexRouteImport.update({
+    id: '/subscribes/',
+    path: '/subscribes/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
-const AuthenticatedRankMovieIndexRoute =
-  AuthenticatedRankMovieIndexRouteImport.update({
-    id: '/rank/movie/',
-    path: '/rank/movie/',
+const AuthenticatedSubscribesSearchRoute =
+  AuthenticatedSubscribesSearchRouteImport.update({
+    id: '/subscribes/search',
+    path: '/subscribes/search',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedTasksIndexRoute = AuthenticatedTasksIndexRouteImport.update({
+  id: '/tasks/',
+  path: '/tasks/',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedTasksLogRoute = AuthenticatedTasksLogRouteImport.update({
+  id: '/tasks/log',
+  path: '/tasks/log',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedTokensIndexRoute =
+  AuthenticatedTokensIndexRouteImport.update({
+    id: '/tokens/',
+    path: '/tokens/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedRankCastIndexRoute =
@@ -241,8 +249,15 @@ const AuthenticatedRankCastIndexRoute =
     path: '/rank/cast/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedRankMovieIndexRoute =
+  AuthenticatedRankMovieIndexRouteImport.update({
+    id: '/rank/movie/',
+    path: '/rank/movie/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
+  '/': typeof AuthenticatedIndexRoute
   '/settings': typeof AuthenticatedSettingsRouteRouteWithChildren
   '/sub-config': typeof AuthenticatedSubConfigRouteRouteWithChildren
   '/forgot-password': typeof authForgotPasswordRoute
@@ -254,29 +269,30 @@ export interface FileRoutesByFullPath {
   '/404': typeof errors404Route
   '/500': typeof errors500Route
   '/503': typeof errors503Route
-  '/': typeof AuthenticatedIndexRoute
+  '/p115-extract': typeof AuthenticatedP115ExtractRoute
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
   '/settings/account': typeof AuthenticatedSettingsAccountRoute
   '/settings/downloader': typeof AuthenticatedSettingsDownloaderRoute
   '/settings/media-server': typeof AuthenticatedSettingsMediaServerRoute
   '/settings/notifications': typeof AuthenticatedSettingsNotificationsRoute
   '/settings/rule': typeof AuthenticatedSettingsRuleRoute
+  '/settings/storage': typeof AuthenticatedSettingsStorageRoute
   '/settings/system': typeof AuthenticatedSettingsSystemRoute
   '/sub-config/filter': typeof AuthenticatedSubConfigFilterRoute
   '/sub-config/preference': typeof AuthenticatedSubConfigPreferenceRoute
   '/sub-config/priority': typeof AuthenticatedSubConfigPriorityRoute
   '/subscribes/search': typeof AuthenticatedSubscribesSearchRoute
   '/tasks/log': typeof AuthenticatedTasksLogRoute
-  '/articles': typeof AuthenticatedArticlesIndexRoute
-  '/download-log': typeof AuthenticatedDownloadLogIndexRoute
-  '/help-center': typeof AuthenticatedHelpCenterIndexRoute
+  '/articles/': typeof AuthenticatedArticlesIndexRoute
+  '/download-log/': typeof AuthenticatedDownloadLogIndexRoute
+  '/help-center/': typeof AuthenticatedHelpCenterIndexRoute
   '/settings/': typeof AuthenticatedSettingsIndexRoute
   '/sub-config/': typeof AuthenticatedSubConfigIndexRoute
-  '/subscribes': typeof AuthenticatedSubscribesIndexRoute
-  '/tasks': typeof AuthenticatedTasksIndexRoute
-  '/tokens': typeof AuthenticatedTokensIndexRoute
-  '/rank/cast': typeof AuthenticatedRankCastIndexRoute
-  '/rank/movie': typeof AuthenticatedRankMovieIndexRoute
+  '/subscribes/': typeof AuthenticatedSubscribesIndexRoute
+  '/tasks/': typeof AuthenticatedTasksIndexRoute
+  '/tokens/': typeof AuthenticatedTokensIndexRoute
+  '/rank/cast/': typeof AuthenticatedRankCastIndexRoute
+  '/rank/movie/': typeof AuthenticatedRankMovieIndexRoute
 }
 export interface FileRoutesByTo {
   '/forgot-password': typeof authForgotPasswordRoute
@@ -288,6 +304,7 @@ export interface FileRoutesByTo {
   '/404': typeof errors404Route
   '/500': typeof errors500Route
   '/503': typeof errors503Route
+  '/p115-extract': typeof AuthenticatedP115ExtractRoute
   '/': typeof AuthenticatedIndexRoute
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
   '/settings/account': typeof AuthenticatedSettingsAccountRoute
@@ -295,6 +312,7 @@ export interface FileRoutesByTo {
   '/settings/media-server': typeof AuthenticatedSettingsMediaServerRoute
   '/settings/notifications': typeof AuthenticatedSettingsNotificationsRoute
   '/settings/rule': typeof AuthenticatedSettingsRuleRoute
+  '/settings/storage': typeof AuthenticatedSettingsStorageRoute
   '/settings/system': typeof AuthenticatedSettingsSystemRoute
   '/sub-config/filter': typeof AuthenticatedSubConfigFilterRoute
   '/sub-config/preference': typeof AuthenticatedSubConfigPreferenceRoute
@@ -326,6 +344,7 @@ export interface FileRoutesById {
   '/(errors)/404': typeof errors404Route
   '/(errors)/500': typeof errors500Route
   '/(errors)/503': typeof errors503Route
+  '/_authenticated/p115-extract': typeof AuthenticatedP115ExtractRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/errors/$error': typeof AuthenticatedErrorsErrorRoute
   '/_authenticated/settings/account': typeof AuthenticatedSettingsAccountRoute
@@ -333,6 +352,7 @@ export interface FileRoutesById {
   '/_authenticated/settings/media-server': typeof AuthenticatedSettingsMediaServerRoute
   '/_authenticated/settings/notifications': typeof AuthenticatedSettingsNotificationsRoute
   '/_authenticated/settings/rule': typeof AuthenticatedSettingsRuleRoute
+  '/_authenticated/settings/storage': typeof AuthenticatedSettingsStorageRoute
   '/_authenticated/settings/system': typeof AuthenticatedSettingsSystemRoute
   '/_authenticated/sub-config/filter': typeof AuthenticatedSubConfigFilterRoute
   '/_authenticated/sub-config/preference': typeof AuthenticatedSubConfigPreferenceRoute
@@ -353,6 +373,7 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
+    | '/'
     | '/settings'
     | '/sub-config'
     | '/forgot-password'
@@ -364,29 +385,30 @@ export interface FileRouteTypes {
     | '/404'
     | '/500'
     | '/503'
-    | '/'
+    | '/p115-extract'
     | '/errors/$error'
     | '/settings/account'
     | '/settings/downloader'
     | '/settings/media-server'
     | '/settings/notifications'
     | '/settings/rule'
+    | '/settings/storage'
     | '/settings/system'
     | '/sub-config/filter'
     | '/sub-config/preference'
     | '/sub-config/priority'
     | '/subscribes/search'
     | '/tasks/log'
-    | '/articles'
-    | '/download-log'
-    | '/help-center'
+    | '/articles/'
+    | '/download-log/'
+    | '/help-center/'
     | '/settings/'
     | '/sub-config/'
-    | '/subscribes'
-    | '/tasks'
-    | '/tokens'
-    | '/rank/cast'
-    | '/rank/movie'
+    | '/subscribes/'
+    | '/tasks/'
+    | '/tokens/'
+    | '/rank/cast/'
+    | '/rank/movie/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/forgot-password'
@@ -398,6 +420,7 @@ export interface FileRouteTypes {
     | '/404'
     | '/500'
     | '/503'
+    | '/p115-extract'
     | '/'
     | '/errors/$error'
     | '/settings/account'
@@ -405,6 +428,7 @@ export interface FileRouteTypes {
     | '/settings/media-server'
     | '/settings/notifications'
     | '/settings/rule'
+    | '/settings/storage'
     | '/settings/system'
     | '/sub-config/filter'
     | '/sub-config/preference'
@@ -435,6 +459,7 @@ export interface FileRouteTypes {
     | '/(errors)/404'
     | '/(errors)/500'
     | '/(errors)/503'
+    | '/_authenticated/p115-extract'
     | '/_authenticated/'
     | '/_authenticated/errors/$error'
     | '/_authenticated/settings/account'
@@ -442,6 +467,7 @@ export interface FileRouteTypes {
     | '/_authenticated/settings/media-server'
     | '/_authenticated/settings/notifications'
     | '/_authenticated/settings/rule'
+    | '/_authenticated/settings/storage'
     | '/_authenticated/settings/system'
     | '/_authenticated/sub-config/filter'
     | '/_authenticated/sub-config/preference'
@@ -478,71 +504,8 @@ declare module '@tanstack/react-router' {
     '/_authenticated': {
       id: '/_authenticated'
       path: ''
-      fullPath: ''
-      preLoaderRoute: typeof AuthenticatedRouteRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/_authenticated/': {
-      id: '/_authenticated/'
-      path: '/'
       fullPath: '/'
-      preLoaderRoute: typeof AuthenticatedIndexRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/(errors)/503': {
-      id: '/(errors)/503'
-      path: '/503'
-      fullPath: '/503'
-      preLoaderRoute: typeof errors503RouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/(errors)/500': {
-      id: '/(errors)/500'
-      path: '/500'
-      fullPath: '/500'
-      preLoaderRoute: typeof errors500RouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/(errors)/404': {
-      id: '/(errors)/404'
-      path: '/404'
-      fullPath: '/404'
-      preLoaderRoute: typeof errors404RouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/(errors)/403': {
-      id: '/(errors)/403'
-      path: '/403'
-      fullPath: '/403'
-      preLoaderRoute: typeof errors403RouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/(errors)/401': {
-      id: '/(errors)/401'
-      path: '/401'
-      fullPath: '/401'
-      preLoaderRoute: typeof errors401RouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/(auth)/sign-up': {
-      id: '/(auth)/sign-up'
-      path: '/sign-up'
-      fullPath: '/sign-up'
-      preLoaderRoute: typeof authSignUpRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/(auth)/sign-in': {
-      id: '/(auth)/sign-in'
-      path: '/sign-in'
-      fullPath: '/sign-in'
-      preLoaderRoute: typeof authSignInRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/(auth)/otp': {
-      id: '/(auth)/otp'
-      path: '/otp'
-      fullPath: '/otp'
-      preLoaderRoute: typeof authOtpRouteImport
+      preLoaderRoute: typeof AuthenticatedRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/(auth)/forgot-password': {
@@ -552,11 +515,74 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof authForgotPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_authenticated/sub-config': {
-      id: '/_authenticated/sub-config'
-      path: '/sub-config'
-      fullPath: '/sub-config'
-      preLoaderRoute: typeof AuthenticatedSubConfigRouteRouteImport
+    '/(auth)/otp': {
+      id: '/(auth)/otp'
+      path: '/otp'
+      fullPath: '/otp'
+      preLoaderRoute: typeof authOtpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/(auth)/sign-in': {
+      id: '/(auth)/sign-in'
+      path: '/sign-in'
+      fullPath: '/sign-in'
+      preLoaderRoute: typeof authSignInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/(auth)/sign-up': {
+      id: '/(auth)/sign-up'
+      path: '/sign-up'
+      fullPath: '/sign-up'
+      preLoaderRoute: typeof authSignUpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/(errors)/401': {
+      id: '/(errors)/401'
+      path: '/401'
+      fullPath: '/401'
+      preLoaderRoute: typeof errors401RouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/(errors)/403': {
+      id: '/(errors)/403'
+      path: '/403'
+      fullPath: '/403'
+      preLoaderRoute: typeof errors403RouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/(errors)/404': {
+      id: '/(errors)/404'
+      path: '/404'
+      fullPath: '/404'
+      preLoaderRoute: typeof errors404RouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/(errors)/500': {
+      id: '/(errors)/500'
+      path: '/500'
+      fullPath: '/500'
+      preLoaderRoute: typeof errors500RouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/(errors)/503': {
+      id: '/(errors)/503'
+      path: '/503'
+      fullPath: '/503'
+      preLoaderRoute: typeof errors503RouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_authenticated/': {
+      id: '/_authenticated/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof AuthenticatedIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/p115-extract': {
+      id: '/_authenticated/p115-extract'
+      path: '/p115-extract'
+      fullPath: '/p115-extract'
+      preLoaderRoute: typeof AuthenticatedP115ExtractRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/settings': {
@@ -566,130 +592,46 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSettingsRouteRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/tokens/': {
-      id: '/_authenticated/tokens/'
-      path: '/tokens'
-      fullPath: '/tokens'
-      preLoaderRoute: typeof AuthenticatedTokensIndexRouteImport
+    '/_authenticated/sub-config': {
+      id: '/_authenticated/sub-config'
+      path: '/sub-config'
+      fullPath: '/sub-config'
+      preLoaderRoute: typeof AuthenticatedSubConfigRouteRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/tasks/': {
-      id: '/_authenticated/tasks/'
-      path: '/tasks'
-      fullPath: '/tasks'
-      preLoaderRoute: typeof AuthenticatedTasksIndexRouteImport
+    '/_authenticated/articles/': {
+      id: '/_authenticated/articles/'
+      path: '/articles'
+      fullPath: '/articles/'
+      preLoaderRoute: typeof AuthenticatedArticlesIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/subscribes/': {
-      id: '/_authenticated/subscribes/'
-      path: '/subscribes'
-      fullPath: '/subscribes'
-      preLoaderRoute: typeof AuthenticatedSubscribesIndexRouteImport
+    '/_authenticated/download-log/': {
+      id: '/_authenticated/download-log/'
+      path: '/download-log'
+      fullPath: '/download-log/'
+      preLoaderRoute: typeof AuthenticatedDownloadLogIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/sub-config/': {
-      id: '/_authenticated/sub-config/'
-      path: '/'
-      fullPath: '/sub-config/'
-      preLoaderRoute: typeof AuthenticatedSubConfigIndexRouteImport
-      parentRoute: typeof AuthenticatedSubConfigRouteRoute
+    '/_authenticated/errors/$error': {
+      id: '/_authenticated/errors/$error'
+      path: '/errors/$error'
+      fullPath: '/errors/$error'
+      preLoaderRoute: typeof AuthenticatedErrorsErrorRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/help-center/': {
+      id: '/_authenticated/help-center/'
+      path: '/help-center'
+      fullPath: '/help-center/'
+      preLoaderRoute: typeof AuthenticatedHelpCenterIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/settings/': {
       id: '/_authenticated/settings/'
       path: '/'
       fullPath: '/settings/'
       preLoaderRoute: typeof AuthenticatedSettingsIndexRouteImport
-      parentRoute: typeof AuthenticatedSettingsRouteRoute
-    }
-    '/_authenticated/help-center/': {
-      id: '/_authenticated/help-center/'
-      path: '/help-center'
-      fullPath: '/help-center'
-      preLoaderRoute: typeof AuthenticatedHelpCenterIndexRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/download-log/': {
-      id: '/_authenticated/download-log/'
-      path: '/download-log'
-      fullPath: '/download-log'
-      preLoaderRoute: typeof AuthenticatedDownloadLogIndexRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/articles/': {
-      id: '/_authenticated/articles/'
-      path: '/articles'
-      fullPath: '/articles'
-      preLoaderRoute: typeof AuthenticatedArticlesIndexRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/tasks/log': {
-      id: '/_authenticated/tasks/log'
-      path: '/tasks/log'
-      fullPath: '/tasks/log'
-      preLoaderRoute: typeof AuthenticatedTasksLogRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/subscribes/search': {
-      id: '/_authenticated/subscribes/search'
-      path: '/subscribes/search'
-      fullPath: '/subscribes/search'
-      preLoaderRoute: typeof AuthenticatedSubscribesSearchRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/sub-config/priority': {
-      id: '/_authenticated/sub-config/priority'
-      path: '/priority'
-      fullPath: '/sub-config/priority'
-      preLoaderRoute: typeof AuthenticatedSubConfigPriorityRouteImport
-      parentRoute: typeof AuthenticatedSubConfigRouteRoute
-    }
-    '/_authenticated/sub-config/preference': {
-      id: '/_authenticated/sub-config/preference'
-      path: '/preference'
-      fullPath: '/sub-config/preference'
-      preLoaderRoute: typeof AuthenticatedSubConfigPreferenceRouteImport
-      parentRoute: typeof AuthenticatedSubConfigRouteRoute
-    }
-    '/_authenticated/sub-config/filter': {
-      id: '/_authenticated/sub-config/filter'
-      path: '/filter'
-      fullPath: '/sub-config/filter'
-      preLoaderRoute: typeof AuthenticatedSubConfigFilterRouteImport
-      parentRoute: typeof AuthenticatedSubConfigRouteRoute
-    }
-    '/_authenticated/settings/system': {
-      id: '/_authenticated/settings/system'
-      path: '/system'
-      fullPath: '/settings/system'
-      preLoaderRoute: typeof AuthenticatedSettingsSystemRouteImport
-      parentRoute: typeof AuthenticatedSettingsRouteRoute
-    }
-    '/_authenticated/settings/rule': {
-      id: '/_authenticated/settings/rule'
-      path: '/rule'
-      fullPath: '/settings/rule'
-      preLoaderRoute: typeof AuthenticatedSettingsRuleRouteImport
-      parentRoute: typeof AuthenticatedSettingsRouteRoute
-    }
-    '/_authenticated/settings/notifications': {
-      id: '/_authenticated/settings/notifications'
-      path: '/notifications'
-      fullPath: '/settings/notifications'
-      preLoaderRoute: typeof AuthenticatedSettingsNotificationsRouteImport
-      parentRoute: typeof AuthenticatedSettingsRouteRoute
-    }
-    '/_authenticated/settings/media-server': {
-      id: '/_authenticated/settings/media-server'
-      path: '/media-server'
-      fullPath: '/settings/media-server'
-      preLoaderRoute: typeof AuthenticatedSettingsMediaServerRouteImport
-      parentRoute: typeof AuthenticatedSettingsRouteRoute
-    }
-    '/_authenticated/settings/downloader': {
-      id: '/_authenticated/settings/downloader'
-      path: '/downloader'
-      fullPath: '/settings/downloader'
-      preLoaderRoute: typeof AuthenticatedSettingsDownloaderRouteImport
       parentRoute: typeof AuthenticatedSettingsRouteRoute
     }
     '/_authenticated/settings/account': {
@@ -699,25 +641,123 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSettingsAccountRouteImport
       parentRoute: typeof AuthenticatedSettingsRouteRoute
     }
-    '/_authenticated/errors/$error': {
-      id: '/_authenticated/errors/$error'
-      path: '/errors/$error'
-      fullPath: '/errors/$error'
-      preLoaderRoute: typeof AuthenticatedErrorsErrorRouteImport
+    '/_authenticated/settings/downloader': {
+      id: '/_authenticated/settings/downloader'
+      path: '/downloader'
+      fullPath: '/settings/downloader'
+      preLoaderRoute: typeof AuthenticatedSettingsDownloaderRouteImport
+      parentRoute: typeof AuthenticatedSettingsRouteRoute
+    }
+    '/_authenticated/settings/media-server': {
+      id: '/_authenticated/settings/media-server'
+      path: '/media-server'
+      fullPath: '/settings/media-server'
+      preLoaderRoute: typeof AuthenticatedSettingsMediaServerRouteImport
+      parentRoute: typeof AuthenticatedSettingsRouteRoute
+    }
+    '/_authenticated/settings/notifications': {
+      id: '/_authenticated/settings/notifications'
+      path: '/notifications'
+      fullPath: '/settings/notifications'
+      preLoaderRoute: typeof AuthenticatedSettingsNotificationsRouteImport
+      parentRoute: typeof AuthenticatedSettingsRouteRoute
+    }
+    '/_authenticated/settings/rule': {
+      id: '/_authenticated/settings/rule'
+      path: '/rule'
+      fullPath: '/settings/rule'
+      preLoaderRoute: typeof AuthenticatedSettingsRuleRouteImport
+      parentRoute: typeof AuthenticatedSettingsRouteRoute
+    }
+    '/_authenticated/settings/storage': {
+      id: '/_authenticated/settings/storage'
+      path: '/storage'
+      fullPath: '/settings/storage'
+      preLoaderRoute: typeof AuthenticatedSettingsStorageRouteImport
+      parentRoute: typeof AuthenticatedSettingsRouteRoute
+    }
+    '/_authenticated/settings/system': {
+      id: '/_authenticated/settings/system'
+      path: '/system'
+      fullPath: '/settings/system'
+      preLoaderRoute: typeof AuthenticatedSettingsSystemRouteImport
+      parentRoute: typeof AuthenticatedSettingsRouteRoute
+    }
+    '/_authenticated/sub-config/': {
+      id: '/_authenticated/sub-config/'
+      path: '/'
+      fullPath: '/sub-config/'
+      preLoaderRoute: typeof AuthenticatedSubConfigIndexRouteImport
+      parentRoute: typeof AuthenticatedSubConfigRouteRoute
+    }
+    '/_authenticated/sub-config/filter': {
+      id: '/_authenticated/sub-config/filter'
+      path: '/filter'
+      fullPath: '/sub-config/filter'
+      preLoaderRoute: typeof AuthenticatedSubConfigFilterRouteImport
+      parentRoute: typeof AuthenticatedSubConfigRouteRoute
+    }
+    '/_authenticated/sub-config/preference': {
+      id: '/_authenticated/sub-config/preference'
+      path: '/preference'
+      fullPath: '/sub-config/preference'
+      preLoaderRoute: typeof AuthenticatedSubConfigPreferenceRouteImport
+      parentRoute: typeof AuthenticatedSubConfigRouteRoute
+    }
+    '/_authenticated/sub-config/priority': {
+      id: '/_authenticated/sub-config/priority'
+      path: '/priority'
+      fullPath: '/sub-config/priority'
+      preLoaderRoute: typeof AuthenticatedSubConfigPriorityRouteImport
+      parentRoute: typeof AuthenticatedSubConfigRouteRoute
+    }
+    '/_authenticated/subscribes/': {
+      id: '/_authenticated/subscribes/'
+      path: '/subscribes'
+      fullPath: '/subscribes/'
+      preLoaderRoute: typeof AuthenticatedSubscribesIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/rank/movie/': {
-      id: '/_authenticated/rank/movie/'
-      path: '/rank/movie'
-      fullPath: '/rank/movie'
-      preLoaderRoute: typeof AuthenticatedRankMovieIndexRouteImport
+    '/_authenticated/subscribes/search': {
+      id: '/_authenticated/subscribes/search'
+      path: '/subscribes/search'
+      fullPath: '/subscribes/search'
+      preLoaderRoute: typeof AuthenticatedSubscribesSearchRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/tasks/': {
+      id: '/_authenticated/tasks/'
+      path: '/tasks'
+      fullPath: '/tasks/'
+      preLoaderRoute: typeof AuthenticatedTasksIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/tasks/log': {
+      id: '/_authenticated/tasks/log'
+      path: '/tasks/log'
+      fullPath: '/tasks/log'
+      preLoaderRoute: typeof AuthenticatedTasksLogRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/tokens/': {
+      id: '/_authenticated/tokens/'
+      path: '/tokens'
+      fullPath: '/tokens/'
+      preLoaderRoute: typeof AuthenticatedTokensIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/rank/cast/': {
       id: '/_authenticated/rank/cast/'
       path: '/rank/cast'
-      fullPath: '/rank/cast'
+      fullPath: '/rank/cast/'
       preLoaderRoute: typeof AuthenticatedRankCastIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/rank/movie/': {
+      id: '/_authenticated/rank/movie/'
+      path: '/rank/movie'
+      fullPath: '/rank/movie/'
+      preLoaderRoute: typeof AuthenticatedRankMovieIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
   }
@@ -729,6 +769,7 @@ interface AuthenticatedSettingsRouteRouteChildren {
   AuthenticatedSettingsMediaServerRoute: typeof AuthenticatedSettingsMediaServerRoute
   AuthenticatedSettingsNotificationsRoute: typeof AuthenticatedSettingsNotificationsRoute
   AuthenticatedSettingsRuleRoute: typeof AuthenticatedSettingsRuleRoute
+  AuthenticatedSettingsStorageRoute: typeof AuthenticatedSettingsStorageRoute
   AuthenticatedSettingsSystemRoute: typeof AuthenticatedSettingsSystemRoute
   AuthenticatedSettingsIndexRoute: typeof AuthenticatedSettingsIndexRoute
 }
@@ -742,6 +783,7 @@ const AuthenticatedSettingsRouteRouteChildren: AuthenticatedSettingsRouteRouteCh
     AuthenticatedSettingsNotificationsRoute:
       AuthenticatedSettingsNotificationsRoute,
     AuthenticatedSettingsRuleRoute: AuthenticatedSettingsRuleRoute,
+    AuthenticatedSettingsStorageRoute: AuthenticatedSettingsStorageRoute,
     AuthenticatedSettingsSystemRoute: AuthenticatedSettingsSystemRoute,
     AuthenticatedSettingsIndexRoute: AuthenticatedSettingsIndexRoute,
   }
@@ -775,6 +817,7 @@ const AuthenticatedSubConfigRouteRouteWithChildren =
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedSettingsRouteRoute: typeof AuthenticatedSettingsRouteRouteWithChildren
   AuthenticatedSubConfigRouteRoute: typeof AuthenticatedSubConfigRouteRouteWithChildren
+  AuthenticatedP115ExtractRoute: typeof AuthenticatedP115ExtractRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
   AuthenticatedErrorsErrorRoute: typeof AuthenticatedErrorsErrorRoute
   AuthenticatedSubscribesSearchRoute: typeof AuthenticatedSubscribesSearchRoute
@@ -793,6 +836,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedSettingsRouteRoute: AuthenticatedSettingsRouteRouteWithChildren,
   AuthenticatedSubConfigRouteRoute:
     AuthenticatedSubConfigRouteRouteWithChildren,
+  AuthenticatedP115ExtractRoute: AuthenticatedP115ExtractRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
   AuthenticatedErrorsErrorRoute: AuthenticatedErrorsErrorRoute,
   AuthenticatedSubscribesSearchRoute: AuthenticatedSubscribesSearchRoute,

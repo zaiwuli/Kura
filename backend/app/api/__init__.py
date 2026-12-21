@@ -14,7 +14,7 @@ from starlette.staticfiles import StaticFiles
 import app.models  # noqa: F401
 from app.core.config import config_manager, root_path
 from app.core.database import Base, engine, session_scope
-from app.enums import DownloadClientEnum, PusherEnum, SystemConfigEnum
+from app.enums import DownloadClientEnum, PusherEnum, StorageEnum, SystemConfigEnum
 from app.migration.schema_sync import sync_schema
 from app.migration.setup import upgrade
 from app.models import Config
@@ -37,6 +37,7 @@ ROUTER_SPECS = [
     ('app.api.v1.filter', '/api/v1/filters', ['filters']),
     ('app.api.v1.priority', '/api/v1/priorities', ['priorities']),
     ('app.api.v1.subscribe', '/api/v1/subscribes', ['subscribes']),
+    ('app.api.v1.p115_extract', '/api/v1/p115-extract', ['p115-extract']),
 ]
 
 
@@ -204,6 +205,24 @@ def load_media_server_manager():
                 logger.exception(f'媒体库配置加载失败，已跳过 | key={config.key}')
 
 
+def load_p115_gateway():
+    gateway_module = _safe_import('app.modules.p115_extract.adapter.gateway')
+    if gateway_module is None:
+        return
+    gateway = getattr(gateway_module, 'p115Gateway', None)
+    if gateway is None:
+        logger.warning('115 网关不可用，已跳过加载')
+        return
+
+    with session_scope() as session:
+        config = session.query(Config).filter(Config.key == StorageEnum.P115.value).first()
+        if config and config.content:
+            try:
+                gateway.reload(json.loads(config.content))
+            except Exception:
+                logger.exception('115 网关配置加载失败，已跳过')
+
+
 def include_routers(app: FastAPI):
     for module_path, prefix, tags in ROUTER_SPECS:
         module = _safe_import(module_path)
@@ -225,6 +244,7 @@ async def lifespan(app: FastAPI):
     _safe_call('load_downloader_manager', load_downloader_manager)
     _safe_call('load_pusher_manager', load_pusher_manager)
     _safe_call('load_media_server_manager', load_media_server_manager)
+    _safe_call('load_p115_gateway', load_p115_gateway)
 
     scheduler_module = _safe_import('app.scheduler')
 

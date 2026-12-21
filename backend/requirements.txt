@@ -27,3 +27,4 @@ discord.py
 PySocks
 aiohttp-socks
 pycryptodome
+p115client

@@ -16,6 +16,7 @@ from app.scheduler.avbase_scheduler import sync_avbase_daily, sync_avbase_recent
 from app.scheduler.avdb_sync_scheduler import sync_avdb_library
 from app.scheduler.actor_mapping_scheduler import sync_actor_mapping
 from app.scheduler.r18_sync_scheduler import sync_r18_posters
+from app.scheduler.p115_extract_scheduler import p115_extract_poll, p115_cloud_scan
 from app.scheduler.movie_scheduler import sync_movies
 from app.scheduler.rank_scheduler import sync_library_top_movie, sync_javdb_top_movie, sync_library_top_cast, \
     sync_shared_movie_rank
@@ -310,6 +311,18 @@ FUNC_MAP = [
             {'label': '强制全量同步（忽略水位）', 'key': 'force_full', 'require': False, 'type': 'boolean'},
             {'label': 'GitHub Token（可选）', 'key': 'github_token', 'require': False, 'type': 'string'},
         ]
+    },
+    {
+        'func_name': 'p115_extract_poll',
+        'func_label': '115 云解压状态轮询',
+        'func': p115_extract_poll,
+        'func_args_rule': []
+    },
+    {
+        'func_name': 'p115_cloud_scan',
+        'func_label': '115 云解压目录扫描',
+        'func': p115_cloud_scan,
+        'func_args_rule': []
     }
 
 ]

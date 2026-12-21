@@ -1,4 +1,5 @@
 import {
+  Archive,
   BookCheck,
   Clock3,
   Compass,
@@ -74,6 +75,12 @@ export const fantasyMoreMenuItems = [
         label: '巡天鉴',
         icon: Compass,
       },
+      {
+        id: 'p115-extract',
+        url: '/p115-extract',
+        label: '解印阁',
+        icon: Archive,
+      },
     ],
   },
   {
@@ -139,6 +146,12 @@ export const simpleMoreMenuItems = [
         url: '/subscribes/search',
         label: '资源搜索',
         icon: Search,
+      },
+      {
+        id: 'p115-extract',
+        url: '/p115-extract',
+        label: '云端解压',
+        icon: Archive,
       },
     ],
   },

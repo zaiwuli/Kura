@@ -1,0 +1,386 @@
+"""115 云解压融合 API 服务层。
+
+严格区分：
+- 系统级：`Storage.p115`（Cookie 密文、风控预算、熔断状态、受管来源目录池、默认输出/归档/失败/本地临时目录）
+- 解压插件级：`P115Extract.settings`（勾选启用的系统来源目录、单目录输出覆写、日期子目录、失败/原包策略）与 `P115Extract.passwords`（加密存储、返回明文胶囊）
+"""
+
+from __future__ import annotations
+
+import json
+import uuid
+from typing import Any, Optional
+
+from sqlalchemy.orm import Session
+
+from app.core.secret_box import decrypt_secret, encrypt_secret, is_encrypted_secret
+from app.enums import DownloadClientEnum, StorageEnum
+from app.models import Config
+from app.models.p115_extract_task import P115ExtractTask
+from app.modules.p115_extract.adapter.client import P115RemoteError
+from app.modules.p115_extract.adapter.gateway import P115Priority, p115Gateway
+from app.modules.p115_extract.adapter.governor import (
+    DEFAULT_DAILY_BUDGET,
+    DEFAULT_HOURLY_BUDGET,
+    P115BudgetExceededError,
+    P115CircuitOpenError,
+)
+from app.modules.p115_extract.services.archive_service import (
+    PASSWORDS_CONFIG_KEY,
+    SETTINGS_CONFIG_KEY,
+    p115ArchiveService,
+)
+from app.schemas.response import error, success
+
+
+def _default_dir(path: str = "/") -> dict[str, str]:
+    return {"cid": "0", "name": "", "path": path}
+
+
+def _default_storage_config() -> dict[str, Any]:
+    return {
+        "cookie_encrypted": "",
+        "hourly_budget": DEFAULT_HOURLY_BUDGET,
+        "daily_budget": DEFAULT_DAILY_BUDGET,
+        "managed_sources": [],
+        "default_output_dir": _default_dir("/"),
+        "default_archive_dir": _default_dir("/"),
+        "default_failed_dir": _default_dir("/"),
+        "local_temp_dir": "/tmp/kura-p115-extract",
+    }
+
+
+def _default_settings_config() -> dict[str, Any]:
+    return {
+        "enabled_source_ids": [],
+        "source_output_overrides": {},
+        "use_date_subdir": True,
+        "failure_policy": "confirm_local",  # confirm_local | auto_local | move_failed
+        "source_policy": "archive",  # archive | keep | delete
+    }
+
+
+def _read_json(db: Session, key: str, default: Any) -> Any:
+    row = db.query(Config).filter(Config.key == key).first()
+    if not row or not row.content:
+        return default
+    try:
+        return json.loads(str(row.content))
+    except Exception:
+        return default
+
+
+def _write_json(db: Session, key: str, value: Any) -> None:
+    serialized = json.dumps(value, ensure_ascii=False)
+    row = db.query(Config).filter(Config.key == key).first()
+    if row is None:
+        db.add(Config(key=key, content=serialized))
+    else:
+        row.content = serialized
+
+
+def _mask_cookie(plain_cookie: str) -> str:
+    text = str(plain_cookie or "").strip()
+    if not text:
+        return ""
+    if len(text) <= 10:
+        return "****"
+    return f"{text[:4]}****{text[-4:]}"
+
+
+def _safe_decrypt(token: str) -> str:
+    if not token:
+        return ""
+    if not is_encrypted_secret(token):
+        return str(token)
+    try:
+        return decrypt_secret(token)
+    except Exception:
+        return ""
+
+
+def _normalize_managed_sources(raw_sources: Any) -> list[dict[str, Any]]:
+    if not isinstance(raw_sources, list):
+        return []
+    result: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    for item in raw_sources:
+        if not isinstance(item, dict):
+            continue
+        source_id = str(item.get("id") or "").strip() or uuid.uuid4().hex[:12]
+        if source_id in seen_ids:
+            continue
+        seen_ids.add(source_id)
+        result.append(
+            {
+                "id": source_id,
+                "label": str(item.get("label") or item.get("name") or "未命名目录").strip(),
+                "cid": str(item.get("cid") or "").strip(),
+                "path": str(item.get("path") or "/").strip() or "/",
+                "cd2_path": str(item.get("cd2_path") or "").strip(),
+                "origin": str(item.get("origin") or "manual").strip(),
+            }
+        )
+    return result
+
+
+def _normalize_dir_obj(raw: Any, fallback_path: str = "/") -> dict[str, str]:
+    if not isinstance(raw, dict):
+        return _default_dir(fallback_path)
+    return {
+        "cid": str(raw.get("cid") or "0").strip() or "0",
+        "name": str(raw.get("name") or "").strip(),
+        "path": str(raw.get("path") or fallback_path).strip() or fallback_path,
+    }
+
+
+def _serialize_task(task: P115ExtractTask) -> dict[str, Any]:
+    return {
+        "id": task.id,
+        "identity": task.identity,
+        "source_type": task.source_type,
+        "status": task.status,
+        "file_name": task.file_name,
+        "fid": task.fid,
+        "cid": task.cid,
+        "pickcode": task.pickcode,
+        "size_bytes": int(task.size_bytes or 0),
+        "sha1": task.sha1,
+        "route_decision": task.route_decision,
+        "is_encrypted": bool(task.is_encrypted),
+        "non_utf8": bool(task.non_utf8),
+        "password_attempts": int(task.password_attempts or 0),
+        "cloud_retries": int(task.cloud_retries or 0),
+        "output_cid": task.output_cid,
+        "output_path": task.output_path,
+        "error_code": task.error_code,
+        "error_message": task.error_message,
+        "next_poll_at": task.next_poll_at.isoformat() if task.next_poll_at else None,
+        "create_time": task.create_time.isoformat() if task.create_time else None,
+        "update_time": task.update_time.isoformat() if task.update_time else None,
+    }
+
+
+def get_storage(db: Session):
+    raw = _read_json(db, StorageEnum.P115.value, default={})
+    cfg = _default_storage_config()
+    if isinstance(raw, dict):
+        cfg.update(raw)
+    plain_cookie = _safe_decrypt(str(cfg.get("cookie_encrypted") or ""))
+    gov = p115Gateway.status()
+    return success(
+        {
+            "has_cookie": bool(cfg.get("cookie_encrypted")),
+            "cookie_preview": _mask_cookie(plain_cookie),
+            "hourly_budget": int(cfg.get("hourly_budget") or DEFAULT_HOURLY_BUDGET),
+            "daily_budget": int(cfg.get("daily_budget") or DEFAULT_DAILY_BUDGET),
+            "managed_sources": _normalize_managed_sources(cfg.get("managed_sources")),
+            "default_output_dir": _normalize_dir_obj(cfg.get("default_output_dir")),
+            "default_archive_dir": _normalize_dir_obj(cfg.get("default_archive_dir")),
+            "default_failed_dir": _normalize_dir_obj(cfg.get("default_failed_dir")),
+            "local_temp_dir": str(cfg.get("local_temp_dir") or "/tmp/kura-p115-extract"),
+            "governor": gov,
+        }
+    )
+
+
+def save_storage(payload: dict[str, Any], db: Session):
+    raw = _read_json(db, StorageEnum.P115.value, default={})
+    cfg = _default_storage_config()
+    if isinstance(raw, dict):
+        cfg.update(raw)
+
+    # Cookie 留空不覆盖已有密文
+    new_cookie = payload.get("cookie")
+    if isinstance(new_cookie, str) and new_cookie.strip():
+        cfg["cookie_encrypted"] = encrypt_secret(new_cookie.strip())
+
+    if payload.get("hourly_budget") is not None:
+        cfg["hourly_budget"] = max(10, int(payload["hourly_budget"]))
+    if payload.get("daily_budget") is not None:
+        cfg["daily_budget"] = max(50, int(payload["daily_budget"]))
+    if "managed_sources" in payload:
+        cfg["managed_sources"] = _normalize_managed_sources(payload.get("managed_sources"))
+    if "default_output_dir" in payload:
+        cfg["default_output_dir"] = _normalize_dir_obj(payload.get("default_output_dir"))
+    if "default_archive_dir" in payload:
+        cfg["default_archive_dir"] = _normalize_dir_obj(payload.get("default_archive_dir"))
+    if "default_failed_dir" in payload:
+        cfg["default_failed_dir"] = _normalize_dir_obj(payload.get("default_failed_dir"))
+    if isinstance(payload.get("local_temp_dir"), str) and payload["local_temp_dir"].strip():
+        cfg["local_temp_dir"] = payload["local_temp_dir"].strip()
+
+    _write_json(db, StorageEnum.P115.value, cfg)
+    db.commit()
+    p115Gateway.reload(cfg)
+    return get_storage(db)
+
+
+def test_storage():
+    try:
+        res = p115Gateway.execute(P115Priority.P0Interactive, lambda client: client.check_auth())
+        return success(res, message="115 登录态验证通过")
+    except (P115CircuitOpenError, P115BudgetExceededError, P115RemoteError) as exc:
+        return error(str(exc))
+
+
+def reset_circuit():
+    return success(p115Gateway.reset_circuit(), message="熔断状态已解除")
+
+
+def list_folders(cid: str = "0"):
+    try:
+        res = p115Gateway.execute(
+            P115Priority.P0Interactive,
+            lambda client: client.list_folders(cid),
+        )
+        return success(res)
+    except (P115CircuitOpenError, P115BudgetExceededError, P115RemoteError) as exc:
+        return error(str(exc))
+
+
+def list_cd2_paths(db: Session):
+    raw = _read_json(db, DownloadClientEnum.CLOUDDRIVE.value, default={})
+    if not isinstance(raw, dict):
+        return success([])
+    save_paths = raw.get("save_paths") or []
+    result: list[dict[str, str]] = []
+    if isinstance(save_paths, list):
+        for item in save_paths:
+            if not isinstance(item, dict):
+                continue
+            path = str(item.get("path") or "").strip()
+            if not path:
+                continue
+            label = str(item.get("label") or path).strip()
+            result.append({"label": label, "path": path})
+    return success(result)
+
+
+def get_settings(db: Session):
+    raw = _read_json(db, SETTINGS_CONFIG_KEY, default={})
+    cfg = _default_settings_config()
+    if isinstance(raw, dict):
+        cfg.update(raw)
+    return success(cfg)
+
+
+def save_settings(payload: dict[str, Any], db: Session):
+    raw = _read_json(db, SETTINGS_CONFIG_KEY, default={})
+    cfg = _default_settings_config()
+    if isinstance(raw, dict):
+        cfg.update(raw)
+    if "enabled_source_ids" in payload and isinstance(payload["enabled_source_ids"], list):
+        cfg["enabled_source_ids"] = [str(x).strip() for x in payload["enabled_source_ids"] if str(x).strip()]
+    if "source_output_overrides" in payload and isinstance(payload["source_output_overrides"], dict):
+        normalized_overrides: dict[str, dict[str, str]] = {}
+        for k, v in payload["source_output_overrides"].items():
+            if isinstance(v, dict) and str(v.get("cid") or "").strip():
+                normalized_overrides[str(k)] = _normalize_dir_obj(v)
+        cfg["source_output_overrides"] = normalized_overrides
+    if "use_date_subdir" in payload:
+        cfg["use_date_subdir"] = bool(payload["use_date_subdir"])
+    if payload.get("failure_policy") in ("confirm_local", "auto_local", "move_failed"):
+        cfg["failure_policy"] = payload["failure_policy"]
+    if payload.get("source_policy") in ("archive", "keep", "delete"):
+        cfg["source_policy"] = payload["source_policy"]
+
+    _write_json(db, SETTINGS_CONFIG_KEY, cfg)
+    db.commit()
+    return success(cfg)
+
+
+def _read_password_items(db: Session) -> list[str]:
+    raw = _read_json(db, PASSWORDS_CONFIG_KEY, default={"items": []})
+    items = raw.get("items") if isinstance(raw, dict) else (raw if isinstance(raw, list) else [])
+    result: list[str] = []
+    for item in items:
+        plain = _safe_decrypt(str(item or ""))
+        if plain:
+            result.append(plain)
+    return result
+
+
+def _write_password_items(db: Session, items: list[str]) -> None:
+    encrypted = [encrypt_secret(x) for x in items if x]
+    _write_json(db, PASSWORDS_CONFIG_KEY, {"items": encrypted})
+    db.commit()
+
+
+def list_passwords(db: Session):
+    return success(_read_password_items(db))
+
+
+def add_password(password: str, db: Session):
+    text = str(password or "").strip()
+    if not text:
+        return error("密码不能为空")
+    items = _read_password_items(db)
+    if text not in items:
+        items.append(text)
+        _write_password_items(db, items)
+    return success(items, message="已添加解压密码")
+
+
+def delete_password(idx: int, db: Session):
+    items = _read_password_items(db)
+    if idx < 0 or idx >= len(items):
+        return error("密码索引不存在")
+    items.pop(idx)
+    _write_password_items(db, items)
+    return success(items, message="已删除解压密码")
+
+
+def list_tasks(
+    db: Session,
+    *,
+    status: Optional[str] = None,
+    page: int = 1,
+    page_size: int = 50,
+):
+    query = db.query(P115ExtractTask)
+    if status and status != "all":
+        query = query.filter(P115ExtractTask.status == status)
+    total = query.count()
+    items = (
+        query.order_by(P115ExtractTask.id.desc())
+        .offset(max(0, (page - 1) * page_size))
+        .limit(max(1, min(200, page_size)))
+        .all()
+    )
+    return success({"items": [_serialize_task(t) for t in items], "total": total})
+
+
+def get_task(task_id: int, db: Session):
+    task = db.query(P115ExtractTask).filter(P115ExtractTask.id == task_id).first()
+    if task is None:
+        return error("任务不存在")
+    return success(_serialize_task(task))
+
+
+def retry_task(task_id: int):
+    res = p115ArchiveService.retry_task(task_id)
+    if not res.get("ok"):
+        return error(res.get("message") or "重试失败")
+    return success(res, message="已重新加入云解压队列")
+
+
+def cancel_task(task_id: int):
+    res = p115ArchiveService.cancel_task(task_id)
+    if not res.get("ok"):
+        return error(res.get("message") or "取消失败")
+    return success(res, message="任务已取消")
+
+
+def delete_task(task_id: int, ignore: bool = True):
+    res = p115ArchiveService.delete_task(task_id, ignore=ignore)
+    if not res.get("deleted"):
+        return error("任务不存在")
+    return success(res, message="任务已删除并写入忽略表" if ignore else "任务已删除")
+
+
+def scan_sources():
+    res = p115ArchiveService.scan_enabled_sources(priority=P115Priority.P0Interactive)
+    if res.get("error"):
+        return error(res["error"])
+    return success(res, message=f"扫描完成，发现 {res['created']} 个新任务")

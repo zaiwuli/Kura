@@ -15,3 +15,7 @@ from .priority import Priority
 from .subscribe import Subscribe
 from .cast_subscribe import CastSubscribe
 from .general_subscribe import GeneralSubscribe
+from .p115_extract_task import P115ExtractTask
+from .p115_operation_journal import P115OperationJournal
+from .p115_archive_ignore import P115ArchiveIgnore
+from .p115_idempotency import P115Idempotency

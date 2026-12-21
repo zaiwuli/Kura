@@ -1,0 +1,134 @@
+from typing import Any, Optional
+
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_current_user
+from app.api.services import p115_extract_service
+from app.core.database import get_db
+from app.models import User
+
+router = APIRouter()
+
+
+class PasswordCreatePayload(BaseModel):
+    password: str
+
+
+@router.get("/storage")
+def get_storage(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return p115_extract_service.get_storage(db)
+
+
+@router.put("/storage")
+def save_storage(
+    payload: dict[str, Any],
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    return p115_extract_service.save_storage(payload, db)
+
+
+@router.post("/storage/test")
+def test_storage(user: User = Depends(get_current_user)):
+    return p115_extract_service.test_storage()
+
+
+@router.post("/storage/circuit/reset")
+def reset_circuit(user: User = Depends(get_current_user)):
+    return p115_extract_service.reset_circuit()
+
+
+@router.get("/folders")
+def list_folders(
+    cid: str = Query(default="0"),
+    user: User = Depends(get_current_user),
+):
+    return p115_extract_service.list_folders(cid)
+
+
+@router.get("/storage/cd2-paths")
+def list_cd2_paths(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return p115_extract_service.list_cd2_paths(db)
+
+
+@router.get("/settings")
+def get_settings(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return p115_extract_service.get_settings(db)
+
+
+@router.put("/settings")
+def save_settings(
+    payload: dict[str, Any],
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    return p115_extract_service.save_settings(payload, db)
+
+
+@router.get("/passwords")
+def list_passwords(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return p115_extract_service.list_passwords(db)
+
+
+@router.post("/passwords")
+def add_password(
+    payload: PasswordCreatePayload,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    return p115_extract_service.add_password(payload.password, db)
+
+
+@router.delete("/passwords/{idx}")
+def delete_password(
+    idx: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    return p115_extract_service.delete_password(idx, db)
+
+
+@router.get("/tasks")
+def list_tasks(
+    status: Optional[str] = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=50, ge=1, le=200),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    return p115_extract_service.list_tasks(db, status=status, page=page, page_size=page_size)
+
+
+@router.get("/tasks/{task_id}")
+def get_task(
+    task_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    return p115_extract_service.get_task(task_id, db)
+
+
+@router.post("/tasks/{task_id}/retry")
+def retry_task(task_id: int, user: User = Depends(get_current_user)):
+    return p115_extract_service.retry_task(task_id)
+
+
+@router.post("/tasks/{task_id}/cancel")
+def cancel_task(task_id: int, user: User = Depends(get_current_user)):
+    return p115_extract_service.cancel_task(task_id)
+
+
+@router.delete("/tasks/{task_id}")
+def delete_task(
+    task_id: int,
+    ignore: bool = Query(default=True),
+    user: User = Depends(get_current_user),
+):
+    return p115_extract_service.delete_task(task_id, ignore=ignore)
+
+
+@router.post("/scan")
+def scan_sources(user: User = Depends(get_current_user)):
+    return p115_extract_service.scan_sources()

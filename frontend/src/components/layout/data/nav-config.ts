@@ -1,4 +1,5 @@
 import {
+  Archive,
   BookCheck,
   Clock3,
   Compass,
@@ -48,13 +49,10 @@ const fantasySidebarData: SidebarData = {
           url: '/rank/movie',
         },
         { title: '历练录', url: '/download-log', icon: Swords },
-        {
-          title: '灵契簿',
-          icon: Heart,
-          url: '/subscribes',
-        },
+        { title: '灵契簿', icon: Heart, url: '/subscribes' },
         { title: '巡天鉴', url: '/subscribes/search', icon: Compass },
         { title: '藏经阁', url: '/articles', icon: ScrollText },
+        { title: '解印阁', url: '/p115-extract', icon: Archive },
       ],
     },
     {
@@ -100,6 +98,7 @@ const simpleSidebarData: SidebarData = {
         },
         { title: '资源搜索', url: '/subscribes/search', icon: Search },
         { title: '磁力资源', url: '/articles', icon: Newspaper },
+        { title: '云端解压', url: '/p115-extract', icon: Archive },
       ],
     },
     {
