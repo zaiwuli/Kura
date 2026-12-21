@@ -1,6 +1,17 @@
-﻿import { useEffect, useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { type Article, flattenSectionsByWebsite, getArticles, getCategories } from '@/api/article.ts'
+﻿import { useEffect, useMemo, useRef, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import {
+  type Article,
+  type ArticleListResult,
+  batchDownloadArticle,
+  batchManulDownloadArticle,
+  flattenSectionsByWebsite,
+  getArticles,
+  getCategories,
+} from '@/api/article.ts'
+import { getCookie } from '@/lib/cookies.ts'
+import { useUIStore } from '@/stores/ui-store'
 import { useSearch } from '@/context/search-provider.tsx'
 import { useDebounce } from '@/hooks/use-debounce.tsx'
 import { EmptyState } from '@/components/empty.tsx'
@@ -10,12 +21,28 @@ import { CommonPagination } from '@/components/pagination.tsx'
 import { ArticleCard } from '@/features/articles/components/article-card.tsx'
 import { DownloaderDialog } from '@/features/articles/components/downloader-dialog.tsx'
 import { FilterBar } from '@/features/articles/components/filter-bar.tsx'
+import {
+  DOWNLOAD_PREF_KEY,
+  evaluateQuickPushFallback,
+  readLastDownloadPref,
+  releasePushLock,
+  tryAcquirePushLock,
+} from '@/features/articles/lib/quick-push.ts'
+import { parseSearchTerms } from '@/features/articles/lib/search-utils.ts'
 
 export function ArticlesDesktop() {
+  const queryClient = useQueryClient()
+  const quickPushMode = useUIStore((s) => s.quickPushMode)
   const { keyword } = useSearch()
   const debouncedKeyword = useDebounce(keyword, 300)
+  const highlightTerms = useMemo(
+    () => parseSearchTerms(debouncedKeyword).include,
+    [debouncedKeyword]
+  )
   const [open, setOpen] = useState(false)
   const [articleIdList, setArticleIdList] = useState<number[]>([])
+  const [pushingIds, setPushingIds] = useState<Set<number>>(() => new Set())
+  const pushingLockRef = useRef<Set<number>>(new Set())
   const [filter, setFilter] = useState({
     page: 1,
     page_size: 36,
@@ -39,8 +66,8 @@ export function ArticlesDesktop() {
 
   const { data, isLoading } = useQuery({
     queryKey: ['articles', filter, debouncedKeyword],
-    queryFn: async () => {
-      const res = await getArticles({ ...filter, keyword: debouncedKeyword })
+    queryFn: async ({ signal }) => {
+      const res = await getArticles({ ...filter, keyword: debouncedKeyword }, signal)
       return res.data
     },
     staleTime: 5 * 60 * 1000,
@@ -108,6 +135,67 @@ export function ArticlesDesktop() {
     setPendingPreviewPageSwitch(null)
   }, [filter.page, isLoading, pendingPreviewPageSwitch, previewArticles, switchPreviewArticle])
 
+  const openDownloadDialog = (articleId: number) => {
+    setArticleIdList([articleId])
+    setOpen(true)
+  }
+
+  const handleDownloadAction = async (article: Article) => {
+    if (!quickPushMode) {
+      openDownloadDialog(article.id)
+      return
+    }
+
+    const pref = readLastDownloadPref(getCookie(DOWNLOAD_PREF_KEY))
+    const decision = evaluateQuickPushFallback(article, pref)
+    if (decision.fallback || !pref) {
+      if (decision.reason) {
+        toast.info(decision.reason)
+      }
+      openDownloadDialog(article.id)
+      return
+    }
+
+    if (!tryAcquirePushLock(pushingLockRef.current, article.id)) {
+      return
+    }
+    setPushingIds(new Set(pushingLockRef.current))
+    try {
+      const res =
+        pref.downloader === 'auto'
+          ? await batchDownloadArticle(String(article.id))
+          : await batchManulDownloadArticle(
+              String(article.id),
+              pref.downloader,
+              pref.savePath
+            )
+      if (res.code === 0) {
+        toast.success(res.message || '已提交下载推送')
+        queryClient.setQueriesData(
+          { queryKey: ['articles'], exact: false },
+          (oldData: ArticleListResult | undefined) => {
+            if (!oldData) return oldData
+            return {
+              ...oldData,
+              items: oldData.items.map((item) =>
+                item.id === article.id ? { ...item, in_stock: true } : item
+              ),
+            }
+          }
+        )
+      } else {
+        toast.warning(res.message || '推送需要进一步确认，已打开弹窗')
+        openDownloadDialog(article.id)
+      }
+    } catch (err) {
+      toast.error(`快速推送失败，请确认下载配置：${String(err)}`)
+      openDownloadDialog(article.id)
+    } finally {
+      releasePushLock(pushingLockRef.current, article.id)
+      setPushingIds(new Set(pushingLockRef.current))
+    }
+  }
+
   const canSwitchToPrevPage = filter.page > 1
   const canSwitchToNextPage =
     data !== undefined && filter.page * filter.page_size < data.total
@@ -169,10 +257,12 @@ export function ArticlesDesktop() {
             <ArticleCard
               key={article.id}
               article={article}
+              quickPushMode={quickPushMode}
+              isPushing={pushingIds.has(article.id)}
+              highlightTerms={highlightTerms}
               onImgClick={() => openPreview(article, index)}
               onDownload={() => {
-                setOpen(true)
-                setArticleIdList([article.id])
+                void handleDownloadAction(article)
               }}
             />
           ))}

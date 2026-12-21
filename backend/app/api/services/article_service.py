@@ -8,6 +8,11 @@ from sqlalchemy import func, exists, or_, select, create_engine
 from sqlalchemy.orm import Session
 from starlette.responses import StreamingResponse
 
+from app.api.services.article_search import (
+    apply_keyword_filters,
+    build_relevance_order,
+    normalize_search_movie_number,
+)
 from app.api.services.subscribe_service import build_article_push_fields
 from app.core.database import session_scope, database_url
 from app.enums import DownloadClientEnum, SubscribeStatus
@@ -101,31 +106,12 @@ def _update_subscribe_state_after_article_download(article: Article) -> None:
 
 def _normalize_search_movie_number(token: str) -> str | None:
     """将无连字符番号（如 ssis001）归一化为匹配模式（如 SSIS-001）。"""
-    extracted = extract_primary_movie_number(token)
-    if extracted:
-        return extracted.upper()
-    compact = re.fullmatch(r"([A-Za-z]{2,6})(\d{2,5})", token.strip())
-    if compact:
-        return f"{compact.group(1).upper()}-{compact.group(2)}"
-    return None
+    return normalize_search_movie_number(token)
 
 
 def _apply_keyword_filters(q, keyword: str | None):
-    """支持空格分隔多关键词 AND 全匹配；可识别为番号时同步匹配 match_number。"""
-    tokens = [part.strip() for part in str(keyword or "").split() if part.strip()]
-    for token in tokens:
-        movie_number = _normalize_search_movie_number(token)
-        if movie_number:
-            q = q.filter(
-                or_(
-                    Article.title.ilike(f"%{token}%"),
-                    Article.match_number.ilike(f"%{movie_number}%"),
-                    Article.match_number.ilike(f"%{token}%"),
-                )
-            )
-        else:
-            q = q.filter(Article.title.ilike(f"%{token}%"))
-    return q
+    """支持多词组 AND、引号短语、排除词与番号归一化匹配。"""
+    return apply_keyword_filters(q, keyword)
 
 
 def _build_article_library_lookup(rows, timeout_seconds: float = 3.0) -> tuple[dict[int, list[str]], dict[str, bool]]:
@@ -262,8 +248,13 @@ def get_article_list(db: Session, query: ArticleQuery) -> Dict:
     total = q.count()
     page = query.page
     offset = (page - 1) * query.page_size
+    order_clauses = []
+    relevance_order = build_relevance_order(query.keyword)
+    if relevance_order is not None:
+        order_clauses.append(relevance_order)
+    order_clauses.extend([Article.publish_date.desc(), Article.create_time.desc(), Article.id.desc()])
     rows = (
-        q.order_by(Article.publish_date.desc(), Article.create_time.desc(), Article.id.desc())
+        q.order_by(*order_clauses)
         .offset(offset)
         .limit(query.page_size)
         .all()

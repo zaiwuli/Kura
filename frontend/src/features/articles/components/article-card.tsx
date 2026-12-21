@@ -2,6 +2,7 @@ import { useState } from 'react'
 import {
   Copy,
   Image as ImageIcon,
+  Loader2,
   Package,
   Calendar as CalendarIcon,
   CheckCircle2,
@@ -11,6 +12,7 @@ import {
 import { toast } from 'sonner'
 import type { Article } from '@/api/article.ts'
 import { useImageMode } from '@/context/image-mode-provider.tsx'
+import { splitHighlightSegments } from '@/features/articles/lib/search-utils.ts'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -26,14 +28,21 @@ export function ArticleCard({
   article,
   onImgClick,
   onDownload,
+  quickPushMode = false,
+  isPushing = false,
+  highlightTerms = [],
 }: {
   article: Article
   onImgClick?: () => void
   onDownload: () => void
+  quickPushMode?: boolean
+  isPushing?: boolean
+  highlightTerms?: string[]
 }) {
   const { mode } = useImageMode()
   const images = (article.img_list ?? '').filter(Boolean)
   const [imageError, setImageError] = useState(false)
+  const titleSegments = splitHighlightSegments(article.title, highlightTerms)
 
   const copyTextFallback = (text: string) => {
     const textarea = document.createElement('textarea')
@@ -182,7 +191,18 @@ export function ArticleCard({
           </span>
         </div>
         <h6 className='mt-2 line-clamp-3 pr-2 text-sm leading-snug font-medium break-words transition-colors group-hover:text-primary first-line:indent-8'>
-          {article.title}
+          {titleSegments.map((segment, index) =>
+            segment.matched ? (
+              <mark
+                key={index}
+                className='rounded bg-amber-200/80 px-0.5 text-foreground dark:bg-amber-500/35 dark:text-amber-100'
+              >
+                {segment.text}
+              </mark>
+            ) : (
+              <span key={index}>{segment.text}</span>
+            )
+          )}
         </h6>
         <div className='mt-2 flex flex-wrap items-center gap-2 text-xs'>
           {article.size > 0 && (
@@ -206,6 +226,32 @@ export function ArticleCard({
             </span>
           )}
         </div>
+        {quickPushMode && (
+          <div className='mt-2 flex justify-end'>
+            <Button
+              size='sm'
+              variant={article.in_stock ? 'secondary' : 'default'}
+              className='h-7 gap-1 px-2.5 text-xs'
+              disabled={isPushing}
+              onClick={(e) => {
+                e.stopPropagation()
+                onDownload()
+              }}
+            >
+              {isPushing ? (
+                <>
+                  <Loader2 className='h-3 w-3 animate-spin' />
+                  推送中
+                </>
+              ) : (
+                <>
+                  <Download className='h-3 w-3' />
+                  {article.in_stock ? '再次推送' : '推送'}
+                </>
+              )}
+            </Button>
+          </div>
+        )}
       </div>
     </Card>
   )

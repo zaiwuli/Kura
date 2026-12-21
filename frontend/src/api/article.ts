@@ -57,11 +57,12 @@ export interface UploadResult {
   skipped: number
 }
 
-export function getArticles(data: ArticleFilter) {
+export function getArticles(data: ArticleFilter, signal?: AbortSignal) {
   return request<ArticleListResult>({
     url: '/articles/search',
     method: 'post',
     data,
+    signal,
   })
 }
 

@@ -8,6 +8,8 @@ interface UIState {
   setHideBottomNav: (hide: boolean) => void
   routeNamingMode: RouteNamingMode
   setRouteNamingMode: (mode: RouteNamingMode) => void
+  quickPushMode: boolean
+  setQuickPushMode: (enabled: boolean) => void
 }
 
 export const useUIStore = create<UIState>()(
@@ -17,6 +19,8 @@ export const useUIStore = create<UIState>()(
       setHideBottomNav: (hide) => set({ hideBottomNav: hide }),
       routeNamingMode: 'fantasy',
       setRouteNamingMode: (mode) => set({ routeNamingMode: mode }),
+      quickPushMode: false,
+      setQuickPushMode: (enabled) => set({ quickPushMode: enabled }),
     }),
     {
       name: 'ui-settings',
