@@ -195,8 +195,14 @@ class TestArticleSearch(unittest.TestCase):
         fake_query = MagicMock()
         fake_query.filter.return_value = fake_query
         _apply_keyword_filters(fake_query, "ssis001 中文字幕")
-        # 应生成 2 次 filter 调用（AND 语义）
-        self.assertEqual(fake_query.filter.call_count, 2)
+        # 现以单次 filter(and_(*clauses)) 提交多词组 AND 条件
+        fake_query.filter.assert_called_once()
+        clause = fake_query.filter.call_args.args[0]
+        compiled = clause.compile(compile_kwargs={"literal_binds": True})
+        sql = str(compiled)
+        self.assertIn(" AND ", sql)
+        self.assertIn("SSIS-001", sql)
+        self.assertIn("中文字幕", sql)
 
 
 class TestTrgmMigrationSavepoint(unittest.TestCase):
