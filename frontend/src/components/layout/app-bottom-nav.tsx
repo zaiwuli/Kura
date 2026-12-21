@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import { useLocation, useNavigate } from '@tanstack/react-router'
 import { MoreHorizontal, X } from 'lucide-react'
-import { getVersion } from '@/api/user.ts'
 import { useUIStore } from '@/stores/ui-store.ts'
 import {
   useBottomNavData,
@@ -75,15 +73,6 @@ export default function AppBottomNav() {
 
   const isActive = (url: string) => location.pathname === url
 
-  const { data } = useQuery({
-    queryKey: ['version'],
-    queryFn: async () => {
-      const res = await getVersion()
-      return res.data
-    },
-    staleTime: 5 * 60 * 1000,
-  })
-
   const morePanelBottom = 'calc(env(safe-area-inset-bottom, 0px) + 6rem)'
 
   return (
@@ -147,9 +136,6 @@ export default function AppBottomNav() {
                   </div>
                 </div>
               ))}
-              <div className='flex justify-end px-4 pt-2 text-xs text-muted-foreground'>
-                当前版本: {data}
-              </div>
             </div>
           </div>
         </div>

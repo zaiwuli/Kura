@@ -1,7 +1,5 @@
 import { type SVGProps, useState } from 'react'
 import { Root as Radio, Item } from '@radix-ui/react-radio-group'
-import { useQuery } from '@tanstack/react-query'
-import { useNavigate } from '@tanstack/react-router'
 import { CircleCheck, Monitor, RotateCcw, Smartphone } from 'lucide-react'
 import { IconDir } from '@/assets/custom/icon-dir'
 import { IconLayoutCompact } from '@/assets/custom/icon-layout-compact'
@@ -14,7 +12,6 @@ import { IconSidebarSidebar } from '@/assets/custom/icon-sidebar-sidebar'
 import { IconThemeDark } from '@/assets/custom/icon-theme-dark'
 import { IconThemeLight } from '@/assets/custom/icon-theme-light'
 import { IconThemeSystem } from '@/assets/custom/icon-theme-system'
-import { getVersion } from '@/api/user.ts'
 import { cn } from '@/lib/utils'
 import { useDirection } from '@/context/direction-provider'
 import {
@@ -38,7 +35,6 @@ import { useSidebar } from './ui/sidebar'
 
 export function ConfigDrawer() {
   const [drawerOpen, setDrawerOpen] = useState(false)
-  const navigate = useNavigate()
   const { setOpen } = useSidebar()
   const { resetDir } = useDirection()
   const { resetTheme } = useTheme()
@@ -50,19 +46,6 @@ export function ConfigDrawer() {
     resetDir()
     resetTheme()
     resetLayout()
-  }
-
-  const { data } = useQuery({
-    queryKey: ['version'],
-    queryFn: async () => {
-      const res = await getVersion()
-      return res.data
-    },
-    staleTime: 5 * 60 * 1000,
-  })
-  const handleOpenUpdatePage = () => {
-    setDrawerOpen(false)
-    navigate({ to: '/settings/system' })
   }
 
   return (
@@ -94,12 +77,6 @@ export function ConfigDrawer() {
           <DirConfig />
         </div>
         <SheetFooter className='gap-2'>
-          <div className='mr-auto px-3 text-xs text-muted-foreground'>
-            当前版本: {data}
-          </div>
-          <Button variant='outline' onClick={handleOpenUpdatePage}>
-            检查更新
-          </Button>
           <Button
             variant='destructive'
             onClick={handleReset}

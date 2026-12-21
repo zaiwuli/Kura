@@ -191,35 +191,6 @@ def validate_download_params(
     return result
 
 
-def validate_page_agent_response(response: dict[str, Any]) -> FeedbackResult:
-    """验证 Page Agent 返回的响应格式是否正确"""
-    result = FeedbackResult()
-
-    if not isinstance(response, dict):
-        result.add_error("Page Agent 响应必须是 JSON 对象")
-        return result
-
-    # 检查常见的必需字段（根据实际 API 而定）
-    # 这里做基础验证，具体的根据 Page Agent 实现调整
-
-    if "error" in response:
-        result.add_error(f"Page Agent 返回错误: {response.get('error')}")
-
-    # 检查响应是否包含合理的内容
-    if "content" not in response and "text" not in response and "message" not in response:
-        if "choices" not in response:
-            result.add_warning("Page Agent 响应可能缺少 content/text/message 字段")
-
-    # 检查是否包含明显的错误标记
-    content_str = str(response).lower()
-    error_markers = ["error", "exception", "traceback", "failed"]
-    for marker in error_markers:
-        if marker in content_str and "error_code" not in content_str:
-            result.add_warning(f"响应可能包含错误标记: {marker}")
-
-    return result
-
-
 def validate_rule_before_activation(rule: Rule) -> FeedbackResult:
     """激活规则前的全面验证"""
     result = FeedbackResult()

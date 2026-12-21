@@ -1,7 +1,3 @@
-import json
-import re
-
-import requests
 from sqlalchemy import any_, or_, select
 from sqlalchemy.orm import Session
 
@@ -10,8 +6,6 @@ from app.modules.crawler.avbase import av_base
 from app.schemas.cast import CastSearchParam
 from app.schemas.response import success
 from app.utils.db_lock import acquire_cast_movie_write_lock
-from app.utils.log import logger
-from app.utils.proxy import build_requests_proxies
 
 
 def _build_cast_search_items(rows):
@@ -131,114 +125,6 @@ def _upsert_cast_from_network(db: Session, talent: dict):
     cast.former_name = former_names
     db.flush()
     return cast
-
-
-
-def _page_agent_enabled(config: dict) -> bool:
-    return bool(
-        config.get('enabled')
-        and config.get('base_url')
-        and config.get('api_key')
-        and config.get('model')
-    )
-
-
-
-def _extract_json_object(content: str) -> dict:
-    raw = str(content or '').strip()
-    if not raw:
-        return {}
-    if raw.startswith('```'):
-        raw = re.sub(r'^```[a-zA-Z0-9_-]*\s*', '', raw)
-        raw = re.sub(r'\s*```$', '', raw)
-        raw = raw.strip()
-    try:
-        parsed = json.loads(raw)
-        return parsed if isinstance(parsed, dict) else {}
-    except json.JSONDecodeError:
-        match = re.search(r'\{.*\}', raw, re.S)
-        if not match:
-            return {}
-        try:
-            parsed = json.loads(match.group(0))
-            return parsed if isinstance(parsed, dict) else {}
-        except json.JSONDecodeError:
-            return {}
-
-
-
-def _unique_nonempty_strings(values) -> list[str]:
-    items = []
-    seen = set()
-    for value in values:
-        normalized = str(value or '').strip()
-        if not normalized:
-            continue
-        lowered = normalized.casefold()
-        if lowered in seen:
-            continue
-        seen.add(lowered)
-        items.append(normalized)
-    return items
-
-
-
-def _resolve_cast_name_candidates(keyword: str, db: Session) -> list[str]:
-    normalized_keyword = str(keyword or '').strip()
-    if not normalized_keyword:
-        return []
-
-    model_config = load_page_agent_config(db)
-    if not _page_agent_enabled(model_config):
-        return []
-
-    try:
-        response = requests.post(
-            f"{str(model_config['base_url']).rstrip('/')}/chat/completions",
-            headers={
-                'Content-Type': 'application/json',
-                'Authorization': f"Bearer {model_config['api_key']}",
-            },
-            json={
-                'model': model_config['model'],
-                'messages': [
-                    {
-                        'role': 'system',
-                        'content': (
-                            '你是日本成人影片演员名字规范化助手。'
-                            '当用户提供中文译名、昵称或不准确写法时，给出最可能用于资料库检索的准确日文名字。'
-                            '只返回 JSON 对象，不要 markdown，不要解释。'
-                            'JSON 格式固定为 {"exact_name":"","candidates":[""],"confidence":"high|medium|low"}。'
-                            'candidates 按可能性排序，最多 3 个；无法判断时返回空字符串和空数组。'
-                        ),
-                    },
-                    {
-                        'role': 'user',
-                        'content': f'请把这个演员名字规范化为可用于检索的准确日文名字：{normalized_keyword}',
-                    },
-                ],
-                'temperature': 0.1,
-            },
-            proxies=build_requests_proxies(),
-            timeout=60,
-        )
-        try:
-            response.raise_for_status()
-            payload = response.json()
-        finally:
-            response.close()
-
-        content = (((payload.get('choices') or [{}])[0].get('message') or {}).get('content') or '').strip()
-        parsed = _extract_json_object(content)
-        if not isinstance(parsed, dict):
-            return []
-        return _unique_nonempty_strings([
-            parsed.get('exact_name'),
-            *((parsed.get('candidates') or []) if isinstance(parsed.get('candidates'), list) else []),
-        ])[:3]
-    except Exception:
-        logger.exception(f'演员名 AI 解析失败 | keyword={normalized_keyword}')
-        return []
 
 
 
