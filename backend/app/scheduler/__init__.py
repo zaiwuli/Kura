@@ -13,6 +13,7 @@ from app.scheduler.article_scheduler import sync_article
 from app.scheduler.download_scheduler import download_by_route, analyze_article_size
 from app.scheduler.cleanup_scheduler import cleanup_small_files
 from app.scheduler.avbase_scheduler import sync_avbase_daily, sync_avbase_recent
+from app.scheduler.avdb_sync_scheduler import sync_avdb_library
 from app.scheduler.movie_scheduler import sync_movies
 from app.scheduler.rank_scheduler import sync_library_top_movie, sync_javdb_top_movie, sync_library_top_cast, \
     sync_shared_movie_rank
@@ -266,6 +267,28 @@ FUNC_MAP = [
         'func_label': '版本更新检查通知',
         'func': check_version_update_and_notify,
         'func_args_rule': []
+    },
+    {
+        'func_name': 'sync_avdb_library',
+        'func_label': 'AVdb 云端库同步',
+        'func': sync_avdb_library,
+        'func_args_rule': [
+            {'label': '同步站点', 'key': 'websites', 'require': False, 'type': 'multi-select',
+             'options': [
+                 {'label': '色花堂', 'value': 'sehuatang'},
+                 {'label': 'X1080X', 'value': 'x1080x'},
+                 {'label': 'LTX', 'value': 'ltx'},
+                 {'label': 'LTXJAV', 'value': 'ltxjav'},
+             ]},
+            {'label': '同步源模式', 'key': 'source_mode', 'require': False, 'type': 'select',
+             'options': [
+                 {'label': '自动切换', 'value': 'auto'},
+                 {'label': 'GitHub', 'value': 'github'},
+                 {'label': 'Gitee', 'value': 'gitee'},
+             ]},
+            {'label': '强制全量同步', 'key': 'force_full', 'require': False, 'type': 'boolean'},
+            {'label': 'GitHub Token（可选）', 'key': 'github_token', 'require': False, 'type': 'string'},
+        ]
     }
 
 ]

@@ -2,9 +2,9 @@
 import io
 import json
 import threading
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError, as_completed
 from typing import Dict, List
-from sqlalchemy import func, exists, select, create_engine
+from sqlalchemy import func, exists, or_, select, create_engine
 from sqlalchemy.orm import Session
 from starlette.responses import StreamingResponse
 
@@ -99,7 +99,36 @@ def _update_subscribe_state_after_article_download(article: Article) -> None:
             )
 
 
-def _build_article_library_lookup(rows) -> tuple[dict[int, list[str]], dict[str, bool]]:
+def _normalize_search_movie_number(token: str) -> str | None:
+    """将无连字符番号（如 ssis001）归一化为匹配模式（如 SSIS-001）。"""
+    extracted = extract_primary_movie_number(token)
+    if extracted:
+        return extracted.upper()
+    compact = re.fullmatch(r"([A-Za-z]{2,6})(\d{2,5})", token.strip())
+    if compact:
+        return f"{compact.group(1).upper()}-{compact.group(2)}"
+    return None
+
+
+def _apply_keyword_filters(q, keyword: str | None):
+    """支持空格分隔多关键词 AND 全匹配；可识别为番号时同步匹配 match_number。"""
+    tokens = [part.strip() for part in str(keyword or "").split() if part.strip()]
+    for token in tokens:
+        movie_number = _normalize_search_movie_number(token)
+        if movie_number:
+            q = q.filter(
+                or_(
+                    Article.title.ilike(f"%{token}%"),
+                    Article.match_number.ilike(f"%{movie_number}%"),
+                    Article.match_number.ilike(f"%{token}%"),
+                )
+            )
+        else:
+            q = q.filter(Article.title.ilike(f"%{token}%"))
+    return q
+
+
+def _build_article_library_lookup(rows, timeout_seconds: float = 3.0) -> tuple[dict[int, list[str]], dict[str, bool]]:
     article_numbers_map: dict[int, list[str]] = {}
     movie_numbers: set[str] = set()
 
@@ -115,17 +144,23 @@ def _build_article_library_lookup(rows) -> tuple[dict[int, list[str]], dict[str,
         return article_numbers_map, in_library_map
 
     max_workers = min(8, len(movie_numbers))
-    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+    executor = ThreadPoolExecutor(max_workers=max_workers)
+    try:
         future_to_number = {
             executor.submit(mediaServerManager.any_movie_exists_by_number, number): number
             for number in movie_numbers
         }
-        for future in as_completed(future_to_number):
-            number = future_to_number[future]
-            try:
-                in_library_map[number] = future.result()
-            except Exception:
-                in_library_map[number] = False
+        try:
+            for future in as_completed(future_to_number, timeout=timeout_seconds):
+                number = future_to_number[future]
+                try:
+                    in_library_map[number] = bool(future.result(timeout=0.5))
+                except Exception:
+                    in_library_map[number] = False
+        except FuturesTimeoutError:
+            logger.warning(f"媒体库在库状态查询超时（>{timeout_seconds}s），已降级返回部分结果")
+    finally:
+        executor.shutdown(wait=False, cancel_futures=True)
 
     return article_numbers_map, in_library_map
 
@@ -217,7 +252,7 @@ def get_article_list(db: Session, query: ArticleQuery) -> Dict:
     if query.website:
         q = q.filter(Article.website == query.website)
     if query.keyword:
-        q = q.filter(Article.title.ilike(f"%{query.keyword}%"))
+        q = _apply_keyword_filters(q, query.keyword)
     if query.section:
         q = q.filter(Article.section == query.section)
     if query.category:
@@ -256,7 +291,7 @@ def get_article_list(db: Session, query: ArticleQuery) -> Dict:
 
 
 def get_torrents(keyword, db: Session) -> Dict:
-    articles = db.query(Article).filter(Article.title.ilike(f"%{keyword}%")).all()
+    articles = _apply_keyword_filters(db.query(Article), keyword).all()
     torrents = []
     for article in articles:
         magnet_list = article.magnet or []

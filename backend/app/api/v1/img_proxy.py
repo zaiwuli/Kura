@@ -1,6 +1,7 @@
 import hashlib
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
+from urllib.parse import urlparse
 
 import requests
 from fastapi import APIRouter, Request
@@ -45,9 +46,32 @@ def set_cached_image(url: str, content: bytes, content_type: str):
         IMAGE_CACHE.clear()
 
 
+DEFAULT_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+)
+
+
+def normalize_image_url(url: str) -> str:
+    """将 // 开头的无协议图片地址补全为 https:。"""
+    text = str(url or "").strip()
+    if text.startswith("//"):
+        return f"https:{text}"
+    return text
+
+
+def build_dynamic_referer(url: str) -> str:
+    """根据目标图片 URL 动态生成 scheme://host/ 作为 Referer。"""
+    parsed = urlparse(url)
+    if parsed.scheme and parsed.netloc:
+        return f"{parsed.scheme}://{parsed.netloc}/"
+    return ""
+
+
 @router.get("/")
 def image_proxy(url: str, request: Request):
-    etag = generate_etag(url)
+    target_url = normalize_image_url(url)
+    etag = generate_etag(target_url)
 
     # 1. 检查客户端缓存（304）
     if_none_match = request.headers.get('if-none-match')
@@ -58,7 +82,7 @@ def image_proxy(url: str, request: Request):
         )
 
     # 2. 检查服务端内存缓存
-    cached = get_cached_image(url)
+    cached = get_cached_image(target_url)
     if cached:
         return Response(
             content=cached['content'],
@@ -71,44 +95,56 @@ def image_proxy(url: str, request: Request):
             }
         )
 
-    # 3. 从源站获取
-    proxies = {
-        "http": config_manager.get().PROXY,
-        "https": config_manager.get().PROXY
-    }
+    # 3. 从源站获取（动态 Referer + 最多 2 次网络重试）
+    proxy_url = config_manager.get().PROXY
+    proxies = {"http": proxy_url, "https": proxy_url} if proxy_url else None
     headers = {
-        'Referer': 'https://agaghhh.cc/',
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+        'User-Agent': DEFAULT_USER_AGENT,
     }
+    referer = build_dynamic_referer(target_url)
+    if referer:
+        headers['Referer'] = referer
 
-    try:
-        response = requests.get(url, proxies=proxies, headers=headers, timeout=10)
+    last_error = None
+    response = None
+    for attempt in range(3):
+        try:
+            response = requests.get(target_url, proxies=proxies, headers=headers, timeout=10)
+            if response.ok:
+                break
+            if response.status_code >= 500 and attempt < 2:
+                continue
+            break
+        except requests.RequestException as exc:
+            last_error = exc
+            if attempt < 2:
+                continue
 
-        if response.ok:
-            content_type = response.headers.get('content-type', 'image/jpeg')
-            content = response.content
+    if response is None:
+        logger.error(f"下载图片失败（网络异常）：{last_error}")
+        return Response(content=f"Error: {str(last_error)}", status_code=500)
 
-            # 存入缓存
-            set_cached_image(url, content, content_type)
+    if response.ok:
+        content_type = response.headers.get('content-type', 'image/jpeg')
+        content = response.content
 
-            expires = datetime.now(timezone.utc) + timedelta(days=365)
+        # 存入缓存
+        set_cached_image(target_url, content, content_type)
 
-            return Response(
-                content=content,
-                media_type=content_type,
-                headers={
-                    'Cache-Control': 'public, max-age=31536000, immutable',
-                    'ETag': etag,
-                    'Last-Modified': datetime.now(timezone.utc).strftime('%a, %d %b %Y %H:%M:%S GMT'),
-                    'Expires': expires.strftime('%a, %d %b %Y %H:%M:%S GMT'),
-                    'X-Cache': 'MISS',
-                    'Access-Control-Allow-Origin': '*',
-                }
-            )
-        else:
-            logger.error(f"下载图片失败：{response.status_code}")
-            return Response(content="Image fetch failed", status_code=response.status_code)
+        expires = datetime.now(timezone.utc) + timedelta(days=365)
 
-    except Exception as e:
-        logger.error(f"下载图片失败：{e}")
-        return Response(content=f"Error: {str(e)}", status_code=500)
+        return Response(
+            content=content,
+            media_type=content_type,
+            headers={
+                'Cache-Control': 'public, max-age=31536000, immutable',
+                'ETag': etag,
+                'Last-Modified': datetime.now(timezone.utc).strftime('%a, %d %b %Y %H:%M:%S GMT'),
+                'Expires': expires.strftime('%a, %d %b %Y %H:%M:%S GMT'),
+                'X-Cache': 'MISS',
+                'Access-Control-Allow-Origin': '*',
+            }
+        )
+
+    logger.error(f"下载图片失败：{response.status_code}")
+    return Response(content="Image fetch failed", status_code=response.status_code)

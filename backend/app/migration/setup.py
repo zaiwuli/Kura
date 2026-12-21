@@ -7,6 +7,7 @@ from app.core.database import session_scope
 from app.models import Article, Config
 from app.models.task import Task
 from app.modules.ai_bot.movie_number import extract_primary_movie_number
+from app.utils.log import logger
 
 BASE_DIR = Path(__file__).resolve().parent
 RULE_MIGRATION_MARKER = 'MigrationRuleWebsiteArr'
@@ -63,6 +64,21 @@ def backfill_article_match_numbers(session) -> int:
     return updated_count
 
 
+def ensure_article_title_trgm_index(session) -> None:
+    """在 PostgreSQL 环境下安全尝试启用 pg_trgm 扩展与 article(title) GIN 索引。"""
+    bind = session.get_bind()
+    if bind is None or bind.dialect.name != 'postgresql':
+        return
+    try:
+        session.execute(text('CREATE EXTENSION IF NOT EXISTS pg_trgm'))
+        session.execute(
+            text('CREATE INDEX IF NOT EXISTS idx_article_title_trgm ON article USING gin (title gin_trgm_ops)')
+        )
+        session.flush()
+    except Exception as exc:
+        logger.warning(f'创建 pg_trgm 扩展或 article(title) GIN 索引失败，已跳过不阻断启动 | error={exc}')
+
+
 def upgrade():
     with session_scope() as session:
         run_sql_file_once(session, '20260324_rule_multiselect_website.sql', RULE_MIGRATION_MARKER)
@@ -80,4 +96,6 @@ def upgrade():
 
         if article_match_migration_ran:
             backfill_article_match_numbers(session)
+
+        ensure_article_title_trgm_index(session)
 
