@@ -115,7 +115,7 @@ export function Articles() {
           >
             <Zap
               size={16}
-              className={quickPushMode ? 'text-amber-500' : 'text-muted-foreground'}
+              className={quickPushMode ? 'text-[var(--nav-active-fg)]' : 'text-muted-foreground'}
             />
             <Switch
               checked={quickPushMode}

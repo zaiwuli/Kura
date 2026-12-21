@@ -34,6 +34,15 @@
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
 
+  --nav-icon-bg: rgba(16, 185, 129, 0.07);
+  --nav-icon-border: rgba(16, 185, 129, 0.12);
+  --nav-icon-fg: #047857;
+  --nav-active-bg: rgba(245, 158, 11, 0.12);
+  --nav-active-border: rgba(245, 158, 11, 0.28);
+  --nav-active-fg: #b45309;
+  --nav-active-pill-bg: rgba(245, 158, 11, 0.1);
+  --nav-active-shadow: rgba(245, 158, 11, 0.14);
+
     --safe-area-inset-top: env(safe-area-inset-top);
     --safe-area-inset-bottom: env(safe-area-inset-bottom);
     --safe-area-inset-left: env(safe-area-inset-left);
@@ -65,6 +74,15 @@
   --chart-3: oklch(0.769 0.188 70.08);
   --chart-4: oklch(0.627 0.265 303.9);
   --chart-5: oklch(0.645 0.246 16.439);
+
+  --nav-icon-bg: rgba(16, 185, 129, 0.07);
+  --nav-icon-border: rgba(16, 185, 129, 0.12);
+  --nav-icon-fg: #6ee7b7;
+  --nav-active-bg: rgba(245, 158, 11, 0.12);
+  --nav-active-border: rgba(245, 158, 11, 0.28);
+  --nav-active-fg: #fcd34d;
+  --nav-active-pill-bg: rgba(245, 158, 11, 0.1);
+  --nav-active-shadow: rgba(245, 158, 11, 0.14);
 }
 
 :root[data-accent='blue'] {
@@ -78,6 +96,15 @@
   --sidebar-accent: oklch(0.955 0.025 256);
   --sidebar-accent-foreground: #1d4ed8;
   --sidebar-ring: #3b82f6;
+
+  --nav-icon-bg: rgba(59, 130, 246, 0.07);
+  --nav-icon-border: rgba(59, 130, 246, 0.14);
+  --nav-icon-fg: #1d4ed8;
+  --nav-active-bg: rgba(37, 99, 235, 0.12);
+  --nav-active-border: rgba(37, 99, 235, 0.28);
+  --nav-active-fg: #1d4ed8;
+  --nav-active-pill-bg: rgba(37, 99, 235, 0.1);
+  --nav-active-shadow: rgba(37, 99, 235, 0.16);
 }
 
 .dark[data-accent='blue'] {
@@ -91,6 +118,15 @@
   --sidebar-accent: oklch(0.26 0.05 260);
   --sidebar-accent-foreground: #bfdbfe;
   --sidebar-ring: #60a5fa;
+
+  --nav-icon-bg: rgba(96, 165, 250, 0.1);
+  --nav-icon-border: rgba(96, 165, 250, 0.18);
+  --nav-icon-fg: #93c5fd;
+  --nav-active-bg: rgba(59, 130, 246, 0.18);
+  --nav-active-border: rgba(96, 165, 250, 0.36);
+  --nav-active-fg: #bfdbfe;
+  --nav-active-pill-bg: rgba(59, 130, 246, 0.14);
+  --nav-active-shadow: rgba(59, 130, 246, 0.2);
 }
 
 @theme inline {

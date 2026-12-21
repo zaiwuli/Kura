@@ -83,17 +83,17 @@ export default function AppBottomNav() {
           onClick={() => setShowMore(false)}
         >
           <div
-            className='absolute right-4 left-4 mx-auto max-w-md animate-in overflow-hidden rounded-3xl border border-amber-500/15 bg-background/55 shadow-[0_24px_80px_rgba(12,18,16,0.28)] backdrop-blur-2xl duration-300 slide-in-from-bottom-4'
+            className='absolute right-4 left-4 mx-auto max-w-md animate-in overflow-hidden rounded-3xl border border-[var(--nav-active-border)]/60 bg-background/55 shadow-[0_24px_80px_rgba(12,18,16,0.28)] backdrop-blur-2xl duration-300 slide-in-from-bottom-4'
             style={{ bottom: morePanelBottom }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className='flex items-center justify-between border-b border-amber-500/10 px-6 py-3'>
+            <div className='flex items-center justify-between border-b border-[var(--nav-active-border)]/40 px-6 py-3'>
               <h3 className='text-lg font-semibold text-foreground'>
                 {routeNamingMode === 'simple' ? '更多选项' : '天机阁'}
               </h3>
               <button
                 onClick={() => setShowMore(false)}
-                className='rounded-xl border border-border/60 bg-background/50 p-1.5 text-muted-foreground transition-colors hover:border-amber-500/30 hover:text-foreground'
+                className='rounded-xl border border-border/60 bg-background/50 p-1.5 text-muted-foreground transition-colors hover:border-[var(--nav-active-border)] hover:text-foreground'
               >
                 <X className='h-4 w-4' />
               </button>
@@ -116,15 +116,15 @@ export default function AppBottomNav() {
                           onClick={() => handleMoreItemClick(item.url)}
                           className={`flex w-full items-center gap-3 rounded-2xl border px-4 py-3 transition-all ${
                             active
-                              ? 'border-amber-500/20 bg-amber-500/10 text-amber-700 shadow-[0_8px_28px_rgba(217,119,6,0.12)] dark:text-amber-300'
-                              : 'border-border/50 bg-background/40 text-foreground/85 hover:border-emerald-500/15 hover:bg-emerald-500/6'
+                              ? 'border-[var(--nav-active-border)] bg-[var(--nav-active-pill-bg)] text-[var(--nav-active-fg)] shadow-[0_8px_28px_var(--nav-active-shadow)]'
+                              : 'border-border/50 bg-background/40 text-foreground/85 hover:border-[var(--nav-icon-border)] hover:bg-[var(--nav-icon-bg)]'
                           }`}
                         >
                           <span
                             className={`flex size-9 items-center justify-center rounded-xl border ${
                               active
-                                ? 'border-amber-500/25 bg-amber-500/12 text-amber-700 dark:text-amber-300'
-                                : 'border-emerald-500/12 bg-emerald-500/7 text-emerald-700 dark:text-emerald-300'
+                                ? 'border-[var(--nav-active-border)] bg-[var(--nav-active-bg)] text-[var(--nav-active-fg)]'
+                                : 'border-[var(--nav-icon-border)] bg-[var(--nav-icon-bg)] text-[var(--nav-icon-fg)]'
                             }`}
                           >
                             <Icon className='h-4.5 w-4.5' />
@@ -153,7 +153,7 @@ export default function AppBottomNav() {
             paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 0.5rem)',
           }}
         >
-          <div className='pointer-events-auto relative w-full max-w-md overflow-hidden rounded-4xl border border-amber-500/15 bg-background/45 shadow-[0_20px_60px_rgba(10,20,18,0.22)] backdrop-blur-2xl'>
+          <div className='pointer-events-auto relative w-full max-w-md overflow-hidden rounded-4xl border border-[var(--nav-active-border)]/60 bg-background/45 shadow-[0_20px_60px_rgba(10,20,18,0.22)] backdrop-blur-2xl'>
             <div className='flex items-center justify-around px-2 py-1'>
               {mainNavItems.map((item) => {
                 const Icon = item.icon
@@ -165,15 +165,15 @@ export default function AppBottomNav() {
                     onClick={() => handleNavClick(item.url)}
                     className={`relative flex min-w-16.25 flex-col items-center justify-center rounded-[1.4rem] px-3 py-1.5 transition-all duration-200 ease-out active:scale-95 ${
                       active && !showMore
-                        ? 'bg-amber-500/10 shadow-[inset_0_0_0_1px_rgba(245,158,11,0.18)]'
-                        : 'hover:bg-emerald-500/6'
+                        ? 'bg-[var(--nav-active-pill-bg)] shadow-[inset_0_0_0_1px_var(--nav-active-border)]'
+                        : 'hover:bg-[var(--nav-icon-bg)]'
                     }`}
                   >
                     <span
                       className={`mb-1 flex size-9 items-center justify-center rounded-2xl border transition-all ${
                         active && !showMore
-                          ? 'border-amber-500/28 bg-amber-500/14 text-amber-700 shadow-[0_0_22px_rgba(245,158,11,0.14)] dark:text-amber-300'
-                          : 'border-emerald-500/12 bg-emerald-500/7 text-emerald-700 dark:text-emerald-300'
+                          ? 'border-[var(--nav-active-border)] bg-[var(--nav-active-bg)] text-[var(--nav-active-fg)] shadow-[0_0_22px_var(--nav-active-shadow)]'
+                          : 'border-[var(--nav-icon-border)] bg-[var(--nav-icon-bg)] text-[var(--nav-icon-fg)]'
                       }`}
                     >
                       <Icon
@@ -185,7 +185,7 @@ export default function AppBottomNav() {
                     <span
                       className={`text-[11px] font-medium transition-colors ${
                         active && !showMore
-                          ? 'text-amber-700 dark:text-amber-300'
+                          ? 'text-[var(--nav-active-fg)]'
                           : 'text-foreground/78'
                       }`}
                     >
@@ -199,15 +199,15 @@ export default function AppBottomNav() {
                 onClick={() => setShowMore(!showMore)}
                 className={`relative flex min-w-16.25 flex-col items-center justify-center rounded-[1.4rem] px-3 py-1.5 transition-all duration-200 ease-out active:scale-95 ${
                   showMore
-                    ? 'bg-amber-500/10 shadow-[inset_0_0_0_1px_rgba(245,158,11,0.18)]'
-                    : 'hover:bg-emerald-500/6'
+                    ? 'bg-[var(--nav-active-pill-bg)] shadow-[inset_0_0_0_1px_var(--nav-active-border)]'
+                    : 'hover:bg-[var(--nav-icon-bg)]'
                 }`}
               >
                 <span
                   className={`mb-1 flex size-9 items-center justify-center rounded-2xl border transition-all ${
                     showMore
-                      ? 'border-amber-500/28 bg-amber-500/14 text-amber-700 shadow-[0_0_22px_rgba(245,158,11,0.14)] dark:text-amber-300'
-                      : 'border-emerald-500/12 bg-emerald-500/7 text-emerald-700 dark:text-emerald-300'
+                      ? 'border-[var(--nav-active-border)] bg-[var(--nav-active-bg)] text-[var(--nav-active-fg)] shadow-[0_0_22px_var(--nav-active-shadow)]'
+                      : 'border-[var(--nav-icon-border)] bg-[var(--nav-icon-bg)] text-[var(--nav-icon-fg)]'
                   }`}
                 >
                   <MoreHorizontal
@@ -219,7 +219,7 @@ export default function AppBottomNav() {
                 <span
                   className={`text-[11px] font-medium transition-colors ${
                     showMore
-                      ? 'text-amber-700 dark:text-amber-300'
+                      ? 'text-[var(--nav-active-fg)]'
                       : 'text-foreground/78'
                   }`}
                 >

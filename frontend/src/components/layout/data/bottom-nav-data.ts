@@ -137,7 +137,7 @@ export const simpleMoreMenuItems = [
       {
         id: 'database-search',
         url: '/subscribes/search',
-        label: '在线资源',
+        label: '资源搜索',
         icon: Search,
       },
     ],

@@ -81,8 +81,8 @@ function NavIcon({
         compact ? 'size-7' : 'size-8'
       } ${
         active
-          ? 'border-amber-500/28 bg-amber-500/12 text-amber-700 shadow-[0_0_20px_rgba(245,158,11,0.12)] dark:text-amber-300'
-          : 'border-emerald-500/12 bg-emerald-500/7 text-emerald-700 dark:text-emerald-300'
+          ? 'border-[var(--nav-active-border)] bg-[var(--nav-active-bg)] text-[var(--nav-active-fg)] shadow-[0_0_20px_var(--nav-active-shadow)]'
+          : 'border-[var(--nav-icon-border)] bg-[var(--nav-icon-bg)] text-[var(--nav-icon-fg)]'
       }`}
     >
       <Icon className={compact ? 'size-3.5' : 'size-4'} />

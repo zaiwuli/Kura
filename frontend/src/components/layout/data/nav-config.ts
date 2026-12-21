@@ -98,7 +98,7 @@ const simpleSidebarData: SidebarData = {
           icon: Heart,
           url: '/subscribes',
         },
-        { title: '在线资源', url: '/subscribes/search', icon: Search },
+        { title: '资源搜索', url: '/subscribes/search', icon: Search },
         { title: '磁力资源', url: '/articles', icon: Newspaper },
       ],
     },
