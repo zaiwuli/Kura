@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import {
+  AlertTriangle,
   Archive,
   CheckCircle2,
+  Eye,
   FolderOpen,
+  HardDrive,
   KeyRound,
   Loader2,
+  Lock,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -22,16 +26,19 @@ import {
   type P115ExtractSettings,
   type P115ExtractTask,
   type P115FailurePolicy,
+  type P115PeekResult,
   type P115SourcePolicy,
   type P115StorageConfig,
   addP115Password,
   cancelP115Task,
+  confirmLocalExtract,
   deleteP115Password,
   deleteP115Task,
   fetchP115Passwords,
   fetchP115Settings,
   fetchP115Storage,
   fetchP115Tasks,
+  peekArchive,
   retryP115Task,
   triggerP115Scan,
   updateP115Settings,
@@ -40,6 +47,13 @@ import { useUIStore } from '@/stores/ui-store'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -122,6 +136,11 @@ export function P115ExtractPage() {
   const [overridePickerSourceId, setOverridePickerSourceId] = useState<string | null>(
     null
   )
+  const [peekOpen, setPeekOpen] = useState(false)
+  const [peekLoading, setPeekLoading] = useState(false)
+  const [peekData, setPeekData] = useState<P115PeekResult | null>(null)
+  const [peekError, setPeekError] = useState('')
+  const [peekTitle, setPeekTitle] = useState('')
 
   const loadBase = useCallback(async () => {
     const [stRes, setRes, pwdRes] = await Promise.all([
@@ -192,6 +211,41 @@ export function P115ExtractPage() {
     if (res.code === 0) {
       toast.success('任务已删除并写入忽略表，重扫不会复活')
       void loadTasks(statusFilter)
+    }
+  }
+
+  const handleConfirmLocal = async (taskId: number) => {
+    const res = await confirmLocalExtract(taskId)
+    if (res.code === 0) {
+      toast.success('已确认切换至本地 7zzs 解压队列')
+      void loadTasks(statusFilter)
+    }
+  }
+
+  const handlePeek = async (task: P115ExtractTask) => {
+    setPeekTitle(task.file_name)
+    setPeekData(null)
+    setPeekError('')
+    setPeekOpen(true)
+    setPeekLoading(true)
+    try {
+      const res = await peekArchive({
+        task_id: task.id,
+        pickcode: task.pickcode,
+        fid: task.fid,
+        file_name: task.file_name,
+        size_bytes: task.size_bytes,
+      })
+      if (res.code === 0 && res.data) {
+        setPeekData(res.data)
+        void loadTasks(statusFilter)
+      } else {
+        setPeekError(res.message || '预探测失败')
+      }
+    } catch {
+      setPeekError('预探测请求异常，请检查网络或 115 底座状态')
+    } finally {
+      setPeekLoading(false)
     }
   }
 
@@ -398,9 +452,35 @@ export function P115ExtractPage() {
                           <span className='text-muted-foreground text-xs'>
                             {formatBytes(task.size_bytes)}
                           </span>
-                          <Badge variant='outline' className='text-xs'>
-                            {task.route_decision === 'local' ? '本地' : '云端'}
+                          <Badge
+                            variant={
+                              task.route_decision === 'local_7zz' ||
+                              task.route_decision === 'local'
+                                ? 'secondary'
+                                : 'outline'
+                            }
+                            className='text-xs'
+                          >
+                            {task.route_decision === 'local_7zz' ||
+                            task.route_decision === 'local'
+                              ? '本地 7zz'
+                              : '云端'}
                           </Badge>
+                          {task.is_encrypted && (
+                            <Badge variant='outline' className='gap-1 text-xs'>
+                              <Lock className='h-3 w-3' />
+                              已加密
+                            </Badge>
+                          )}
+                          {task.non_utf8 && (
+                            <Badge
+                              variant='destructive'
+                              className='gap-1 text-xs'
+                            >
+                              <AlertTriangle className='h-3 w-3' />
+                              非 UTF-8
+                            </Badge>
+                          )}
                         </div>
                         <div className='text-muted-foreground truncate text-xs'>
                           目标：{task.output_path || '/'}
@@ -411,6 +491,19 @@ export function P115ExtractPage() {
                             ? ` · 重试 ${task.cloud_retries} 次`
                             : ''}
                         </div>
+                        {task.route_reason && (
+                          <div className='text-muted-foreground text-xs'>
+                            路由依据：{task.route_reason}
+                          </div>
+                        )}
+                        {task.name_mapping &&
+                          Object.keys(task.name_mapping).length > 0 && (
+                            <div className='text-primary text-xs'>
+                              长文件名映射：已安全重命名{' '}
+                              {Object.keys(task.name_mapping).length} 项（UTF-8
+                              超过 240 字节）
+                            </div>
+                          )}
                         {task.error_message && (
                           <div className='text-destructive text-xs'>
                             {task.error_code ? `[${task.error_code}] ` : ''}
@@ -419,7 +512,27 @@ export function P115ExtractPage() {
                         )}
                       </div>
 
-                      <div className='flex shrink-0 items-center gap-1.5'>
+                      <div className='flex shrink-0 flex-wrap items-center gap-1.5'>
+                        {task.status === 'awaiting_confirm' && (
+                          <Button
+                            type='button'
+                            size='sm'
+                            onClick={() => void handleConfirmLocal(task.id)}
+                          >
+                            <HardDrive className='me-1 h-3.5 w-3.5' />
+                            确认切本地 7zz
+                          </Button>
+                        )}
+                        <Button
+                          type='button'
+                          variant='outline'
+                          size='sm'
+                          disabled={!task.pickcode}
+                          onClick={() => void handlePeek(task)}
+                        >
+                          <Eye className='me-1 h-3.5 w-3.5' />
+                          预览
+                        </Button>
                         <Button
                           type='button'
                           variant='outline'
@@ -604,6 +717,68 @@ export function P115ExtractPage() {
                       </Select>
                     </div>
                   </div>
+                  <div className='grid gap-4 sm:grid-cols-3'>
+                    <div className='space-y-1.5'>
+                      <Label htmlFor='max-cloud-size-gb'>
+                        云端体积阈值（GiB）
+                      </Label>
+                      <Input
+                        id='max-cloud-size-gb'
+                        type='number'
+                        min={1}
+                        value={settings.max_cloud_size_gb ?? 20}
+                        onChange={(e) =>
+                          setSettings({
+                            ...settings,
+                            max_cloud_size_gb: Math.max(
+                              1,
+                              Number(e.target.value) || 20
+                            ),
+                          })
+                        }
+                      />
+                    </div>
+                    <div className='space-y-1.5'>
+                      <Label htmlFor='cloud-password-limit'>
+                        云端密码试探上限
+                      </Label>
+                      <Input
+                        id='cloud-password-limit'
+                        type='number'
+                        min={0}
+                        value={settings.cloud_password_limit ?? 3}
+                        onChange={(e) =>
+                          setSettings({
+                            ...settings,
+                            cloud_password_limit: Math.max(
+                              0,
+                              Number(e.target.value) || 0
+                            ),
+                          })
+                        }
+                      />
+                    </div>
+                    <div className='space-y-1.5'>
+                      <Label htmlFor='max-dict-mb'>
+                        本地 7zz 字典上限（MiB）
+                      </Label>
+                      <Input
+                        id='max-dict-mb'
+                        type='number'
+                        min={16}
+                        value={settings.max_dict_mb ?? 256}
+                        onChange={(e) =>
+                          setSettings({
+                            ...settings,
+                            max_dict_mb: Math.max(
+                              16,
+                              Number(e.target.value) || 256
+                            ),
+                          })
+                        }
+                      />
+                    </div>
+                  </div>
                   <div className='flex justify-end'>
                     <Button
                       type='button'
@@ -670,6 +845,91 @@ export function P115ExtractPage() {
           </TabsContent>
         </Tabs>
       </Main>
+
+      <Dialog open={peekOpen} onOpenChange={setPeekOpen}>
+        <DialogContent className='max-h-[85vh] max-w-2xl overflow-hidden'>
+          <DialogHeader>
+            <DialogTitle className='truncate'>
+              压缩包预探测：{peekTitle || '未命名'}
+            </DialogTitle>
+            <DialogDescription>
+              通过 HTTP Range 零整包读取远端目录元数据（累计读取硬熔断 16 MiB）
+            </DialogDescription>
+          </DialogHeader>
+
+          {peekLoading ? (
+            <div className='text-muted-foreground flex h-40 items-center justify-center gap-2 text-sm'>
+              <Loader2 className='h-4 w-4 animate-spin' />
+              正在执行 Range 预探测...
+            </div>
+          ) : peekError ? (
+            <div className='text-destructive rounded-md border p-4 text-sm'>
+              {peekError}
+            </div>
+          ) : peekData ? (
+            <div className='space-y-3 overflow-hidden'>
+              <div className='bg-muted/50 flex flex-wrap items-center gap-2 rounded-md border p-2.5 text-xs'>
+                <Badge
+                  variant={
+                    peekData.route_decision === 'local_7zz'
+                      ? 'secondary'
+                      : 'default'
+                  }
+                >
+                  建议路由：
+                  {peekData.route_decision === 'local_7zz'
+                    ? '本地 7zz'
+                    : '115 云端'}
+                </Badge>
+                <Badge
+                  variant={peekData.is_encrypted ? 'destructive' : 'outline'}
+                >
+                  {peekData.is_encrypted ? '已加密' : '未加密'}
+                </Badge>
+                {peekData.non_utf8 && (
+                  <Badge variant='destructive' className='gap-1'>
+                    <AlertTriangle className='h-3 w-3' />
+                    存在 Non-UTF-8 编码风险
+                  </Badge>
+                )}
+                <span className='text-muted-foreground'>
+                  共 {peekData.entry_count} 项 · 探测耗流{' '}
+                  {formatBytes(peekData.bytes_read)}
+                </span>
+              </div>
+
+              {peekData.route_reason && (
+                <p className='text-muted-foreground text-xs'>
+                  路由结论：{peekData.route_reason}
+                </p>
+              )}
+
+              {!peekData.supported ? (
+                <div className='text-muted-foreground rounded-md border border-dashed p-4 text-center text-xs'>
+                  当前文件暂不支持 Range ZIP 预探测：
+                  {peekData.reason || '远端未返回 206 Partial Content'}
+                </div>
+              ) : (
+                <div className='max-h-[45vh] overflow-auto rounded-md border'>
+                  <div className='divide-y text-xs'>
+                    {peekData.entries.map((entry, idx) => (
+                      <div
+                        key={`${entry.name}-${idx}`}
+                        className='flex items-center justify-between gap-3 px-3 py-1.5'
+                      >
+                        <span className='truncate font-mono'>{entry.name}</span>
+                        <span className='text-muted-foreground shrink-0'>
+                          {entry.is_dir ? '目录' : formatBytes(entry.size)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : null}
+        </DialogContent>
+      </Dialog>
 
       <P115FolderPickerDialog
         open={Boolean(overridePickerSourceId)}

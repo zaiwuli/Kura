@@ -16,6 +16,14 @@ class PasswordCreatePayload(BaseModel):
     password: str
 
 
+class PeekArchivePayload(BaseModel):
+    task_id: Optional[int] = None
+    pickcode: Optional[str] = None
+    fid: Optional[str] = None
+    file_name: Optional[str] = None
+    size_bytes: Optional[int] = None
+
+
 @router.get("/storage")
 def get_storage(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     return p115_extract_service.get_storage(db)
@@ -127,6 +135,20 @@ def delete_task(
     user: User = Depends(get_current_user),
 ):
     return p115_extract_service.delete_task(task_id, ignore=ignore)
+
+
+@router.post("/tasks/{task_id}/confirm-local")
+def confirm_local_task(task_id: int, user: User = Depends(get_current_user)):
+    return p115_extract_service.confirm_local_task(task_id)
+
+
+@router.post("/peek")
+def peek_archive(
+    payload: PeekArchivePayload,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    return p115_extract_service.peek_archive(payload.model_dump(exclude_none=True), db)
 
 
 @router.post("/scan")

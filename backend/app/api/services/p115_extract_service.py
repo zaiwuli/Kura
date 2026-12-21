@@ -17,6 +17,7 @@ from app.core.secret_box import decrypt_secret, encrypt_secret, is_encrypted_sec
 from app.enums import DownloadClientEnum, StorageEnum
 from app.models import Config
 from app.models.p115_extract_task import P115ExtractTask
+from app.models.p115_operation_journal import P115OperationJournal
 from app.modules.p115_extract.adapter.client import P115RemoteError
 from app.modules.p115_extract.adapter.gateway import P115Priority, p115Gateway
 from app.modules.p115_extract.adapter.governor import (
@@ -25,11 +26,22 @@ from app.modules.p115_extract.adapter.governor import (
     P115BudgetExceededError,
     P115CircuitOpenError,
 )
+from app.modules.p115_extract.engine.extract_worker import (
+    DEFAULT_MAX_DICT_MB,
+    DEFAULT_MAX_STAGING_GB,
+)
+from app.modules.p115_extract.engine.router import (
+    DEFAULT_CLOUD_PASSWORD_LIMIT,
+    DEFAULT_MAX_CLOUD_SIZE_GB,
+    decide_route,
+)
+from app.modules.p115_extract.engine.zip_range import probe_remote_zip
 from app.modules.p115_extract.services.archive_service import (
     PASSWORDS_CONFIG_KEY,
     SETTINGS_CONFIG_KEY,
     p115ArchiveService,
 )
+from app.modules.p115_extract.services.fallback_service import p115FallbackService
 from app.schemas.response import error, success
 
 
@@ -57,6 +69,10 @@ def _default_settings_config() -> dict[str, Any]:
         "use_date_subdir": True,
         "failure_policy": "confirm_local",  # confirm_local | auto_local | move_failed
         "source_policy": "archive",  # archive | keep | delete
+        "max_cloud_size_gb": DEFAULT_MAX_CLOUD_SIZE_GB,
+        "cloud_password_limit": DEFAULT_CLOUD_PASSWORD_LIMIT,
+        "max_dict_mb": DEFAULT_MAX_DICT_MB,
+        "max_staging_gb": DEFAULT_MAX_STAGING_GB,
     }
 
 
@@ -134,7 +150,38 @@ def _normalize_dir_obj(raw: Any, fallback_path: str = "/") -> dict[str, str]:
     }
 
 
-def _serialize_task(task: P115ExtractTask) -> dict[str, Any]:
+def _load_task_extras(db: Session, task_ids: list[int]) -> dict[int, dict[str, Any]]:
+    """从操作日志提取任务的 `route_reason` 与 `name_mapping`（零 Schema 破坏）。"""
+    if not task_ids:
+        return {}
+    rows = (
+        db.query(P115OperationJournal)
+        .filter(
+            P115OperationJournal.task_id.in_(task_ids),
+            P115OperationJournal.op_type.in_(["route_decision", "local_extract"]),
+        )
+        .order_by(P115OperationJournal.id.asc())
+        .all()
+    )
+    extras: dict[int, dict[str, Any]] = {}
+    for row in rows:
+        info = extras.setdefault(row.task_id, {"route_reason": "", "name_mapping": {}})
+        try:
+            payload = json.loads(row.payload_json or "{}")
+        except Exception:
+            payload = {}
+        if row.op_type == "route_decision" and isinstance(payload, dict):
+            if payload.get("reason"):
+                info["route_reason"] = str(payload["reason"])
+        elif row.op_type == "local_extract" and isinstance(payload, dict):
+            nm = payload.get("name_mapping")
+            if isinstance(nm, dict):
+                info["name_mapping"] = nm
+    return extras
+
+
+def _serialize_task(task: P115ExtractTask, extras: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+    extra = extras or {}
     return {
         "id": task.id,
         "identity": task.identity,
@@ -147,6 +194,8 @@ def _serialize_task(task: P115ExtractTask) -> dict[str, Any]:
         "size_bytes": int(task.size_bytes or 0),
         "sha1": task.sha1,
         "route_decision": task.route_decision,
+        "route_reason": str(extra.get("route_reason") or ""),
+        "name_mapping": extra.get("name_mapping") or {},
         "is_encrypted": bool(task.is_encrypted),
         "non_utf8": bool(task.non_utf8),
         "password_attempts": int(task.password_attempts or 0),
@@ -284,6 +333,14 @@ def save_settings(payload: dict[str, Any], db: Session):
         cfg["failure_policy"] = payload["failure_policy"]
     if payload.get("source_policy") in ("archive", "keep", "delete"):
         cfg["source_policy"] = payload["source_policy"]
+    if payload.get("max_cloud_size_gb") is not None:
+        cfg["max_cloud_size_gb"] = max(1, int(payload["max_cloud_size_gb"]))
+    if payload.get("cloud_password_limit") is not None:
+        cfg["cloud_password_limit"] = max(0, int(payload["cloud_password_limit"]))
+    if payload.get("max_dict_mb") is not None:
+        cfg["max_dict_mb"] = max(16, int(payload["max_dict_mb"]))
+    if payload.get("max_staging_gb") is not None:
+        cfg["max_staging_gb"] = max(1, int(payload["max_staging_gb"]))
 
     _write_json(db, SETTINGS_CONFIG_KEY, cfg)
     db.commit()
@@ -348,14 +405,94 @@ def list_tasks(
         .limit(max(1, min(200, page_size)))
         .all()
     )
-    return success({"items": [_serialize_task(t) for t in items], "total": total})
+    extras_map = _load_task_extras(db, [t.id for t in items])
+    return success({"items": [_serialize_task(t, extras_map.get(t.id)) for t in items], "total": total})
 
 
 def get_task(task_id: int, db: Session):
     task = db.query(P115ExtractTask).filter(P115ExtractTask.id == task_id).first()
     if task is None:
         return error("任务不存在")
-    return success(_serialize_task(task))
+    extras_map = _load_task_extras(db, [task.id])
+    return success(_serialize_task(task, extras_map.get(task.id)))
+
+
+def confirm_local_task(task_id: int):
+    res = p115FallbackService.confirm_local(task_id)
+    if not res.get("ok"):
+        return error(res.get("message") or "切换本地 7zzs 解压失败")
+    return success(res, message="已确认切换至本地 7zzs 解压队列")
+
+
+def peek_archive(payload: dict[str, Any], db: Session, *, probe_fn=probe_remote_zip):
+    """通过 HTTP Range 零整包预探测压缩包内容与智能路由建议。"""
+    task_id = payload.get("task_id")
+    pickcode = str(payload.get("pickcode") or "").strip()
+    file_name = str(payload.get("file_name") or "").strip()
+    size_bytes = int(payload.get("size_bytes") or 0)
+    task = None
+
+    if task_id is not None:
+        task = db.query(P115ExtractTask).filter(P115ExtractTask.id == int(task_id)).first()
+        if task is None:
+            return error("任务不存在")
+        pickcode = pickcode or str(task.pickcode or "")
+        file_name = file_name or str(task.file_name or "")
+        size_bytes = size_bytes or int(task.size_bytes or 0)
+
+    if not pickcode:
+        return error("缺少 pickcode，无法获取预探测直链")
+
+    try:
+        dl_url = p115Gateway.execute(
+            P115Priority.P0Interactive,
+            lambda client, pc=pickcode: client.get_download_url(pc),
+        )
+    except (P115CircuitOpenError, P115BudgetExceededError, P115RemoteError) as exc:
+        return error(f"获取预探测直链失败：{exc}")
+
+    settings_cfg = _read_json(db, SETTINGS_CONFIG_KEY, default={}) or {}
+    merged = _default_settings_config()
+    if isinstance(settings_cfg, dict):
+        merged.update(settings_cfg)
+    pwd_count = len(_read_password_items(db))
+
+    probe = probe_fn(dl_url)
+    decision = decide_route(
+        file_name or "archive.zip",
+        size_bytes=size_bytes or probe.total_size,
+        password_count=pwd_count,
+        max_cloud_size_gb=float(merged.get("max_cloud_size_gb") or DEFAULT_MAX_CLOUD_SIZE_GB),
+        cloud_password_limit=int(
+            merged.get("cloud_password_limit")
+            if merged.get("cloud_password_limit") is not None
+            else DEFAULT_CLOUD_PASSWORD_LIMIT
+        ),
+        probe=probe,
+    )
+
+    if task is not None and probe.supported:
+        task.is_encrypted = bool(probe.is_encrypted)
+        task.non_utf8 = bool(probe.non_utf8)
+        task.route_decision = decision.route
+        db.commit()
+
+    return success(
+        {
+            "file_name": file_name,
+            "supported": probe.supported,
+            "total_size": probe.total_size,
+            "entry_count": probe.entry_count,
+            "entries": [entry.to_dict() for entry in probe.entries],
+            "is_encrypted": probe.is_encrypted,
+            "non_utf8": probe.non_utf8,
+            "total_uncompressed_bytes": probe.total_uncompressed_bytes,
+            "bytes_read": probe.bytes_read,
+            "reason": probe.reason,
+            "route_decision": decision.route,
+            "route_reason": decision.reason,
+        }
+    )
 
 
 def retry_task(task_id: int):

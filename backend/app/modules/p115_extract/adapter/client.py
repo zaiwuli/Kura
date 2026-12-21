@@ -327,3 +327,31 @@ class P115ClientAdapter:
         if state in ("failed", "error", "2", "3"):
             return {"status": "failed", "percent": percent, "error_code": err_code, "error_message": err_msg or "云解压失败"}
         return {"status": "running", "percent": percent, "error_code": "", "error_message": ""}
+
+    def get_download_url(self, pickcode: str) -> str:
+        """获取 115 文件下载直链（用于 Range 预探测与本地 7zzs 兜底下载）。"""
+        pc = str(pickcode or "").strip()
+        if not pc:
+            raise P115RemoteError("缺少 pickcode，无法获取下载直链", code="INVALID_PICKCODE")
+        client = self._ensure_client()
+        for method_name in ("download_url_web", "download_url"):
+            if hasattr(client, method_name):
+                try:
+                    resp = getattr(client, method_name)(pc)
+                except Exception as exc:
+                    raise P115RemoteError(f"获取下载直链失败：{exc}", uncertain=True) from exc
+                if isinstance(resp, str) and resp.startswith("http"):
+                    return resp
+                if isinstance(resp, dict):
+                    url = str(resp.get("url") or (resp.get("data") or {}).get("url") or "")
+                    if url.startswith("http"):
+                        return url
+                return str(resp or "")
+        raise P115RemoteError("p115client 不支持 download_url_web / download_url", code="METHOD_MISSING")
+
+    def upload_file(self, local_path: str, target_cid: str, file_name: str = "") -> dict[str, Any]:
+        """上传本地文件至 115 指定目录（用于本地 7zzs 解压回传）。"""
+        kwargs: dict[str, Any] = {"pid": str(target_cid or "0")}
+        if file_name:
+            kwargs["filename"] = file_name
+        return self._call("upload_file", local_path, **kwargs)

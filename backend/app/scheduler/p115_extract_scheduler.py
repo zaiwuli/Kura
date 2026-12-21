@@ -4,21 +4,25 @@ from __future__ import annotations
 
 from app.modules.p115_extract.adapter.gateway import P115Priority
 from app.modules.p115_extract.services.archive_service import p115ArchiveService
+from app.modules.p115_extract.services.fallback_service import p115FallbackService
 from app.utils.wrapper import task_monitor
 
 
 @task_monitor
 def p115_extract_poll():
-    """轮询并推进待执行 / 进行中的 115 云解压任务。"""
+    """轮询并推进待执行 / 进行中的 115 云解压与本地兜底任务（强串行）。"""
     result = p115ArchiveService.poll_active_tasks()
+    local_result = p115FallbackService.process_next_local_task()
+    local_done = 1 if (local_result and local_result.get("ok")) else 0
+    local_failed = 1 if (local_result and not local_result.get("ok")) else 0
     return {
         "started": result.get("started", 0),
-        "completed": result.get("completed", 0),
-        "failed": result.get("failed", 0),
+        "completed": result.get("completed", 0) + local_done,
+        "failed": result.get("failed", 0) + local_failed,
         "message": (
             f"启动 {result.get('started', 0)} 个，"
-            f"完成 {result.get('completed', 0)} 个，"
-            f"失败 {result.get('failed', 0)} 个"
+            f"完成 {result.get('completed', 0) + local_done} 个，"
+            f"失败 {result.get('failed', 0) + local_failed} 个"
         ),
     }
 

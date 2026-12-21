@@ -1,0 +1,63 @@
+"""115 云解压 Phase 2 核心引擎模块（Range 预探测 / 智能路由 / 本地 7zzs 安全解压）。"""
+
+from app.modules.p115_extract.engine.extract_worker import (
+    DEFAULT_MAX_DICT_MB,
+    DEFAULT_MAX_STAGING_GB,
+    DEFAULT_MEMORY_LIMIT_BYTES,
+    DEFAULT_TIMEOUT_SECONDS,
+    DEFAULT_WORK_RESERVE_BYTES,
+    ExtractSecurityError,
+    LocalExtractResult,
+    apply_long_name_mapping,
+    find_7z_binary,
+    map_long_name,
+    parse_method_dict_mb,
+    run_local_extract,
+    validate_archive_paths,
+)
+from app.modules.p115_extract.engine.router import (
+    DEFAULT_CLOUD_PASSWORD_LIMIT,
+    DEFAULT_MAX_CLOUD_SIZE_GB,
+    ROUTE_CLOUD,
+    ROUTE_LOCAL_7ZZ,
+    RouteDecision,
+    decide_route,
+)
+from app.modules.p115_extract.engine.zip_range import (
+    MAX_RANGE_READ_BYTES,
+    MAX_ZIP_ENTRIES,
+    RangeReadLimitError,
+    RangeSeekableReader,
+    ZipEntryInfo,
+    ZipProbeResult,
+    probe_remote_zip,
+)
+
+__all__ = [
+    "DEFAULT_CLOUD_PASSWORD_LIMIT",
+    "DEFAULT_MAX_CLOUD_SIZE_GB",
+    "DEFAULT_MAX_DICT_MB",
+    "DEFAULT_MAX_STAGING_GB",
+    "DEFAULT_MEMORY_LIMIT_BYTES",
+    "DEFAULT_TIMEOUT_SECONDS",
+    "DEFAULT_WORK_RESERVE_BYTES",
+    "ExtractSecurityError",
+    "LocalExtractResult",
+    "MAX_RANGE_READ_BYTES",
+    "MAX_ZIP_ENTRIES",
+    "ROUTE_CLOUD",
+    "ROUTE_LOCAL_7ZZ",
+    "RangeReadLimitError",
+    "RangeSeekableReader",
+    "RouteDecision",
+    "ZipEntryInfo",
+    "ZipProbeResult",
+    "apply_long_name_mapping",
+    "decide_route",
+    "find_7z_binary",
+    "map_long_name",
+    "parse_method_dict_mb",
+    "probe_remote_zip",
+    "run_local_extract",
+    "validate_archive_paths",
+]

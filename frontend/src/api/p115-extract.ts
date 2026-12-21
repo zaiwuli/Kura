@@ -87,6 +87,41 @@ export interface P115ExtractSettings {
   use_date_subdir: boolean
   failure_policy: P115FailurePolicy
   source_policy: P115SourcePolicy
+  max_cloud_size_gb?: number
+  cloud_password_limit?: number
+  max_dict_mb?: number
+  max_staging_gb?: number
+}
+
+export interface P115ZipEntryInfo {
+  name: string
+  size: number
+  compressed_size: number
+  is_dir: boolean
+  encrypted: boolean
+}
+
+export interface P115PeekResult {
+  file_name: string
+  supported: boolean
+  total_size: number
+  entry_count: number
+  entries: P115ZipEntryInfo[]
+  is_encrypted: boolean
+  non_utf8: boolean
+  total_uncompressed_bytes: number
+  bytes_read: number
+  reason: string
+  route_decision: string
+  route_reason: string
+}
+
+export interface P115PeekPayload {
+  task_id?: number
+  pickcode?: string
+  fid?: string
+  file_name?: string
+  size_bytes?: number
 }
 
 export interface P115ExtractTask {
@@ -101,6 +136,8 @@ export interface P115ExtractTask {
   size_bytes: number
   sha1: string
   route_decision: string
+  route_reason?: string
+  name_mapping?: Record<string, string>
   is_encrypted: boolean
   non_utf8: boolean
   password_attempts: number
@@ -231,6 +268,21 @@ export function deleteP115Task(taskId: number, ignore: boolean = true) {
     url: `/p115-extract/tasks/${taskId}`,
     method: 'delete',
     params: { ignore },
+  })
+}
+
+export function confirmLocalExtract(taskId: number) {
+  return request<{ ok: boolean; status: string; route_decision: string }>({
+    url: `/p115-extract/tasks/${taskId}/confirm-local`,
+    method: 'post',
+  })
+}
+
+export function peekArchive(data: P115PeekPayload) {
+  return request<P115PeekResult>({
+    url: '/p115-extract/peek',
+    method: 'post',
+    data,
   })
 }
 

@@ -37,6 +37,13 @@ from app.modules.p115_extract.domain.paths import (
 )
 from app.modules.p115_extract.domain.state import ACTIVE_STATUSES, ExtractTaskStatus
 from app.modules.p115_extract.domain.volumes import group_remote_volumes
+from app.modules.p115_extract.engine.router import (
+    DEFAULT_CLOUD_PASSWORD_LIMIT,
+    DEFAULT_MAX_CLOUD_SIZE_GB,
+    ROUTE_LOCAL_7ZZ,
+    decide_route,
+)
+from app.modules.p115_extract.services.fallback_service import p115FallbackService
 from app.utils.log import logger
 
 SETTINGS_CONFIG_KEY = "P115Extract.settings"
@@ -197,19 +204,40 @@ class P115ArchiveService:
             groups = group_remote_volumes(files)
 
             with self._session_provider() as session:
+                pwd_count = len(_load_passwords(session))
+                max_cloud_size_gb = float(settings_cfg.get("max_cloud_size_gb") or DEFAULT_MAX_CLOUD_SIZE_GB)
+                cloud_password_limit = int(
+                    settings_cfg.get("cloud_password_limit")
+                    if settings_cfg.get("cloud_password_limit") is not None
+                    else DEFAULT_CLOUD_PASSWORD_LIMIT
+                )
                 for grp in groups:
                     if grp.identity in ignored_set:
                         ignored += 1
                         continue
                     if grp.identity in existing_set:
                         continue
-                    status = (
-                        ExtractTaskStatus.DISCOVERED.value
-                        if grp.complete
-                        else ExtractTaskStatus.WAITING_VOLUMES.value
+                    decision = decide_route(
+                        grp.name,
+                        size_bytes=grp.total_size,
+                        is_multipart=(grp.family != "single"),
+                        password_count=pwd_count,
+                        max_cloud_size_gb=max_cloud_size_gb,
+                        cloud_password_limit=cloud_password_limit,
+                        known_encrypted=False if pwd_count == 0 else None,
                     )
                     if not grp.complete:
+                        status = ExtractTaskStatus.WAITING_VOLUMES.value
                         waiting += 1
+                    elif decision.route == ROUTE_LOCAL_7ZZ:
+                        policy = str(settings_cfg.get("failure_policy") or "confirm_local").strip()
+                        status = (
+                            ExtractTaskStatus.LOCAL_QUEUED.value
+                            if policy == "auto_local"
+                            else ExtractTaskStatus.AWAITING_CONFIRM.value
+                        )
+                    else:
+                        status = ExtractTaskStatus.DISCOVERED.value
                     target_path = build_output_path(
                         out_path,
                         grp.name,
@@ -226,12 +254,21 @@ class P115ArchiveService:
                         pickcode=grp.main.pickcode,
                         size_bytes=grp.total_size,
                         sha1=grp.main.sha1,
-                        route_decision="cloud",
+                        route_decision=decision.route,
                         output_cid=out_cid,
                         output_path=target_path,
-                        error_message=grp.missing_reason,
+                        error_message=grp.missing_reason or (decision.reason if decision.route == ROUTE_LOCAL_7ZZ else ""),
                     )
                     session.add(task)
+                    session.flush()
+                    _record_journal(
+                        session,
+                        task_id=task.id,
+                        op_key=f"{grp.identity}:route:init",
+                        op_type="route_decision",
+                        state="completed",
+                        payload={"route": decision.route, "reason": decision.reason},
+                    )
                     existing_set.add(grp.identity)
                     created += 1
 
@@ -383,14 +420,7 @@ class P115ArchiveService:
                         task.next_poll_at = self._now() + timedelta(seconds=delay)
                 return {"status": ExtractTaskStatus.CLOUD_RETRY_WAIT.value, "retry_in": delay}
 
-        with self._session_provider() as session:
-            task = session.query(P115ExtractTask).filter(P115ExtractTask.id == task_id).first()
-            if task:
-                task.status = ExtractTaskStatus.AWAITING_CONFIRM.value
-                task.error_code = exc.code
-                task.error_message = str(exc)
-                _notify("115 云解压需人工确认", f"任务「{task.file_name}」云端失败：{exc}")
-        return {"status": ExtractTaskStatus.AWAITING_CONFIRM.value, "message": str(exc)}
+        return p115FallbackService.handle_cloud_failure(task_id, str(exc), error_code=exc.code)
 
     def poll_active_tasks(self) -> dict[str, Any]:
         """推进所有待执行/轮询中的云解压任务（供定时任务 `p115_extract_poll` 调用）。"""
@@ -477,12 +507,10 @@ class P115ArchiveService:
                     task.next_poll_at = None
                     _notify("115 云解压需密码", f"任务「{file_name}」需要解压密码，请在解印阁补充后重试。")
                 elif status == "failed":
-                    task.status = ExtractTaskStatus.AWAITING_CONFIRM.value
-                    task.error_code = str(poll_res.get("error_code") or "")
-                    task.error_message = str(poll_res.get("error_message") or "云解压失败")
-                    task.next_poll_at = None
+                    err_code = str(poll_res.get("error_code") or "")
+                    err_msg = str(poll_res.get("error_message") or "云解压失败")
                     failed += 1
-                    _notify("115 云解压失败", f"任务「{file_name}」失败：{task.error_message}")
+                    p115FallbackService.handle_cloud_failure(tid, err_msg, error_code=err_code)
                 else:
                     task.next_poll_at = self._now() + timedelta(seconds=RETRY_BACKOFF_SECONDS[0])
 
