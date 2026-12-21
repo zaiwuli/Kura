@@ -144,14 +144,14 @@
   --sidebar-border: var(--border-subtle);
   --sidebar-ring: var(--ring);
 
-  --nav-icon-bg: rgba(143, 192, 181, 0.1);
-  --nav-icon-border: rgba(143, 192, 181, 0.2);
-  --nav-icon-fg: #8FC0B5;
-  --nav-active-bg: rgba(226, 180, 102, 0.15);
-  --nav-active-border: rgba(226, 180, 102, 0.34);
-  --nav-active-fg: #E2B466;
-  --nav-active-pill-bg: rgba(226, 180, 102, 0.12);
-  --nav-active-shadow: rgba(226, 180, 102, 0.18);
+  --nav-icon-bg: rgba(107, 196, 179, 0.13);
+  --nav-icon-border: rgba(107, 196, 179, 0.28);
+  --nav-icon-fg: #6BC4B3;
+  --nav-active-bg: rgba(244, 184, 75, 0.24);
+  --nav-active-border: rgba(244, 184, 75, 0.62);
+  --nav-active-fg: #F4B84B;
+  --nav-active-pill-bg: rgba(244, 184, 75, 0.19);
+  --nav-active-shadow: rgba(244, 184, 75, 0.30);
 
   --safe-area-inset-top: env(safe-area-inset-top);
   --safe-area-inset-bottom: env(safe-area-inset-bottom);
@@ -161,102 +161,102 @@
 
 /* 9 套国风主题专属双色导航图标层次（未激活 / 激活） */
 [data-theme='dai-amber'] {
-  --nav-icon-bg: rgba(143, 192, 181, 0.1);
-  --nav-icon-border: rgba(143, 192, 181, 0.2);
-  --nav-icon-fg: #8FC0B5;
-  --nav-active-bg: rgba(226, 180, 102, 0.15);
-  --nav-active-border: rgba(226, 180, 102, 0.34);
-  --nav-active-fg: #E2B466;
-  --nav-active-pill-bg: rgba(226, 180, 102, 0.12);
-  --nav-active-shadow: rgba(226, 180, 102, 0.18);
+  --nav-icon-bg: rgba(107, 196, 179, 0.13);
+  --nav-icon-border: rgba(107, 196, 179, 0.28);
+  --nav-icon-fg: #6BC4B3;
+  --nav-active-bg: rgba(244, 184, 75, 0.24);
+  --nav-active-border: rgba(244, 184, 75, 0.62);
+  --nav-active-fg: #F4B84B;
+  --nav-active-pill-bg: rgba(244, 184, 75, 0.19);
+  --nav-active-shadow: rgba(244, 184, 75, 0.30);
 }
 
 [data-theme='pine-paper'] {
-  --nav-icon-bg: rgba(226, 215, 195, 0.09);
-  --nav-icon-border: rgba(226, 215, 195, 0.18);
-  --nav-icon-fg: #E2D7C3;
-  --nav-active-bg: rgba(224, 109, 88, 0.15);
-  --nav-active-border: rgba(224, 109, 88, 0.34);
-  --nav-active-fg: #E06D58;
-  --nav-active-pill-bg: rgba(224, 109, 88, 0.12);
-  --nav-active-shadow: rgba(224, 109, 88, 0.18);
+  --nav-icon-bg: rgba(207, 201, 188, 0.11);
+  --nav-icon-border: rgba(207, 201, 188, 0.24);
+  --nav-icon-fg: #CFC9BC;
+  --nav-active-bg: rgba(242, 100, 78, 0.24);
+  --nav-active-border: rgba(242, 100, 78, 0.62);
+  --nav-active-fg: #F2644E;
+  --nav-active-pill-bg: rgba(242, 100, 78, 0.19);
+  --nav-active-shadow: rgba(242, 100, 78, 0.30);
 }
 
 [data-theme='xuan-emerald'] {
-  --nav-icon-bg: rgba(111, 179, 158, 0.1);
-  --nav-icon-border: rgba(111, 179, 158, 0.22);
-  --nav-icon-fg: #6FB39E;
-  --nav-active-bg: rgba(223, 177, 100, 0.15);
-  --nav-active-border: rgba(223, 177, 100, 0.34);
-  --nav-active-fg: #DFB164;
-  --nav-active-pill-bg: rgba(223, 177, 100, 0.12);
-  --nav-active-shadow: rgba(223, 177, 100, 0.18);
+  --nav-icon-bg: rgba(78, 199, 161, 0.13);
+  --nav-icon-border: rgba(78, 199, 161, 0.28);
+  --nav-icon-fg: #4EC7A1;
+  --nav-active-bg: rgba(245, 188, 78, 0.24);
+  --nav-active-border: rgba(245, 188, 78, 0.62);
+  --nav-active-fg: #F5BC4E;
+  --nav-active-pill-bg: rgba(245, 188, 78, 0.19);
+  --nav-active-shadow: rgba(245, 188, 78, 0.30);
 }
 
 [data-theme='azure-gold'] {
-  --nav-icon-bg: rgba(142, 194, 224, 0.1);
-  --nav-icon-border: rgba(142, 194, 224, 0.22);
-  --nav-icon-fg: #8EC2E0;
-  --nav-active-bg: rgba(236, 200, 117, 0.16);
-  --nav-active-border: rgba(236, 200, 117, 0.36);
-  --nav-active-fg: #ECC875;
-  --nav-active-pill-bg: rgba(236, 200, 117, 0.13);
-  --nav-active-shadow: rgba(236, 200, 117, 0.2);
+  --nav-icon-bg: rgba(104, 194, 240, 0.13);
+  --nav-icon-border: rgba(104, 194, 240, 0.28);
+  --nav-icon-fg: #68C2F0;
+  --nav-active-bg: rgba(247, 201, 72, 0.24);
+  --nav-active-border: rgba(247, 201, 72, 0.64);
+  --nav-active-fg: #F7C948;
+  --nav-active-pill-bg: rgba(247, 201, 72, 0.20);
+  --nav-active-shadow: rgba(247, 201, 72, 0.32);
 }
 
 [data-theme='plum-jade'] {
-  --nav-icon-bg: rgba(239, 227, 206, 0.1);
-  --nav-icon-border: rgba(239, 227, 206, 0.2);
-  --nav-icon-fg: #EFE3CE;
-  --nav-active-bg: rgba(229, 194, 122, 0.16);
-  --nav-active-border: rgba(229, 194, 122, 0.36);
-  --nav-active-fg: #E5C27A;
-  --nav-active-pill-bg: rgba(229, 194, 122, 0.13);
-  --nav-active-shadow: rgba(229, 194, 122, 0.2);
+  --nav-icon-bg: rgba(200, 168, 192, 0.13);
+  --nav-icon-border: rgba(200, 168, 192, 0.28);
+  --nav-icon-fg: #C8A8C0;
+  --nav-active-bg: rgba(244, 200, 96, 0.25);
+  --nav-active-border: rgba(244, 200, 96, 0.62);
+  --nav-active-fg: #F4C860;
+  --nav-active-pill-bg: rgba(244, 200, 96, 0.20);
+  --nav-active-shadow: rgba(244, 200, 96, 0.30);
 }
 
 [data-theme='bamboo-ochre'] {
-  --nav-icon-bg: rgba(132, 179, 150, 0.1);
-  --nav-icon-border: rgba(132, 179, 150, 0.22);
-  --nav-icon-fg: #84B396;
-  --nav-active-bg: rgba(214, 140, 101, 0.16);
-  --nav-active-border: rgba(214, 140, 101, 0.36);
-  --nav-active-fg: #D68C65;
-  --nav-active-pill-bg: rgba(214, 140, 101, 0.13);
-  --nav-active-shadow: rgba(214, 140, 101, 0.2);
+  --nav-icon-bg: rgba(102, 196, 139, 0.13);
+  --nav-icon-border: rgba(102, 196, 139, 0.28);
+  --nav-icon-fg: #66C48B;
+  --nav-active-bg: rgba(238, 131, 75, 0.24);
+  --nav-active-border: rgba(238, 131, 75, 0.62);
+  --nav-active-fg: #EE834B;
+  --nav-active-pill-bg: rgba(238, 131, 75, 0.19);
+  --nav-active-shadow: rgba(238, 131, 75, 0.30);
 }
 
 [data-theme='celadon-gilt'] {
-  --nav-icon-bg: rgba(61, 102, 95, 0.08);
-  --nav-icon-border: rgba(61, 102, 95, 0.18);
-  --nav-icon-fg: #3D665F;
-  --nav-active-bg: rgba(166, 123, 40, 0.13);
-  --nav-active-border: rgba(166, 123, 40, 0.32);
-  --nav-active-fg: #A67B28;
-  --nav-active-pill-bg: rgba(166, 123, 40, 0.11);
-  --nav-active-shadow: rgba(166, 123, 40, 0.16);
+  --nav-icon-bg: rgba(31, 110, 97, 0.11);
+  --nav-icon-border: rgba(31, 110, 97, 0.26);
+  --nav-icon-fg: #1F6E61;
+  --nav-active-bg: rgba(184, 120, 10, 0.20);
+  --nav-active-border: rgba(184, 120, 10, 0.55);
+  --nav-active-fg: #B8780A;
+  --nav-active-pill-bg: rgba(184, 120, 10, 0.16);
+  --nav-active-shadow: rgba(184, 120, 10, 0.24);
 }
 
 [data-theme='moon-mist'] {
-  --nav-icon-bg: rgba(62, 91, 105, 0.08);
-  --nav-icon-border: rgba(62, 91, 105, 0.18);
-  --nav-icon-fg: #3E5B69;
-  --nav-active-bg: rgba(184, 75, 57, 0.12);
-  --nav-active-border: rgba(184, 75, 57, 0.3);
-  --nav-active-fg: #B84B39;
-  --nav-active-pill-bg: rgba(184, 75, 57, 0.1);
-  --nav-active-shadow: rgba(184, 75, 57, 0.16);
+  --nav-icon-bg: rgba(43, 91, 112, 0.11);
+  --nav-icon-border: rgba(43, 91, 112, 0.26);
+  --nav-icon-fg: #2B5B70;
+  --nav-active-bg: rgba(201, 59, 40, 0.18);
+  --nav-active-border: rgba(201, 59, 40, 0.52);
+  --nav-active-fg: #C93B28;
+  --nav-active-pill-bg: rgba(201, 59, 40, 0.14);
+  --nav-active-shadow: rgba(201, 59, 40, 0.22);
 }
 
 [data-theme='frost-cinnabar'] {
-  --nav-icon-bg: rgba(68, 98, 117, 0.08);
-  --nav-icon-border: rgba(68, 98, 117, 0.18);
-  --nav-icon-fg: #446275;
-  --nav-active-bg: rgba(184, 75, 57, 0.12);
-  --nav-active-border: rgba(184, 75, 57, 0.3);
-  --nav-active-fg: #B84B39;
-  --nav-active-pill-bg: rgba(184, 75, 57, 0.1);
-  --nav-active-shadow: rgba(184, 75, 57, 0.16);
+  --nav-icon-bg: rgba(37, 91, 122, 0.11);
+  --nav-icon-border: rgba(37, 91, 122, 0.26);
+  --nav-icon-fg: #255B7A;
+  --nav-active-bg: rgba(209, 56, 37, 0.18);
+  --nav-active-border: rgba(209, 56, 37, 0.54);
+  --nav-active-fg: #D13825;
+  --nav-active-pill-bg: rgba(209, 56, 37, 0.15);
+  --nav-active-shadow: rgba(209, 56, 37, 0.22);
 }
 
 [data-theme='classic-light'] {
