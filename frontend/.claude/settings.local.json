@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pnpm exec:*)",
+      "WebSearch",
+      "Bash(npm run:*)",
+      "Bash(npm ls:*)",
+      "Bash(NODE_OPTIONS=--max-old-space-size=4096 npm run build)",
+      "Bash(node:*)",
+      "Bash(npx tsc:*)",
+      "Bash(pnpm dev:*)"
+    ]
+  }
+}

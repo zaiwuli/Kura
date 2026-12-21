@@ -1,0 +1,10 @@
+.DS_Store
+__MACOSX/
+
+.env
+.env.*
+!.env.example
+
+backend/frontend/dist/
+frontend/node_modules/
+frontend/dist/
