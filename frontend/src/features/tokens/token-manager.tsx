@@ -100,6 +100,10 @@ export default function TokenManager() {
               <Zap className='h-3 w-3 fill-amber-500 text-amber-500' />
               当前令符数量: {data?.length}
             </p>
+            <p className='text-xs text-amber-600 dark:text-amber-400'>
+              此处生成的 Token 可通过 X-API-Key 或 Authorization: Bearer
+              &lt;Token&gt; 接入外部 AI 工具或脚本，具备全部管理与配置权限，请妥善保管、切勿外借。
+            </p>
 
             <Popover>
               <PopoverTrigger asChild>
