@@ -15,6 +15,7 @@ from app.scheduler.cleanup_scheduler import cleanup_small_files
 from app.scheduler.avbase_scheduler import sync_avbase_daily, sync_avbase_recent
 from app.scheduler.avdb_sync_scheduler import sync_avdb_library
 from app.scheduler.actor_mapping_scheduler import sync_actor_mapping
+from app.scheduler.r18_sync_scheduler import sync_r18_posters
 from app.scheduler.movie_scheduler import sync_movies
 from app.scheduler.rank_scheduler import sync_library_top_movie, sync_javdb_top_movie, sync_library_top_cast, \
     sync_shared_movie_rank
@@ -292,6 +293,22 @@ FUNC_MAP = [
             {'label': '强制刷新（忽略水位）', 'key': 'force_refresh', 'require': False, 'type': 'boolean'},
             {'label': 'GitHub Token（可选）', 'key': 'github_token', 'require': False, 'type': 'string'},
             {'label': '自定义 actor-mapping.xml 地址（可选）', 'key': 'source_url', 'require': False, 'type': 'string'},
+        ]
+    },
+    {
+        'func_name': 'sync_r18_posters',
+        'func_label': 'R18 封面离线补全',
+        'func': sync_r18_posters,
+        'func_args_rule': [
+            {'label': '同步源模式', 'key': 'source_mode', 'require': False, 'type': 'select',
+             'options': [
+                 {'label': '自动切换', 'value': 'auto'},
+                 {'label': 'GitHub', 'value': 'github'},
+                 {'label': 'Gitee', 'value': 'gitee'},
+             ]},
+            {'label': '仅补全缺失封面', 'key': 'only_missing', 'require': False, 'type': 'boolean'},
+            {'label': '强制全量同步（忽略水位）', 'key': 'force_full', 'require': False, 'type': 'boolean'},
+            {'label': 'GitHub Token（可选）', 'key': 'github_token', 'require': False, 'type': 'string'},
         ]
     }
 
