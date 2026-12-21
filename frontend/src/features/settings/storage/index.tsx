@@ -445,6 +445,14 @@ export function SettingsStorage() {
                       className='flex-1'
                     />
                     <Input
+                      value={src.bark_prefix || ''}
+                      onChange={(e) =>
+                        handleUpdateSource(src.id, { bark_prefix: e.target.value })
+                      }
+                      placeholder='Bark 前缀（可选）'
+                      className='font-mono text-xs sm:w-44'
+                    />
+                    <Input
                       value={src.cid}
                       onChange={(e) =>
                         handleUpdateSource(src.id, { cid: e.target.value })

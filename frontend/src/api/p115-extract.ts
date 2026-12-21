@@ -12,6 +12,7 @@ export interface P115ManagedSource {
   cid: string
   path: string
   cd2_path?: string
+  bark_prefix?: string
   origin?: string
 }
 
@@ -91,6 +92,49 @@ export interface P115ExtractSettings {
   cloud_password_limit?: number
   max_dict_mb?: number
   max_staging_gb?: number
+  flatten_enabled?: boolean
+  cleanup_extensions?: string[]
+  delete_approved?: boolean
+  delete_delay_hours?: number
+  bark_window_seconds?: number
+  bark_forward_url?: string
+  handoff_retention_days?: number
+  bark_device_key?: string
+  bark_webhook_path?: string
+}
+
+export interface P115HandoffManifestSummary {
+  manifest_id: string
+  schema: string
+  created_at: string
+  task_id: number
+  file_name: string
+  route_decision: string
+  output_cid: string
+  output_path: string
+  file_count: number
+  renamed_count: number
+  status: string
+}
+
+export interface P115HandoffManifestDetail {
+  schema: string
+  manifest_id: string
+  created_at: string
+  task_id: number
+  identity: string
+  source_type: string
+  file_name: string
+  route_decision: string
+  output: {
+    cid: string
+    path: string
+    work_ref?: string
+  }
+  files: string[]
+  name_mapping: Record<string, string>
+  postprocess?: Record<string, unknown>
+  status: string
 }
 
 export interface P115ZipEntryInfo {
@@ -295,5 +339,27 @@ export function triggerP115Scan() {
   }>({
     url: '/p115-extract/scan',
     method: 'post',
+  })
+}
+
+export function rotateP115BarkKey() {
+  return request<{ bark_device_key: string; bark_webhook_path: string }>({
+    url: '/p115-extract/bark/rotate-key',
+    method: 'post',
+  })
+}
+
+export function fetchP115HandoffManifests(limit: number = 50) {
+  return request<{ items: P115HandoffManifestSummary[]; total: number }>({
+    url: '/p115-extract/handoff/manifests',
+    method: 'get',
+    params: { limit },
+  })
+}
+
+export function fetchP115HandoffManifest(manifestId: string) {
+  return request<P115HandoffManifestDetail>({
+    url: `/p115-extract/handoff/manifests/${encodeURIComponent(manifestId)}`,
+    method: 'get',
   })
 }

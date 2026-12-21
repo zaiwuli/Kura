@@ -43,7 +43,7 @@ from app.modules.p115_extract.engine.router import (
     ROUTE_LOCAL_7ZZ,
     decide_route,
 )
-from app.modules.p115_extract.services.fallback_service import p115FallbackService
+from app.modules.p115_extract.services.fallback_service import p115FallbackService, run_post_process_pipeline
 from app.utils.log import logger
 
 SETTINGS_CONFIG_KEY = "P115Extract.settings"
@@ -156,13 +156,21 @@ class P115ArchiveService:
         self._session_provider = session_provider or session_scope
         self._now = now_fn
 
-    def scan_enabled_sources(self, *, priority: P115Priority = P115Priority.P2Background) -> dict[str, Any]:
-        """扫描解压插件已勾选的系统级受管来源目录，跳过已忽略任务。"""
+    def scan_enabled_sources(
+        self,
+        *,
+        priority: P115Priority = P115Priority.P2Background,
+        source_ids: Optional[list[str]] = None,
+    ) -> dict[str, Any]:
+        """扫描解压插件已勾选的系统级受管来源目录（可选仅定向扫描指定 `source_ids`）。"""
         with self._session_provider() as session:
             storage_cfg = _read_config_json(session, StorageEnum.P115.value, default={}) or {}
             settings_cfg = _read_config_json(session, SETTINGS_CONFIG_KEY, default={}) or {}
             managed_sources = storage_cfg.get("managed_sources") or []
             enabled_ids = set(str(x) for x in (settings_cfg.get("enabled_source_ids") or []))
+            if source_ids is not None:
+                target_filter = set(str(x) for x in source_ids if str(x).strip())
+                enabled_ids = enabled_ids & target_filter
             targets = [s for s in managed_sources if isinstance(s, dict) and str(s.get("id") or "") in enabled_ids and str(s.get("cid") or "").strip()]
             if not targets:
                 return {"scanned_sources": 0, "created": 0, "ignored": 0, "waiting_volumes": 0}
@@ -497,8 +505,20 @@ class P115ArchiveService:
                     task.error_code = ""
                     task.error_message = ""
                     task.next_poll_at = None
+                    completed_info = (
+                        task.id,
+                        task.identity,
+                        task.file_name,
+                        task.fid,
+                        task.cid,
+                        int(task.size_bytes or 0),
+                        str(task.sha1 or ""),
+                        str(task.route_decision or "cloud"),
+                        str(task.source_type or "cloud_scan"),
+                        str(task.output_cid or ""),
+                        str(task.output_path or ""),
+                    )
                     completed += 1
-                    _notify("115 云解压完成", f"任务「{file_name}」已解压至：{task.output_path}")
                 elif status == "need_password":
                     task.is_encrypted = True
                     task.status = ExtractTaskStatus.NEED_PASSWORD.value
@@ -513,6 +533,44 @@ class P115ArchiveService:
                     p115FallbackService.handle_cloud_failure(tid, err_msg, error_code=err_code)
                 else:
                     task.next_poll_at = self._now() + timedelta(seconds=RETRY_BACKOFF_SECONDS[0])
+                    completed_info = None
+
+            if status == "completed" and completed_info is not None:
+                (
+                    c_tid,
+                    c_identity,
+                    c_name,
+                    c_fid,
+                    c_cid,
+                    c_size,
+                    c_sha1,
+                    c_route,
+                    c_src_type,
+                    c_out_cid,
+                    c_out_path,
+                ) = completed_info
+                post_summary = run_post_process_pipeline(
+                    gateway=self.gateway,
+                    session_provider=self._session_provider,
+                    task_id=c_tid,
+                    identity=c_identity,
+                    file_name=c_name,
+                    fid=c_fid,
+                    cid=c_cid,
+                    size_bytes=c_size,
+                    sha1=c_sha1,
+                    route_decision=c_route,
+                    source_type=c_src_type,
+                    output_cid=c_out_cid,
+                    output_path=c_out_path,
+                    now_fn=self._now,
+                    priority=P115Priority.P1ActiveTask,
+                )
+                _notify(
+                    "115 云解压完成",
+                    f"任务「{c_name}」已解压至：{c_out_path}"
+                    + (f"（清单 {post_summary['manifest_id']}）" if post_summary.get("manifest_id") else ""),
+                )
 
         return {"started": started, "completed": completed, "failed": failed}
 

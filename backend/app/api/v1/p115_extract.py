@@ -1,6 +1,7 @@
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -154,3 +155,53 @@ def peek_archive(
 @router.post("/scan")
 def scan_sources(user: User = Depends(get_current_user)):
     return p115_extract_service.scan_sources()
+
+
+@router.post("/bark/rotate-key")
+def rotate_bark_key(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return p115_extract_service.rotate_bark_key(db)
+
+
+@router.post("/bark/{device_key}")
+def bark_webhook_post(
+    device_key: str,
+    payload: dict[str, Any],
+    db: Session = Depends(get_db),
+):
+    status_code, body = p115_extract_service.handle_bark_webhook(device_key, payload or {}, db)
+    if status_code != 200:
+        return JSONResponse(status_code=status_code, content=body)
+    return body
+
+
+@router.get("/bark/{device_key}")
+def bark_webhook_get(
+    device_key: str,
+    title: str = Query(default=""),
+    body: str = Query(default=""),
+    path: str = Query(default=""),
+    db: Session = Depends(get_db),
+):
+    payload: dict[str, Any] = {"title": title, "body": body}
+    if path:
+        payload["path"] = path
+    status_code, resp = p115_extract_service.handle_bark_webhook(device_key, payload, db)
+    if status_code != 200:
+        return JSONResponse(status_code=status_code, content=resp)
+    return resp
+
+
+@router.get("/handoff/manifests")
+def list_handoff_manifests(
+    limit: int = Query(default=50, ge=1, le=200),
+    user: User = Depends(get_current_user),
+):
+    return p115_extract_service.list_handoff_manifests(limit=limit)
+
+
+@router.get("/handoff/manifests/{manifest_id}")
+def get_handoff_manifest(
+    manifest_id: str,
+    user: User = Depends(get_current_user),
+):
+    return p115_extract_service.get_handoff_manifest(manifest_id)

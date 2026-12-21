@@ -16,7 +16,7 @@ from app.scheduler.avbase_scheduler import sync_avbase_daily, sync_avbase_recent
 from app.scheduler.avdb_sync_scheduler import sync_avdb_library
 from app.scheduler.actor_mapping_scheduler import sync_actor_mapping
 from app.scheduler.r18_sync_scheduler import sync_r18_posters
-from app.scheduler.p115_extract_scheduler import p115_extract_poll, p115_cloud_scan
+from app.scheduler.p115_extract_scheduler import p115_extract_poll, p115_cloud_scan, p115_retention_cleanup
 from app.scheduler.movie_scheduler import sync_movies
 from app.scheduler.rank_scheduler import sync_library_top_movie, sync_javdb_top_movie, sync_library_top_cast, \
     sync_shared_movie_rank
@@ -322,6 +322,12 @@ FUNC_MAP = [
         'func_name': 'p115_cloud_scan',
         'func_label': '115 云解压目录扫描',
         'func': p115_cloud_scan,
+        'func_args_rule': []
+    },
+    {
+        'func_name': 'p115_retention_cleanup',
+        'func_label': '115 解压留存与清单清理',
+        'func': p115_retention_cleanup,
         'func_args_rule': []
     }
 

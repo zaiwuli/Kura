@@ -288,6 +288,66 @@ class P115ClientAdapter:
             cur = self.ensure_folder(cur, seg_clean)
         return cur
 
+    def list_dir(self, cid: str, *, offset: int = 0, limit: int = 100) -> list[RemoteFileEntry]:
+        """列出指定目录下的全部条目（同时包含文件与子目录，返回真实 `fid`）。"""
+        target_cid = str(cid or "0").strip() or "0"
+        resp = self._call(
+            "fs_files",
+            {"cid": target_cid, "limit": limit, "offset": offset, "show_dir": 1, "fc_mix": 0},
+        )
+        raw_items = resp.get("data") or []
+        raw_path = resp.get("path") or []
+        if target_cid != "0" and isinstance(raw_path, list) and raw_path:
+            last_cid = str(raw_path[-1].get("cid") or "")
+            if last_cid and last_cid != target_cid:
+                raise P115RemoteError(
+                    f"115 目录列表响应异常（疑似静默退回根目录）：请求 cid={target_cid}, 实际={last_cid}",
+                    code="CID_MISMATCH",
+                )
+        dir_prefix = "/".join(
+            str(seg.get("name") or "") for seg in raw_path if isinstance(seg, dict) and str(seg.get("cid") or "0") != "0"
+        )
+        entries: list[RemoteFileEntry] = []
+        for item in raw_items:
+            if not isinstance(item, dict):
+                continue
+            name = str(item.get("n") or item.get("name") or "")
+            if not name:
+                continue
+            is_dir = _is_dir_item(item)
+            fid = _extract_fid(item) if is_dir else str(item.get("fid") or item.get("id") or "")
+            path = f"/{dir_prefix}/{name}" if dir_prefix else f"/{name}"
+            entries.append(
+                RemoteFileEntry(
+                    fid=fid,
+                    cid=target_cid,
+                    name=name,
+                    path=path,
+                    size=0 if is_dir else int(item.get("s") or item.get("size") or 0),
+                    pickcode=str(item.get("pc") or item.get("pickcode") or ""),
+                    sha1="" if is_dir else str(item.get("sha") or item.get("sha1") or ""),
+                    is_dir=is_dir,
+                )
+            )
+        return entries
+
+    def rename_file(self, fid: str, new_name: str) -> dict[str, Any]:
+        """重命名远端文件或目录。"""
+        clean_fid = str(fid or "").strip()
+        clean_name = str(new_name or "").strip()
+        if not clean_fid or not clean_name:
+            raise P115RemoteError("重命名参数不完整", code="INVALID_PARAMS")
+        return self._call("fs_rename", {clean_fid: clean_name})
+
+    def delete_files(self, fids: Sequence[str]) -> int:
+        """按 50/批 删除远端文件或空目录。"""
+        deleted = 0
+        clean_fids = [str(f).strip() for f in fids if str(f).strip()]
+        for batch in chunked(clean_fids, BATCH_LIMIT):
+            self._call("fs_delete", list(batch))
+            deleted += len(batch)
+        return deleted
+
     def move_files(self, fids: Sequence[str], target_cid: str) -> int:
         """按 50/批 移动文件至目标目录。"""
         moved = 0

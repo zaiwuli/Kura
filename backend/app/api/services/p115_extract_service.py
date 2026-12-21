@@ -41,7 +41,25 @@ from app.modules.p115_extract.services.archive_service import (
     SETTINGS_CONFIG_KEY,
     p115ArchiveService,
 )
+from app.modules.p115_extract.services.bark_window import (
+    BARK_KEY_FIELD,
+    DEFAULT_WINDOW_SECONDS,
+    BarkWindowAggregator,
+    ensure_bark_device_key,
+    get_plain_bark_key,
+    ingest_bark_signal,
+    rotate_bark_device_key,
+    verify_bark_device_key,
+)
 from app.modules.p115_extract.services.fallback_service import p115FallbackService
+from app.modules.p115_extract.services.handoff import (
+    DEFAULT_RETENTION_DAYS,
+    clamp_retention_days,
+    get_handoff_manifest as _get_handoff_manifest,
+    list_handoff_manifests as _list_handoff_manifests,
+)
+from app.modules.p115_extract.services.output_cleanup import validate_cleanup_extensions
+from app.modules.p115_extract.services.retention import DEFAULT_DELETE_DELAY_HOURS
 from app.schemas.response import error, success
 
 
@@ -73,6 +91,14 @@ def _default_settings_config() -> dict[str, Any]:
         "cloud_password_limit": DEFAULT_CLOUD_PASSWORD_LIMIT,
         "max_dict_mb": DEFAULT_MAX_DICT_MB,
         "max_staging_gb": DEFAULT_MAX_STAGING_GB,
+        # Phase 3 自动化收口配置
+        "flatten_enabled": True,
+        "cleanup_extensions": [],
+        "delete_approved": False,
+        "delete_delay_hours": DEFAULT_DELETE_DELAY_HOURS,
+        "bark_window_seconds": DEFAULT_WINDOW_SECONDS,
+        "bark_forward_url": "",
+        "handoff_retention_days": DEFAULT_RETENTION_DAYS,
     }
 
 
@@ -134,6 +160,7 @@ def _normalize_managed_sources(raw_sources: Any) -> list[dict[str, Any]]:
                 "cid": str(item.get("cid") or "").strip(),
                 "path": str(item.get("path") or "/").strip() or "/",
                 "cd2_path": str(item.get("cd2_path") or "").strip(),
+                "bark_prefix": str(item.get("bark_prefix") or "").strip(),
                 "origin": str(item.get("origin") or "manual").strip(),
             }
         )
@@ -306,12 +333,23 @@ def list_cd2_paths(db: Session):
     return success(result)
 
 
+def _public_settings_view(cfg: dict[str, Any], plain_bark_key: str) -> dict[str, Any]:
+    view = {k: v for k, v in cfg.items() if k != BARK_KEY_FIELD}
+    view["bark_device_key"] = plain_bark_key
+    view["bark_webhook_path"] = f"/api/v1/p115-extract/bark/{plain_bark_key}" if plain_bark_key else ""
+    return view
+
+
 def get_settings(db: Session):
     raw = _read_json(db, SETTINGS_CONFIG_KEY, default={})
     cfg = _default_settings_config()
     if isinstance(raw, dict):
         cfg.update(raw)
-    return success(cfg)
+    plain_key, created = ensure_bark_device_key(cfg)
+    if created:
+        _write_json(db, SETTINGS_CONFIG_KEY, cfg)
+        db.commit()
+    return success(_public_settings_view(cfg, plain_key))
 
 
 def save_settings(payload: dict[str, Any], db: Session):
@@ -319,6 +357,8 @@ def save_settings(payload: dict[str, Any], db: Session):
     cfg = _default_settings_config()
     if isinstance(raw, dict):
         cfg.update(raw)
+    plain_key, _ = ensure_bark_device_key(cfg)
+
     if "enabled_source_ids" in payload and isinstance(payload["enabled_source_ids"], list):
         cfg["enabled_source_ids"] = [str(x).strip() for x in payload["enabled_source_ids"] if str(x).strip()]
     if "source_output_overrides" in payload and isinstance(payload["source_output_overrides"], dict):
@@ -341,10 +381,97 @@ def save_settings(payload: dict[str, Any], db: Session):
         cfg["max_dict_mb"] = max(16, int(payload["max_dict_mb"]))
     if payload.get("max_staging_gb") is not None:
         cfg["max_staging_gb"] = max(1, int(payload["max_staging_gb"]))
+    if "flatten_enabled" in payload:
+        cfg["flatten_enabled"] = bool(payload["flatten_enabled"])
+    if "cleanup_extensions" in payload:
+        try:
+            cfg["cleanup_extensions"] = validate_cleanup_extensions(payload.get("cleanup_extensions"))
+        except ValueError as exc:
+            return error(str(exc))
+    if "delete_approved" in payload:
+        cfg["delete_approved"] = bool(payload["delete_approved"])
+    if payload.get("delete_delay_hours") is not None:
+        cfg["delete_delay_hours"] = max(0, min(720, int(payload["delete_delay_hours"])))
+    if payload.get("bark_window_seconds") is not None:
+        cfg["bark_window_seconds"] = BarkWindowAggregator.clamp_window_seconds(payload["bark_window_seconds"])
+    if "bark_forward_url" in payload:
+        fwd = str(payload.get("bark_forward_url") or "").strip()
+        if fwd and not (fwd.startswith("http://") or fwd.startswith("https://")):
+            return error("Bark 转发 URL 必须以 http:// 或 https:// 开头")
+        cfg["bark_forward_url"] = fwd
+    if payload.get("handoff_retention_days") is not None:
+        cfg["handoff_retention_days"] = clamp_retention_days(payload["handoff_retention_days"])
 
     _write_json(db, SETTINGS_CONFIG_KEY, cfg)
     db.commit()
-    return success(cfg)
+    return success(_public_settings_view(cfg, plain_key))
+
+
+def rotate_bark_key(db: Session):
+    """轮换 Bark 入站 device_key（加密存储于 P115Extract.settings）。"""
+    raw = _read_json(db, SETTINGS_CONFIG_KEY, default={})
+    cfg = _default_settings_config()
+    if isinstance(raw, dict):
+        cfg.update(raw)
+    new_key = rotate_bark_device_key(cfg)
+    _write_json(db, SETTINGS_CONFIG_KEY, cfg)
+    db.commit()
+    return success(
+        {
+            "bark_device_key": new_key,
+            "bark_webhook_path": f"/api/v1/p115-extract/bark/{new_key}",
+        },
+        message="已轮换 Bark 入站密钥",
+    )
+
+
+def handle_bark_webhook(
+    device_key: str,
+    payload: dict[str, Any],
+    db: Session,
+    *,
+    aggregator: Optional[BarkWindowAggregator] = None,
+) -> tuple[int, dict[str, Any]]:
+    """校验 Bark 入站 device_key 并执行最长前缀匹配入窗。
+
+    返回 `(http_status_code, response_body)`。密钥不匹配固定返回 401。
+    """
+    raw_settings = _read_json(db, SETTINGS_CONFIG_KEY, default={}) or {}
+    expected_key = get_plain_bark_key(raw_settings)
+    if not verify_bark_device_key(expected_key, device_key):
+        return 401, error("Bark device_key 无效", code=401)
+
+    storage_cfg = _read_json(db, StorageEnum.P115.value, default={}) or {}
+    managed_sources = storage_cfg.get("managed_sources") or []
+    enabled_ids = set(str(x) for x in (raw_settings.get("enabled_source_ids") or []))
+    window_seconds = int(raw_settings.get("bark_window_seconds") or DEFAULT_WINDOW_SECONDS)
+    forward_url = str(raw_settings.get("bark_forward_url") or "").strip()
+
+    title = str(payload.get("title") or "")
+    body = str(payload.get("body") or payload.get("content") or payload.get("message") or "")
+    res = ingest_bark_signal(
+        title=title,
+        body=body,
+        extra=payload,
+        managed_sources=managed_sources,
+        enabled_source_ids=enabled_ids,
+        window_seconds=window_seconds,
+        forward_url=forward_url,
+        aggregator=aggregator,
+    )
+    return 200, success(res, message="已进入聚合窗口" if res.get("queued") else "未命中受管目录，已忽略")
+
+
+def list_handoff_manifests(limit: int = 50):
+    items = _list_handoff_manifests(limit=limit)
+    return success({"items": items, "total": len(items)})
+
+
+def get_handoff_manifest(manifest_id: str):
+    data = _get_handoff_manifest(manifest_id)
+    if data is None:
+        return error("交接清单不存在或 ID 非法")
+    return success(data)
 
 
 def _read_password_items(db: Session) -> list[str]:

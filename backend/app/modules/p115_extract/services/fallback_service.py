@@ -33,6 +33,7 @@ from app.modules.p115_extract.adapter.gateway import P115Gateway, P115Priority, 
 from app.modules.p115_extract.adapter.governor import P115BudgetExceededError, P115CircuitOpenError
 from app.modules.p115_extract.domain.paths import build_output_relative_parts, extract_embedded_passwords
 from app.modules.p115_extract.domain.state import ExtractTaskStatus
+from app.modules.p115_extract.domain.volumes import RemoteFileEntry, group_remote_volumes
 from app.modules.p115_extract.engine.extract_worker import (
     DEFAULT_MAX_DICT_MB,
     DEFAULT_MAX_STAGING_GB,
@@ -43,6 +44,10 @@ from app.modules.p115_extract.engine.router import (
     DEFAULT_MAX_CLOUD_SIZE_GB,
     ROUTE_LOCAL_7ZZ,
 )
+from app.modules.p115_extract.services.cloud_flatten import flatten_output_root
+from app.modules.p115_extract.services.handoff import DEFAULT_HANDOFF_DIR, write_handoff_manifest
+from app.modules.p115_extract.services.output_cleanup import cleanup_output_dir
+from app.modules.p115_extract.services.retention import DEFAULT_DELETE_DELAY_HOURS, apply_source_retention
 from app.utils.log import logger
 
 SETTINGS_CONFIG_KEY = "P115Extract.settings"
@@ -137,6 +142,127 @@ def stream_download_file(url: str, target_path: Path, *, timeout: int = 1800) ->
                     fp.write(chunk)
                     total += len(chunk)
     return total
+
+
+def run_post_process_pipeline(
+    *,
+    gateway: P115Gateway,
+    session_provider: Callable,
+    task_id: int,
+    identity: str,
+    file_name: str,
+    fid: str,
+    cid: str,
+    size_bytes: int,
+    sha1: str,
+    route_decision: str,
+    source_type: str,
+    output_cid: str,
+    output_path: str,
+    work_path: str = "",
+    files: Optional[list[str]] = None,
+    name_mapping: Optional[dict[str, str]] = None,
+    now_fn: Callable[[], datetime] = _utcnow,
+    priority: P115Priority = P115Priority.P1ActiveTask,
+    handoff_dir: Path | str = DEFAULT_HANDOFF_DIR,
+) -> dict[str, Any]:
+    """统一后处理流水线：云端拍平 → 垃圾后缀清理 → 原包保留策略 → handoff/v1 清单。"""
+    with session_provider() as session:
+        settings_cfg = _read_config_json(session, SETTINGS_CONFIG_KEY, default={}) or {}
+        storage_cfg = _read_config_json(session, StorageEnum.P115.value, default={}) or {}
+
+    flatten_enabled = bool(settings_cfg.get("flatten_enabled", True))
+    cleanup_exts = settings_cfg.get("cleanup_extensions") or []
+    source_policy = str(settings_cfg.get("source_policy") or "archive").strip()
+    archive_dir = storage_cfg.get("default_archive_dir") or {}
+    archive_cid = str(archive_dir.get("cid") or "0").strip()
+    delete_approved = bool(settings_cfg.get("delete_approved", False))
+    delete_delay_hours = int(
+        settings_cfg.get("delete_delay_hours")
+        if settings_cfg.get("delete_delay_hours") is not None
+        else DEFAULT_DELETE_DELAY_HOURS
+    )
+
+    summary: dict[str, Any] = {
+        "flatten": None,
+        "cleanup": None,
+        "retention": None,
+        "manifest_id": "",
+    }
+
+    if flatten_enabled and output_cid and output_cid != "0":
+        try:
+            summary["flatten"] = flatten_output_root(
+                gateway=gateway,
+                task_id=task_id,
+                identity=identity,
+                file_name=file_name,
+                output_cid=output_cid,
+                session_provider=session_provider,
+                priority=priority,
+            )
+        except Exception as exc:
+            logger.warning(f"云端套娃拍平失败（不阻断任务完成）| task_id={task_id}, error={exc}")
+            summary["flatten"] = {"ok": False, "error": str(exc)}
+
+    if cleanup_exts and output_cid and output_cid != "0":
+        try:
+            summary["cleanup"] = cleanup_output_dir(
+                gateway=gateway,
+                task_id=task_id,
+                identity=identity,
+                output_cid=output_cid,
+                extensions=list(cleanup_exts),
+                session_provider=session_provider,
+                priority=priority,
+            )
+        except Exception as exc:
+            logger.warning(f"垃圾后缀清理失败（不阻断任务完成）| task_id={task_id}, error={exc}")
+            summary["cleanup"] = {"ok": False, "error": str(exc)}
+
+    try:
+        summary["retention"] = apply_source_retention(
+            gateway=gateway,
+            task_id=task_id,
+            identity=identity,
+            file_name=file_name,
+            fid=fid,
+            cid=cid,
+            size_bytes=size_bytes,
+            sha1=sha1,
+            source_policy=source_policy,
+            archive_cid=archive_cid,
+            delete_approved=delete_approved,
+            delete_delay_hours=delete_delay_hours,
+            session_provider=session_provider,
+            now_fn=now_fn,
+            priority=priority,
+        )
+    except Exception as exc:
+        logger.warning(f"原包保留策略执行失败（不阻断任务完成）| task_id={task_id}, error={exc}")
+        summary["retention"] = {"ok": False, "error": str(exc)}
+
+    try:
+        manifest = write_handoff_manifest(
+            task_id=task_id,
+            identity=identity,
+            file_name=file_name,
+            route_decision=route_decision,
+            output_cid=output_cid,
+            output_path=output_path,
+            source_type=source_type,
+            work_path=work_path,
+            files=files,
+            name_mapping=name_mapping,
+            postprocess=summary,
+            base_dir=handoff_dir,
+            now=now_fn(),
+        )
+        summary["manifest_id"] = manifest.get("manifest_id", "")
+    except Exception as exc:
+        logger.warning(f"写入 handoff/v1 清单失败 | task_id={task_id}, error={exc}")
+
+    return summary
 
 
 class P115FallbackService:
@@ -280,8 +406,14 @@ class P115FallbackService:
             embedded = extract_embedded_passwords(task.file_name, task.output_path)
             candidates = list(dict.fromkeys([*embedded, *password_book]))
             pickcode = task.pickcode
+            fid = task.fid
+            cid = task.cid
+            size_bytes = int(task.size_bytes or 0)
+            sha1 = str(task.sha1 or "")
             file_name = task.file_name
             identity = task.identity
+            source_type = task.source_type
+            output_path = task.output_path
             base_output_cid = task.output_cid or "0"
             rel_parts = build_output_relative_parts(
                 file_name,
@@ -299,12 +431,45 @@ class P115FallbackService:
         archive_path = download_dir / (os.path.basename(file_name) or f"archive-{task_id}.bin")
 
         try:
-            # 1. 获取下载直链并流式下载
-            dl_url = self.gateway.execute(
-                priority,
-                lambda client, pc=pickcode: client.get_download_url(pc),
-            )
-            self._downloader(dl_url, archive_path)
+            # 1. 多分卷兄弟卷发现与全量流式下载至同一临时目录
+            volume_entries: list[RemoteFileEntry] = []
+            if cid and cid != "0":
+                try:
+                    dir_files = self.gateway.execute(
+                        priority,
+                        lambda client, c=cid: client.list_files(c, offset=0, limit=500),
+                    )
+                    groups = group_remote_volumes(dir_files)
+                    for grp in groups:
+                        if (
+                            any(p.fid == fid or p.pickcode == pickcode for p in grp.parts)
+                            or grp.name.casefold() == file_name.casefold()
+                        ):
+                            volume_entries = list(grp.parts)
+                            break
+                except Exception as scan_exc:
+                    logger.warning(f"本地兜底扫描兄弟分卷失败，回退单卷下载 | task_id={task_id}, error={scan_exc}")
+
+            if volume_entries and len(volume_entries) > 1:
+                download_dir.mkdir(parents=True, exist_ok=True)
+                downloaded_paths: list[Path] = []
+                for vol in volume_entries:
+                    vol_pc = vol.pickcode or pickcode
+                    dl_url = self.gateway.execute(
+                        priority,
+                        lambda client, pc=vol_pc: client.get_download_url(pc),
+                    )
+                    part_path = download_dir / (os.path.basename(vol.name) or f"part-{vol.fid}.bin")
+                    self._downloader(dl_url, part_path)
+                    downloaded_paths.append(part_path)
+                # 解压入口取首卷
+                archive_path = downloaded_paths[0]
+            else:
+                dl_url = self.gateway.execute(
+                    priority,
+                    lambda client, pc=pickcode: client.get_download_url(pc),
+                )
+                self._downloader(dl_url, archive_path)
 
             # 2. 本地 7zzs 安全解压（先空密码，如失败再依次尝试候选密码）
             attempt_passwords = [""] + [p for p in candidates if p]
@@ -380,12 +545,38 @@ class P115FallbackService:
                         "name_mapping": last_result.name_mapping,
                     },
                 )
-            _notify("本地 7zzs 解压完成", f"任务「{file_name}」已完成并回传 {uploaded_count} 个文件。")
+            post_summary = run_post_process_pipeline(
+                gateway=self.gateway,
+                session_provider=self._session_provider,
+                task_id=task_id,
+                identity=identity,
+                file_name=file_name,
+                fid=fid,
+                cid=cid,
+                size_bytes=size_bytes,
+                sha1=sha1,
+                route_decision=ROUTE_LOCAL_7ZZ,
+                source_type=source_type,
+                output_cid=target_cid,
+                output_path=output_path,
+                work_path=str(work_dir),
+                files=list(last_result.extracted_files or []),
+                name_mapping=last_result.name_mapping,
+                now_fn=self._now,
+                priority=priority,
+            )
+
+            _notify(
+                "本地 7zzs 解压完成",
+                f"任务「{file_name}」已完成并回传 {uploaded_count} 个文件"
+                + (f"（清单 {post_summary['manifest_id']}）" if post_summary.get("manifest_id") else "。"),
+            )
             return {
                 "ok": True,
                 "status": ExtractTaskStatus.COMPLETED.value,
                 "uploaded_files": uploaded_count,
                 "name_mapping": last_result.name_mapping,
+                "postprocess": post_summary,
             }
         except (P115CircuitOpenError, P115BudgetExceededError, P115RemoteError, requests.RequestException, OSError) as exc:
             err_msg = str(exc)
