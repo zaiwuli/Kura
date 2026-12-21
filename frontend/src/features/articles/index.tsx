@@ -6,11 +6,13 @@ import {
   List,
   Loader2,
   Upload,
+  Zap,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { downloadData, uploadArticle } from '@/api/article.ts'
 import { useIsMobile } from '@/hooks/use-mobile.tsx'
 import { Button } from '@/components/ui/button.tsx'
+import { Switch } from '@/components/ui/switch'
 import { ConfigDrawer } from '@/components/config-drawer'
 import { ContentTitle } from '@/components/content-title.tsx'
 import { ImageModeSwitch } from '@/components/image-mode-switch.tsx'
@@ -31,6 +33,8 @@ export function Articles() {
   const [exporting, setExporting] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const routeNamingMode = useUIStore((s) => s.routeNamingMode)
+  const quickPushMode = useUIStore((s) => s.quickPushMode)
+  const setQuickPushMode = useUIStore((s) => s.setQuickPushMode)
   const isSimple = routeNamingMode === 'simple'
 
   const handleExport = async () => {
@@ -56,7 +60,7 @@ export function Articles() {
     <>
       <Header fixed>
         <Search />
-        <div className='ms-auto flex items-center space-x-4'>
+        <div className='ms-auto flex items-center space-x-2 sm:space-x-4'>
           <ServerLogDialog />
           <Button
             variant='ghost'
@@ -105,6 +109,20 @@ export function Articles() {
               {view === 'grid' ? <List size={18} /> : <LayoutGrid size={18} />}
             </Button>
           )}
+          <div
+            className='flex shrink-0 items-center gap-1.5'
+            title='快速模式：开启后卡片下方显示一键推送按钮，使用上次确认的下载器与目录直接推送'
+          >
+            <Zap
+              size={16}
+              className={quickPushMode ? 'text-amber-500' : 'text-muted-foreground'}
+            />
+            <Switch
+              checked={quickPushMode}
+              onCheckedChange={setQuickPushMode}
+              aria-label='快速模式'
+            />
+          </div>
           <ImageModeSwitch />
           <ThemeSwitch />
           <ConfigDrawer />

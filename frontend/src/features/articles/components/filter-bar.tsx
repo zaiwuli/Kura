@@ -1,9 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { Zap } from 'lucide-react'
 import type { ArticleFilter, Section } from '@/api/article.ts'
-import { useUIStore } from '@/stores/ui-store'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
 interface FilterBarProps {
@@ -15,8 +12,6 @@ interface FilterBarProps {
 export function FilterBar({ value, categories, onChange }: FilterBarProps) {
   const scrollAreaRef = useRef<HTMLDivElement>(null)
   const tabsListRef = useRef<HTMLDivElement>(null)
-  const quickPushMode = useUIStore((s) => s.quickPushMode)
-  const setQuickPushMode = useUIStore((s) => s.setQuickPushMode)
 
   useEffect(() => {
     if (!scrollAreaRef.current || !tabsListRef.current) return
@@ -46,10 +41,10 @@ export function FilterBar({ value, categories, onChange }: FilterBarProps) {
   }, [value.section])
 
   return (
-    <div className='relative flex w-full items-center gap-2'>
+    <div className='relative w-full'>
       <ScrollArea
         ref={scrollAreaRef}
-        className='mb-2 min-w-0 flex-1'
+        className='mb-2 w-full'
         orientation='horizontal'
       >
         <Tabs
@@ -81,18 +76,6 @@ export function FilterBar({ value, categories, onChange }: FilterBarProps) {
           </TabsList>
         </Tabs>
       </ScrollArea>
-      <label
-        className='mb-2 flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-border/50 bg-background/35 px-2.5 py-1.5 text-xs text-foreground/80 transition-colors hover:border-amber-500/30'
-        title='开启后卡片下方显示一键推送按钮，使用上次确认的下载器与目录直接推送'
-      >
-        <Zap className={`h-3.5 w-3.5 ${quickPushMode ? 'text-amber-500' : 'text-muted-foreground'}`} />
-        <span className='whitespace-nowrap'>快速模式</span>
-        <Switch
-          checked={quickPushMode}
-          onCheckedChange={setQuickPushMode}
-          aria-label='快速模式'
-        />
-      </label>
     </div>
   )
 }
