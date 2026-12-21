@@ -14,6 +14,7 @@ class PusherEnum(Enum):
     WECHAT = "Notification.wechat"
     TELEGRAM = "Notification.telegram"
     DISCORD = "Notification.discord"
+    BARK = "Notification.bark"
 
 
 @unique

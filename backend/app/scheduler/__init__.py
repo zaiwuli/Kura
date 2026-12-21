@@ -14,6 +14,7 @@ from app.scheduler.download_scheduler import download_by_route, analyze_article_
 from app.scheduler.cleanup_scheduler import cleanup_small_files
 from app.scheduler.avbase_scheduler import sync_avbase_daily, sync_avbase_recent
 from app.scheduler.avdb_sync_scheduler import sync_avdb_library
+from app.scheduler.actor_mapping_scheduler import sync_actor_mapping
 from app.scheduler.movie_scheduler import sync_movies
 from app.scheduler.rank_scheduler import sync_library_top_movie, sync_javdb_top_movie, sync_library_top_cast, \
     sync_shared_movie_rank
@@ -281,6 +282,16 @@ FUNC_MAP = [
              ]},
             {'label': '强制全量同步', 'key': 'force_full', 'require': False, 'type': 'boolean'},
             {'label': 'GitHub Token（可选）', 'key': 'github_token', 'require': False, 'type': 'string'},
+        ]
+    },
+    {
+        'func_name': 'sync_actor_mapping',
+        'func_label': '演员映射表同步',
+        'func': sync_actor_mapping,
+        'func_args_rule': [
+            {'label': '强制刷新（忽略水位）', 'key': 'force_refresh', 'require': False, 'type': 'boolean'},
+            {'label': 'GitHub Token（可选）', 'key': 'github_token', 'require': False, 'type': 'string'},
+            {'label': '自定义 actor-mapping.xml 地址（可选）', 'key': 'source_url', 'require': False, 'type': 'string'},
         ]
     }
 

@@ -4,6 +4,7 @@ import {
   TabsList,
   TabsTrigger,
 } from '@/components/ui/tabs.tsx'
+import { BarkNotificationForm } from '@/features/settings/notifications/components/bark-form.tsx'
 import { DiscordNotificationForm } from '@/features/settings/notifications/components/discord-form.tsx'
 import { TelegramNotificationForm } from '@/features/settings/notifications/components/telegram-form.tsx'
 import { WechatNotificationForm } from '@/features/settings/notifications/components/wechat-form.tsx'
@@ -16,6 +17,7 @@ export function NotificationsForm() {
         <TabsTrigger value='wechat'>企业微信</TabsTrigger>
         <TabsTrigger value='telegram'>Telegram</TabsTrigger>
         <TabsTrigger value='discord'>Discord</TabsTrigger>
+        <TabsTrigger value='bark'>Bark</TabsTrigger>
       </TabsList>
       <Separator />
       <TabsContent value='wechat'>
@@ -28,6 +30,10 @@ export function NotificationsForm() {
 
       <TabsContent value='discord'>
         <DiscordNotificationForm />
+      </TabsContent>
+
+      <TabsContent value='bark'>
+        <BarkNotificationForm />
       </TabsContent>
     </Tabs>
   )

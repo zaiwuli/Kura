@@ -52,6 +52,7 @@ PUSHER_SPECS = {
     PusherEnum.WECHAT.value: ('app.modules.notification.wechat', 'WeChatNotifier'),
     PusherEnum.TELEGRAM.value: ('app.modules.notification.telegram', 'TelegramNotifier'),
     PusherEnum.DISCORD.value: ('app.modules.notification.discord', 'DiscordNotifier'),
+    PusherEnum.BARK.value: ('app.modules.notification.bark', 'BarkNotifier'),
 }
 
 
