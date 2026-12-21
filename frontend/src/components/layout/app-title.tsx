@@ -4,7 +4,7 @@ import {
   SidebarMenuItem,
 } from '@/components/ui/sidebar'
 
-const brandLogo = `${import.meta.env.BASE_URL}kura_icon_64.png?v=20261221-cn`
+const brandLogo = `${import.meta.env.BASE_URL}kura_icon_64.png?v=20261221-badge`
 
 export function AppTitle() {
   return (
@@ -16,12 +16,12 @@ export function AppTitle() {
           asChild
         >
           <div>
-            <div className='flex size-10 shrink-0 items-center justify-center rounded-2xl bg-white shadow-[0_12px_28px_rgba(15,15,15,0.14)] ring-1 ring-black/8'>
+            <div className='flex size-10 shrink-0 items-center justify-center'>
               <img
                 src={brandLogo}
                 alt='归藏'
                 data-image-mode-exempt='true'
-                className='size-7 object-contain'
+                className='size-10 object-contain drop-shadow-[0_6px_12px_rgba(15,23,42,0.22)]'
               />
             </div>
             <div className='grid flex-1 text-left leading-none group-data-[collapsible=icon]:hidden'>

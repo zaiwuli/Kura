@@ -2,19 +2,19 @@ type AuthLayoutProps = {
   children: React.ReactNode
 }
 
-const brandLogo = `${import.meta.env.BASE_URL}kura_icon_180.png?v=20261221-cn`
+const brandLogo = `${import.meta.env.BASE_URL}kura_icon_180.png?v=20261221-badge`
 
 export function AuthLayout({ children }: AuthLayoutProps) {
   return (
     <div className='container grid min-h-svh max-none items-center justify-center bg-[radial-gradient(circle_at_top,#efe2b2_0%,transparent_32%),linear-gradient(180deg,#f7f2e4_0%,#f1ead7_28%,#e6e0ce_100%)] px-4'>
       <div className='mx-auto flex w-full max-w-130 flex-col justify-center space-y-4 py-8 md:p-8'>
         <div className='rounded-[28px] border border-stone-300/70 bg-white/78 p-6 text-center shadow-[0_28px_80px_rgba(36,41,28,0.14)] backdrop-blur'>
-          <div className='mx-auto flex size-18 items-center justify-center rounded-3xl bg-white shadow-[0_20px_48px_rgba(15,15,15,0.18)] ring-1 ring-black/8'>
+          <div className='mx-auto flex size-20 items-center justify-center'>
             <img
               src={brandLogo}
               alt='归藏'
               data-image-mode-exempt='true'
-              className='size-12 object-contain'
+              className='size-20 object-contain drop-shadow-[0_12px_24px_rgba(15,23,42,0.22)]'
             />
           </div>
           <p className='mt-4 text-xs font-medium tracking-[0.45em] text-amber-700/80 uppercase'>
