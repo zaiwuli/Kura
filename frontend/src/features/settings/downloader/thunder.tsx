@@ -1,46 +1,23 @@
-import { useEffect } from 'react';
-import * as z from 'zod';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Save, Trash2 } from 'lucide-react';
+import { useEffect } from 'react'
+import * as z from 'zod'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Save, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { deleteConfig, getConfig, postConfig } from '@/api/config.ts'
-import { Button } from '@/components/ui/button.tsx';
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form.tsx';
-import { Input } from '@/components/ui/input.tsx';
-import { ConfirmButton } from '@/components/confirm-button.tsx';
-import { PathListInput } from '@/features/settings/downloader/path-input-list.tsx';
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+import { Button } from '@/components/ui/button.tsx'
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from '@/components/ui/form.tsx'
+import { Input } from '@/components/ui/input.tsx'
+import { ConfirmButton } from '@/components/confirm-button.tsx'
+import { PathListInput } from '@/features/settings/downloader/path-input-list.tsx'
 
 const thunderSchema = z.object({
   url: z.string().min(1, '输入地址'),
@@ -54,11 +31,11 @@ const thunderSchema = z.object({
 })
 
 type downloadValues = z.infer<typeof thunderSchema>
-const defaultValues= {
-    url: '',
-    authorization: '',
-    save_paths: [],
-  }
+const defaultValues = {
+  url: '',
+  authorization: '',
+  save_paths: [],
+}
 
 export function Thunder({ downloaderId }: { downloaderId: string }) {
   const downloader = useForm<downloadValues>({
@@ -158,7 +135,7 @@ export function Thunder({ downloaderId }: { downloaderId: string }) {
             保存配置
           </Button>
           <ConfirmButton
-            title="确认删除该配置"
+            title='确认删除该配置'
             variant='destructive'
             triggerText={<Trash2 className='h-4 w-4' />}
             onConfirm={handleDeleteConfig}

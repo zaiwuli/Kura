@@ -74,7 +74,11 @@ export function SignUpForm({
             <FormItem className='gap-2.5'>
               <FormLabel className={authLabelClassName}>用户名</FormLabel>
               <FormControl>
-                <Input className={authFieldClassName} placeholder='请输入用户名' {...field} />
+                <Input
+                  className={authFieldClassName}
+                  placeholder='请输入用户名'
+                  {...field}
+                />
               </FormControl>
               <FormMessage className='text-xs' />
             </FormItem>
@@ -87,7 +91,11 @@ export function SignUpForm({
             <FormItem className='gap-2.5'>
               <FormLabel className={authLabelClassName}>密码</FormLabel>
               <FormControl>
-                <PasswordInput className={authPasswordFieldClassName} placeholder='********' {...field} />
+                <PasswordInput
+                  className={authPasswordFieldClassName}
+                  placeholder='********'
+                  {...field}
+                />
               </FormControl>
               <FormMessage className='text-xs' />
             </FormItem>
@@ -100,7 +108,11 @@ export function SignUpForm({
             <FormItem className='gap-2.5'>
               <FormLabel className={authLabelClassName}>确认密码</FormLabel>
               <FormControl>
-                <PasswordInput className={authPasswordFieldClassName} placeholder='********' {...field} />
+                <PasswordInput
+                  className={authPasswordFieldClassName}
+                  placeholder='********'
+                  {...field}
+                />
               </FormControl>
               <FormMessage className='text-xs' />
             </FormItem>

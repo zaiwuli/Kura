@@ -1,5 +1,5 @@
-import { useUIStore } from '@/stores/ui-store'
 import { Sparkles, Type } from 'lucide-react'
+import { useUIStore } from '@/stores/ui-store'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -20,9 +20,7 @@ export function RouteNamingForm() {
           <Type className='h-5 w-5' />
           界面命名风格
         </CardTitle>
-        <CardDescription>
-          选择使用通俗易懂或仙侠风格的界面命名
-        </CardDescription>
+        <CardDescription>选择使用通俗易懂或仙侠风格的界面命名</CardDescription>
       </CardHeader>
       <CardContent className='flex flex-col gap-4'>
         <div className='flex gap-4'>

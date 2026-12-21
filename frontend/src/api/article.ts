@@ -122,21 +122,6 @@ export function flattenSectionTotals(
   return flattenSectionsByWebsite(websites)
 }
 
-export function downloadArticle(article_id: number) {
-  return request({ url: '/articles/download', params: { article_id } })
-}
-
-export function manulDownloadArticle(
-  article_id: number,
-  downloader: string,
-  savePath: string
-) {
-  return request({
-    url: '/articles/download/manul',
-    params: { article_id, downloader, save_path: savePath },
-  })
-}
-
 export function batchDownloadArticle(article_id_list: string) {
   return request({
     url: '/articles/download/batch',

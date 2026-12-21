@@ -19,7 +19,9 @@ export interface HighlightSegment {
 const MAX_SEARCH_TERMS = 20
 const TOKEN_PATTERN = /(-?)"([^"]*)"|(-?)'([^']*)'|(\S+)/g
 
-export function parseSearchTerms(keyword: string | null | undefined): ParsedSearchTerms {
+export function parseSearchTerms(
+  keyword: string | null | undefined
+): ParsedSearchTerms {
   const raw = String(keyword ?? '').trim()
   if (!raw) {
     return { include: [], exclude: [] }
@@ -96,7 +98,10 @@ export function splitHighlightSegments(
     return [{ text, matched: false }]
   }
 
-  const pattern = new RegExp(`(${validTerms.map(escapeRegExp).join('|')})`, 'gi')
+  const pattern = new RegExp(
+    `(${validTerms.map(escapeRegExp).join('|')})`,
+    'gi'
+  )
   const parts = text.split(pattern)
   const segments: HighlightSegment[] = []
   for (let i = 0; i < parts.length; i++) {

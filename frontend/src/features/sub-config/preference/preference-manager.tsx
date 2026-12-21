@@ -117,7 +117,9 @@ function toPayload(values: FormValues): SubscribePreferenceConfig {
     max_page: parseInteger(values.max_page),
     replace_max_page: parseInteger(values.replace_max_page),
     is_single: values.is_single,
-    number_prefix_blacklist: parsePrefixList(values.number_prefix_blacklist_text),
+    number_prefix_blacklist: parsePrefixList(
+      values.number_prefix_blacklist_text
+    ),
     keyword_blacklist: parseKeywordList(values.keyword_blacklist_text),
   }
 }

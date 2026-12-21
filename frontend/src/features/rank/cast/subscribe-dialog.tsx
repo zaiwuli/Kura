@@ -10,10 +10,8 @@ import {
   getSubscribePreferenceConfig,
   SUBSCRIBE_PREFERENCE_CONFIG_QUERY_KEY,
 } from '@/api/subscribe-preference.ts'
-import {
-  subscribeCast,
-  updateCastSubscribe,
-} from '@/api/subscribe.ts'
+import { subscribeCast, updateCastSubscribe } from '@/api/subscribe.ts'
+import { CAST_SUBSCRIPTION_QUERY_KEYS } from '@/lib/subscription-query-keys.ts'
 import { Button } from '@/components/ui/button.tsx'
 import {
   Dialog,
@@ -33,7 +31,6 @@ import {
   SelectValue,
 } from '@/components/ui/select.tsx'
 import { Switch } from '@/components/ui/switch.tsx'
-import { CAST_SUBSCRIPTION_QUERY_KEYS } from '@/lib/subscription-query-keys.ts'
 
 interface CastSubscribeDialogProps {
   cast: Cast | null
@@ -112,7 +109,8 @@ function CastSubscribeDialogForm({
 }) {
   const queryClient = useQueryClient()
   const subscribeItem = cast.subscribe
-  const isEditMode = Boolean(subscribeItem) && subscribeItem?.status !== 'canceled'
+  const isEditMode =
+    Boolean(subscribeItem) && subscribeItem?.status !== 'canceled'
   const [formState, setFormState] = useState<CastSubscribeFormState>(() =>
     buildInitialFormState(subscribeItem, defaultFilterId, defaultPriorityId)
   )

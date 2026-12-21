@@ -12,7 +12,6 @@
 from __future__ import annotations
 
 import hmac
-import json
 import re
 import secrets
 import threading
@@ -23,12 +22,16 @@ from typing import Any, Callable, Optional
 import requests
 
 from app.core.database import session_scope
-from app.core.secret_box import decrypt_secret, encrypt_secret, is_encrypted_secret
+from app.core.secret_box import encrypt_secret
 from app.enums import StorageEnum
-from app.models.config import Config
+from ._common import (
+    SETTINGS_CONFIG_KEY,
+    clamp_int,
+    read_config_json as _read_config_json,
+    safe_decrypt as _safe_decrypt,
+)
 from app.utils.log import logger
 
-SETTINGS_CONFIG_KEY = "P115Extract.settings"
 BARK_KEY_FIELD = "bark_device_key_encrypted"
 DEFAULT_WINDOW_SECONDS = 90
 MIN_WINDOW_SECONDS = 10
@@ -44,17 +47,6 @@ _REDACT_KURA_KEY_RE = re.compile(r"\bkura_[0-9a-fA-F]{12,64}\b")
 def generate_bark_device_key() -> str:
     """生成格式为 `kura_<24hex>` 的入站设备密钥。"""
     return f"kura_{secrets.token_hex(12)}"
-
-
-def _safe_decrypt(token: str) -> str:
-    if not token:
-        return ""
-    if not is_encrypted_secret(token):
-        return str(token)
-    try:
-        return decrypt_secret(token)
-    except Exception:
-        return ""
 
 
 def get_plain_bark_key(settings_cfg: dict[str, Any] | None) -> str:
@@ -225,11 +217,12 @@ class BarkWindowAggregator:
 
     @staticmethod
     def clamp_window_seconds(value: Any) -> int:
-        try:
-            sec = int(value)
-        except Exception:
-            sec = DEFAULT_WINDOW_SECONDS
-        return max(MIN_WINDOW_SECONDS, min(MAX_WINDOW_SECONDS, sec))
+        return clamp_int(
+            value,
+            default=DEFAULT_WINDOW_SECONDS,
+            minimum=MIN_WINDOW_SECONDS,
+            maximum=MAX_WINDOW_SECONDS,
+        )
 
     def enqueue(
         self,
@@ -391,16 +384,6 @@ def ingest_bark_signal(
         "queued": True,
         **window_info,
     }
-
-
-def _read_config_json(session, key: str, default: Any = None) -> Any:
-    row = session.query(Config).filter(Config.key == key).first()
-    if not row or not row.content:
-        return default
-    try:
-        return json.loads(str(row.content))
-    except Exception:
-        return default
 
 
 def ingest_cd2_signal(

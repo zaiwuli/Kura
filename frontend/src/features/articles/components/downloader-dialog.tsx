@@ -148,7 +148,10 @@ export function DownloaderDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogOverlay className='bg-background/20 backdrop-blur-lg' />
-      <DialogContent onOpenAutoFocus={(e) => e.preventDefault()} className='bg-background/40 backdrop-blur-lg'>
+      <DialogContent
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        className='bg-background/40 backdrop-blur-lg'
+      >
         <DialogHeader>
           <DialogTitle>选择下载器</DialogTitle>
         </DialogHeader>

@@ -18,6 +18,7 @@ import {
   UserPen,
   UserPlus,
 } from 'lucide-react'
+import { toast } from 'sonner'
 import type { Cast } from '@/api/cast.ts'
 import { type Movie } from '@/api/movie.ts'
 import {
@@ -26,10 +27,10 @@ import {
   pauseSubscribe,
   resumeSubscribe,
 } from '@/api/subscribe.ts'
+import { MOVIE_SUBSCRIPTION_QUERY_KEYS } from '@/lib/subscription-query-keys.ts'
 import { cn } from '@/lib/utils.ts'
 import { useImageMode } from '@/context/image-mode-provider.tsx'
 import { useSearch } from '@/context/search-provider.tsx'
-import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button.tsx'
 import { Card } from '@/components/ui/card'
@@ -39,9 +40,12 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.tsx'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
 import { LazyImage } from '@/components/lazy-image'
-import { MOVIE_SUBSCRIPTION_QUERY_KEYS } from '@/lib/subscription-query-keys.ts'
 
 const RANK_CONFIG: Record<
   number,
@@ -118,11 +122,7 @@ function getCastDisplayName(cast: Cast) {
   return cast.cn_name || cast.name
 }
 
-function CastAvatar({
-  cast,
-}: {
-  cast: Cast
-}) {
+function CastAvatar({ cast }: { cast: Cast }) {
   const [err, setErr] = useState(false)
   const displayName = getCastDisplayName(cast)
 
@@ -159,7 +159,10 @@ function CastActionMenu({
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
-      <DropdownMenuContent align='start' className='w-52 bg-background/20 backdrop-blur-md'>
+      <DropdownMenuContent
+        align='start'
+        className='w-52 bg-background/20 backdrop-blur-md'
+      >
         <div className='px-2 py-1.5 text-xs font-medium text-muted-foreground'>
           {getCastDisplayName(cast)}
         </div>
@@ -217,7 +220,9 @@ export function MovieCard({
   const visibleCasts = movie.casts?.slice(0, 5) ?? []
 
   const handleMovieSearch = () => {
-    handleSearch(movie.number || movie.cn_title || movie.title, { target: 'articles' })
+    handleSearch(movie.number || movie.cn_title || movie.title, {
+      target: 'articles',
+    })
   }
 
   const handleCastResourceSearch = (castName: string) => {
@@ -276,7 +281,9 @@ export function MovieCard({
       if (response.data?.success) {
         toast.success(response.message || '已执行订阅下载')
       } else {
-        toast.error(response.data?.message || response.message || '执行订阅下载失败')
+        toast.error(
+          response.data?.message || response.message || '执行订阅下载失败'
+        )
       }
 
       invalidate()
@@ -369,19 +376,22 @@ export function MovieCard({
                 <SearchIcon className='mr-2 h-4 w-4' />
                 搜索资源库
               </DropdownMenuItem>
-              {(movie.status === 'released' || movie.status === 'canceled' || movie.status === 'completed') && (
+              {(movie.status === 'released' ||
+                movie.status === 'canceled' ||
+                movie.status === 'completed') && (
                 <DropdownMenuItem onClick={onSubscribe}>
                   <Heart className='mr-2 h-4 w-4' />
                   订阅影片
                 </DropdownMenuItem>
               )}
 
-              {onEditSubscribe && (movie.status === 'active' || movie.status === 'paused') && (
-                <DropdownMenuItem onClick={() => onEditSubscribe(movie)}>
-                  <Pencil className='mr-2 h-4 w-4' />
-                  编辑订阅
-                </DropdownMenuItem>
-              )}
+              {onEditSubscribe &&
+                (movie.status === 'active' || movie.status === 'paused') && (
+                  <DropdownMenuItem onClick={() => onEditSubscribe(movie)}>
+                    <Pencil className='mr-2 h-4 w-4' />
+                    编辑订阅
+                  </DropdownMenuItem>
+                )}
               {(movie.status === 'active' || movie.status === 'paused') && (
                 <DropdownMenuItem
                   onClick={handleExecuteSubscribeDownload}
@@ -397,7 +407,10 @@ export function MovieCard({
                     <Pause className='mr-2 h-4 w-4' />
                     暂停订阅
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={handleCancelSub} className='text-destructive focus:text-destructive'>
+                  <DropdownMenuItem
+                    onClick={handleCancelSub}
+                    className='text-destructive focus:text-destructive'
+                  >
                     <CircleX className='mr-2 h-4 w-4' />
                     取消订阅
                   </DropdownMenuItem>
@@ -410,7 +423,10 @@ export function MovieCard({
                     恢复订阅
                   </DropdownMenuItem>
 
-                  <DropdownMenuItem onClick={handleCancelSub} className='text-destructive focus:text-destructive'>
+                  <DropdownMenuItem
+                    onClick={handleCancelSub}
+                    className='text-destructive focus:text-destructive'
+                  >
                     <CircleX className='mr-2 h-4 w-4' />
                     取消订阅
                   </DropdownMenuItem>
@@ -504,7 +520,9 @@ export function MovieCard({
                         <TooltipContent side='top' className='text-xs'>
                           {displayName}
                           {cast.cn_name && cast.name !== cast.cn_name && (
-                            <span className='ml-1 text-muted-foreground'>({cast.name})</span>
+                            <span className='ml-1 text-muted-foreground'>
+                              ({cast.name})
+                            </span>
                           )}
                         </TooltipContent>
                       </Tooltip>
@@ -518,19 +536,18 @@ export function MovieCard({
                 )}
               </div>
             )}
+          </div>
+        )}
+
+        <div className='h-px w-full bg-border/50' />
+
+        <div className='flex flex-col gap-1.5 text-xs text-muted-foreground'>
+          {movie.producer && (
+            <div className='flex items-center gap-1.5'>
+              <Building2 className='h-3 w-3 shrink-0' />
+              <span className='truncate'>{movie.producer}</span>
             </div>
           )}
-
-          <div className='h-px w-full bg-border/50' />
-
-          <div className='flex flex-col gap-1.5 text-xs text-muted-foreground'>
-            {movie.producer && (
-              <div className='flex items-center gap-1.5'>
-                <Building2 className='h-3 w-3 shrink-0' />
-                <span className='truncate'>{movie.producer}</span>
-              </div>
-            )}
-
 
           {movie.publisher && movie.publisher !== movie.producer && (
             <div className='flex items-center gap-1.5'>

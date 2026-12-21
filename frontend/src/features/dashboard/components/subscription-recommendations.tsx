@@ -3,9 +3,14 @@ import { useQuery } from '@tanstack/react-query'
 import { Sparkles } from 'lucide-react'
 import type { Cast } from '@/api/cast.ts'
 import { recommendMoviesFromSubscribes, type Movie } from '@/api/movie.ts'
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card.tsx'
 import { ImagePreview } from '@/components/image-preview.tsx'
 import { Loading } from '@/components/loading.tsx'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card.tsx'
 import { CastSubscribeDialog } from '@/features/rank/cast/subscribe-dialog.tsx'
 import { MovieCard } from '@/features/rank/movie/movie-card.tsx'
 import { SubscribeDialog } from '@/features/rank/movie/subscribe-dialog.tsx'
@@ -69,7 +74,7 @@ export function SubscriptionRecommendations() {
                 <MovieCard
                   key={movie.id}
                   movie={movie}
-                                    onCreateCastSubscribe={(cast) => {
+                  onCreateCastSubscribe={(cast) => {
                     setSelectedCast(cast)
                     setCastDialogOpen(true)
                   }}

@@ -1,73 +1,7 @@
-import ReactECharts from 'echarts-for-react';
-import type { DownloadState, SectionCount } from '@/api/download-log.ts';
-import { useTheme } from '@/context/theme-provider.tsx';
-import { Card, CardContent, CardFooter } from '@/components/ui/card';
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+import ReactECharts from 'echarts-for-react'
+import type { DownloadState, SectionCount } from '@/api/download-log.ts'
+import { useTheme } from '@/context/theme-provider.tsx'
+import { Card, CardContent, CardFooter } from '@/components/ui/card'
 
 const COLORS_LIGHT = [
   '#FF6B9D',
@@ -277,13 +211,13 @@ const getLevel = (count: number) => {
 }
 
 function NightingaleChart({
-                            data,
-                            title,
-                          }: {
+  data,
+  title,
+}: {
   data: SectionCount[]
   title?: string
 }) {
-  const { resolvedTheme } = useTheme()
+  const { theme } = useTheme()
   const option = {
     tooltip: {
       trigger: 'item',
@@ -299,7 +233,7 @@ function NightingaleChart({
           value: d.count,
         })),
         label: {
-          color: resolvedTheme === 'dark' ? '#E8DFCE' : '#253330',
+          color: theme === 'dark' ? '#fff' : '#333',
           textBorderWidth: 2,
           fontSize: 14,
           fontWeight: 'bold',
@@ -316,7 +250,7 @@ function NightingaleChart({
 }
 
 export function DownloadDashboard({ data }: { data: DownloadState }) {
-  const isDark = useTheme().resolvedTheme === 'dark'
+  const isDark = useTheme().theme === 'dark'
   const COLORS = isDark ? COLORS_DARK : COLORS_LIGHT
 
   const currentLevel = getLevel(data.download_count)
@@ -326,11 +260,11 @@ export function DownloadDashboard({ data }: { data: DownloadState }) {
   const nextLevel = LEVELS[currentLevelIndex + 1]
   const progress = nextLevel
     ? Math.min(
-      ((data.download_count - currentLevel.threshold) /
-        (nextLevel.threshold - currentLevel.threshold)) *
-      100,
-      100
-    )
+        ((data.download_count - currentLevel.threshold) /
+          (nextLevel.threshold - currentLevel.threshold)) *
+          100,
+        100
+      )
     : 100
 
   const total = data.section_count.reduce((sum, item) => sum + item.count, 0)

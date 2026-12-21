@@ -5,7 +5,6 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Save, RotateCcw } from 'lucide-react'
 import { toast } from 'sonner'
-
 import { getConfig, postConfig } from '@/api/config.ts'
 import { Button } from '@/components/ui/button.tsx'
 import {
@@ -21,7 +20,6 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover.tsx'
-import { Separator } from '@/components/ui/separator.tsx'
 import {
   Select,
   SelectContent,
@@ -29,6 +27,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select.tsx'
+import { Separator } from '@/components/ui/separator.tsx'
 import { Switch } from '@/components/ui/switch.tsx'
 import { Textarea } from '@/components/ui/textarea.tsx'
 import {
@@ -136,7 +135,8 @@ function TemplateHeader({
 
 export function TelegramNotificationForm() {
   const queryClient = useQueryClient()
-  const [activeTemplateDoc, setActiveTemplateDoc] = useState<NotificationTemplateEventName | null>(null)
+  const [activeTemplateDoc, setActiveTemplateDoc] =
+    useState<NotificationTemplateEventName | null>(null)
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -168,7 +168,7 @@ export function TelegramNotificationForm() {
 
   const handleResetTemplate = (
     fieldName: keyof typeof DEFAULT_TEMPLATES,
-    label: string,
+    label: string
   ) => {
     form.setValue(fieldName, DEFAULT_TEMPLATES[fieldName], {
       shouldDirty: true,
@@ -191,7 +191,10 @@ export function TelegramNotificationForm() {
               <FormItem className='flex items-center justify-between'>
                 <FormLabel>启用Telegram通知</FormLabel>
                 <FormControl>
-                  <Switch checked={field.value} onCheckedChange={field.onChange} />
+                  <Switch
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                  />
                 </FormControl>
               </FormItem>
             )}
@@ -204,7 +207,10 @@ export function TelegramNotificationForm() {
               <FormItem className='flex items-center justify-between'>
                 <FormLabel>推送图片</FormLabel>
                 <FormControl>
-                  <Switch checked={field.value} onCheckedChange={field.onChange} />
+                  <Switch
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                  />
                 </FormControl>
               </FormItem>
             )}
@@ -217,7 +223,10 @@ export function TelegramNotificationForm() {
               <FormItem className='flex items-center justify-between'>
                 <FormLabel>图片剧透保护</FormLabel>
                 <FormControl>
-                  <Switch checked={field.value} onCheckedChange={field.onChange} />
+                  <Switch
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                  />
                 </FormControl>
               </FormItem>
             )}
@@ -247,7 +256,6 @@ export function TelegramNotificationForm() {
           />
 
           <Separator />
-
 
           <FormField
             name='bot_token'
@@ -305,7 +313,10 @@ export function TelegramNotificationForm() {
                 <FormItem className='flex items-center justify-between'>
                   <FormLabel>启用下载推送</FormLabel>
                   <FormControl>
-                    <Switch checked={field.value} onCheckedChange={field.onChange} />
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
                   </FormControl>
                 </FormItem>
               )}
@@ -321,7 +332,9 @@ export function TelegramNotificationForm() {
                       type='button'
                       variant='outline'
                       size='sm'
-                      onClick={() => handleResetTemplate('template', '下载开始模板')}
+                      onClick={() =>
+                        handleResetTemplate('template', '下载开始模板')
+                      }
                     >
                       <RotateCcw className='h-4 w-4' />
                       重置默认模板
@@ -351,7 +364,10 @@ export function TelegramNotificationForm() {
                 <FormItem className='flex items-center justify-between'>
                   <FormLabel>启用影片订阅推送</FormLabel>
                   <FormControl>
-                    <Switch checked={field.value} onCheckedChange={field.onChange} />
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
                   </FormControl>
                 </FormItem>
               )}
@@ -368,7 +384,10 @@ export function TelegramNotificationForm() {
                       variant='outline'
                       size='sm'
                       onClick={() =>
-                        handleResetTemplate('movie_subscribe_template', '影片订阅模板')
+                        handleResetTemplate(
+                          'movie_subscribe_template',
+                          '影片订阅模板'
+                        )
                       }
                     >
                       <RotateCcw className='h-4 w-4' />
@@ -399,7 +418,10 @@ export function TelegramNotificationForm() {
                 <FormItem className='flex items-center justify-between'>
                   <FormLabel>启用订阅完成推送</FormLabel>
                   <FormControl>
-                    <Switch checked={field.value} onCheckedChange={field.onChange} />
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
                   </FormControl>
                 </FormItem>
               )}
@@ -418,7 +440,7 @@ export function TelegramNotificationForm() {
                       onClick={() =>
                         handleResetTemplate(
                           'subscribe_completed_template',
-                          '订阅完成模板',
+                          '订阅完成模板'
                         )
                       }
                     >
@@ -450,7 +472,10 @@ export function TelegramNotificationForm() {
                 <FormItem className='flex items-center justify-between'>
                   <FormLabel>启用演员订阅推送</FormLabel>
                   <FormControl>
-                    <Switch checked={field.value} onCheckedChange={field.onChange} />
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
                   </FormControl>
                 </FormItem>
               )}
@@ -467,7 +492,10 @@ export function TelegramNotificationForm() {
                       variant='outline'
                       size='sm'
                       onClick={() =>
-                        handleResetTemplate('cast_subscribe_template', '演员订阅模板')
+                        handleResetTemplate(
+                          'cast_subscribe_template',
+                          '演员订阅模板'
+                        )
                       }
                     >
                       <RotateCcw className='h-4 w-4' />
@@ -488,7 +516,7 @@ export function TelegramNotificationForm() {
           </Button>
         </div>
 
-        <div className='hidden lg:block lg:sticky lg:top-4 lg:h-[calc(100vh-5rem)] lg:overflow-hidden'>
+        <div className='hidden lg:sticky lg:top-4 lg:block lg:h-[calc(100vh-5rem)] lg:overflow-hidden'>
           <NotificationTemplateDocsPanel eventName={activeTemplateDoc} />
         </div>
       </form>

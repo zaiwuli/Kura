@@ -7,7 +7,8 @@ export function MaintenanceError() {
         <h1 className='text-[7rem] leading-tight font-bold'>503</h1>
         <span className='font-medium'>护山大阵整修中</span>
         <p className='text-center text-muted-foreground'>
-          此界山门暂且封闭，诸般法阵正在调息。<br />
+          此界山门暂且封闭，诸般法阵正在调息。
+          <br />
           待灵气归位后，便会重新开山迎客。
         </p>
         <div className='mt-6 flex gap-4'>

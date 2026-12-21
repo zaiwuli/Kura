@@ -79,7 +79,10 @@ const pushTemplateVariables = [
   { key: '{{ task_func }}', description: '任务函数名' },
   { key: '{{ task_label }}', description: '任务函数展示名' },
   { key: '{{ task_cron }}', description: 'Cron 表达式' },
-  { key: '{{ status }}', description: '执行状态标记：success / failed / empty' },
+  {
+    key: '{{ status }}',
+    description: '执行状态标记：success / failed / empty',
+  },
   { key: '{{ status_text }}', description: '执行状态文本：成功 / 失败' },
   { key: '{{ duration_seconds }}', description: '执行耗时，单位秒' },
   { key: '{{ start_time }}', description: '开始时间，格式化文本' },
@@ -88,15 +91,33 @@ const pushTemplateVariables = [
   { key: '{{ summary_text }}', description: '默认摘要文本' },
   { key: '{{ result_json }}', description: '执行结果 JSON 字符串' },
   { key: '{{ task_args_json }}', description: '任务参数 JSON 字符串' },
-  { key: '{{ args.xxx }} / {{ task_args.xxx }}', description: '任务参数对象访问方式' },
+  {
+    key: '{{ args.xxx }} / {{ task_args.xxx }}',
+    description: '任务参数对象访问方式',
+  },
   { key: '{{ arg_xxx }}', description: '任务参数会额外注入 arg_ 前缀字段' },
   { key: '{{ result.xxx }}', description: '结果对象访问方式' },
-  { key: '{{ count }} / {{ message }}', description: '结果为 dict 时，顶层字段会尽量直接展开' },
-  { key: '{{ result_xxx }}', description: '结果对象会额外注入 result_ 前缀字段' },
+  {
+    key: '{{ count }} / {{ message }}',
+    description: '结果为 dict 时，顶层字段会尽量直接展开',
+  },
+  {
+    key: '{{ result_xxx }}',
+    description: '结果对象会额外注入 result_ 前缀字段',
+  },
   { key: '{{ target_dir }}', description: '清理任务中的目标目录' },
-  { key: '{{ arg_min_age_hours }} / {{ arg_max_age_hours }}', description: '清理任务的文件年龄范围参数（单位小时）' },
-  { key: '{{ scanned_count }} / {{ matched_count }} / {{ selected_count }}', description: '扫描、匹配、最终处理数量' },
-  { key: '{{ deleted_count }} / {{ freed_bytes }}', description: '实际删除数量与释放字节数' },
+  {
+    key: '{{ arg_min_age_hours }} / {{ arg_max_age_hours }}',
+    description: '清理任务的文件年龄范围参数（单位小时）',
+  },
+  {
+    key: '{{ scanned_count }} / {{ matched_count }} / {{ selected_count }}',
+    description: '扫描、匹配、最终处理数量',
+  },
+  {
+    key: '{{ deleted_count }} / {{ freed_bytes }}',
+    description: '实际删除数量与释放字节数',
+  },
 ]
 
 const isRuleRequired = (rule: ArgRule) => rule.required ?? rule.require ?? false
@@ -120,7 +141,9 @@ export default function TaskManager() {
   const [editingTask, setEditingTask] = useState<Task | null>(null)
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [isTemplateHelpOpen, setIsTemplateHelpOpen] = useState(false)
-  const [dynamicArgs, setDynamicArgs] = useState<Record<string, string | string[] | boolean>>({})
+  const [dynamicArgs, setDynamicArgs] = useState<
+    Record<string, string | string[] | boolean>
+  >({})
   const [submittingTaskIds, setSubmittingTaskIds] = useState<number[]>([])
   const queryClient = useQueryClient()
   const isMobile = useIsMobile()
@@ -205,7 +228,9 @@ export default function TaskManager() {
     () => selectedTaskFunc?.func_args_rule ?? [],
     [selectedTaskFunc]
   )
-  const hasCoreArgs = Boolean(selectedTaskFunc?.func_args?.length || funcArgRules.length)
+  const hasCoreArgs = Boolean(
+    selectedTaskFunc?.func_args?.length || funcArgRules.length
+  )
 
   const runningTaskIds = useMemo(() => {
     const ids = new Set<number>(runningTaskData?.task_ids ?? [])
@@ -231,7 +256,9 @@ export default function TaskManager() {
     funcArgRules.forEach((rule) => {
       if (rule.type === 'multi-select') {
         const values = (existing[rule.key] as string[]) ?? []
-        initial[rule.key] = values.filter((v) => rule.options?.some((opt) => opt.value === v))
+        initial[rule.key] = values.filter((v) =>
+          rule.options?.some((opt) => opt.value === v)
+        )
         return
       }
       if (rule.type === 'select') {
@@ -245,7 +272,11 @@ export default function TaskManager() {
       }
       if (rule.type === 'boolean') {
         const rawValue = existing[rule.key]
-        initial[rule.key] = rawValue === true || rawValue === 'true' || rawValue === 1 || rawValue === '1'
+        initial[rule.key] =
+          rawValue === true ||
+          rawValue === 'true' ||
+          rawValue === 1 ||
+          rawValue === '1'
         return
       }
       initial[rule.key] = String(existing[rule.key] ?? '')
@@ -286,7 +317,9 @@ export default function TaskManager() {
   const handleRunTask = async (taskId: number) => {
     if (runningTaskIds.includes(taskId)) return
 
-    setSubmittingTaskIds((prev) => (prev.includes(taskId) ? prev : [...prev, taskId]))
+    setSubmittingTaskIds((prev) =>
+      prev.includes(taskId) ? prev : [...prev, taskId]
+    )
     try {
       const res = await runTask(taskId)
       if (res.code === 0) {
@@ -327,12 +360,16 @@ export default function TaskManager() {
               className='scrollbar-hide overflow-auto bg-background/40 backdrop-blur-lg'
             >
               <DialogHeader>
-                <DialogTitle>{editingTask ? '编辑阵纹' : '创建阵纹'}</DialogTitle>
+                <DialogTitle>
+                  {editingTask ? '编辑阵纹' : '创建阵纹'}
+                </DialogTitle>
               </DialogHeader>
 
               <Form {...form}>
                 <form
-                  onSubmit={form.handleSubmit((values) => saveTaskMutation.mutate(values))}
+                  onSubmit={form.handleSubmit((values) =>
+                    saveTaskMutation.mutate(values)
+                  )}
                   className='space-y-4'
                 >
                   <FormField
@@ -356,13 +393,19 @@ export default function TaskManager() {
                       <FormItem>
                         <FormLabel>任务核心</FormLabel>
                         <FormControl>
-                          <Select onValueChange={field.onChange} value={field.value}>
+                          <Select
+                            onValueChange={field.onChange}
+                            value={field.value}
+                          >
                             <SelectTrigger className='w-full'>
                               <SelectValue placeholder='选择任务核心' />
                             </SelectTrigger>
                             <SelectContent className='w-full bg-background/20 backdrop-blur-md'>
                               {taskFunctions?.map((item) => (
-                                <SelectItem key={item.func_name} value={item.func_name}>
+                                <SelectItem
+                                  key={item.func_name}
+                                  value={item.func_name}
+                                >
                                   {item.func_label}
                                 </SelectItem>
                               ))}
@@ -387,53 +430,94 @@ export default function TaskManager() {
                                 <div key={rule.key} className='space-y-1'>
                                   <div className='flex items-center gap-1 text-sm'>
                                     <span>{rule.label}</span>
-                                    {isRuleRequired(rule) && <span className='text-destructive'>*</span>}
+                                    {isRuleRequired(rule) && (
+                                      <span className='text-destructive'>
+                                        *
+                                      </span>
+                                    )}
                                   </div>
 
                                   {rule.type === 'string' && (
                                     <Input
-                                      value={(dynamicArgs[rule.key] as string) ?? ''}
-                                      onChange={(event) =>
-                                        setDynamicArgs((prev) => ({ ...prev, [rule.key]: event.target.value }))
+                                      value={
+                                        (dynamicArgs[rule.key] as string) ?? ''
                                       }
-                                      placeholder={rule.placeholder ?? `请输入${rule.label}`}
+                                      onChange={(event) =>
+                                        setDynamicArgs((prev) => ({
+                                          ...prev,
+                                          [rule.key]: event.target.value,
+                                        }))
+                                      }
+                                      placeholder={
+                                        rule.placeholder ??
+                                        `请输入${rule.label}`
+                                      }
                                     />
                                   )}
 
                                   {rule.type === 'directory' && (
                                     <DirectoryPicker
-                                      value={String(dynamicArgs[rule.key] ?? '')}
+                                      value={String(
+                                        dynamicArgs[rule.key] ?? ''
+                                      )}
                                       onChange={(value) =>
-                                        setDynamicArgs((prev) => ({ ...prev, [rule.key]: value }))
+                                        setDynamicArgs((prev) => ({
+                                          ...prev,
+                                          [rule.key]: value,
+                                        }))
                                       }
-                                      placeholder={rule.placeholder ?? `请选择${rule.label}`}
+                                      placeholder={
+                                        rule.placeholder ??
+                                        `请选择${rule.label}`
+                                      }
                                     />
                                   )}
 
                                   {rule.type === 'number' && (
                                     <Input
                                       type='number'
-                                      value={(dynamicArgs[rule.key] as string) ?? ''}
-                                      onChange={(event) =>
-                                        setDynamicArgs((prev) => ({ ...prev, [rule.key]: event.target.value }))
+                                      value={
+                                        (dynamicArgs[rule.key] as string) ?? ''
                                       }
-                                      placeholder={rule.placeholder ?? `请输入${rule.label}`}
+                                      onChange={(event) =>
+                                        setDynamicArgs((prev) => ({
+                                          ...prev,
+                                          [rule.key]: event.target.value,
+                                        }))
+                                      }
+                                      placeholder={
+                                        rule.placeholder ??
+                                        `请输入${rule.label}`
+                                      }
                                     />
                                   )}
 
                                   {rule.type === 'select' && (
                                     <Select
-                                      value={String(dynamicArgs[rule.key] ?? '')}
+                                      value={String(
+                                        dynamicArgs[rule.key] ?? ''
+                                      )}
                                       onValueChange={(value) =>
-                                        setDynamicArgs((prev) => ({ ...prev, [rule.key]: value }))
+                                        setDynamicArgs((prev) => ({
+                                          ...prev,
+                                          [rule.key]: value,
+                                        }))
                                       }
                                     >
                                       <SelectTrigger className='w-full'>
-                                        <SelectValue placeholder={rule.placeholder ?? `请选择${rule.label}`} />
+                                        <SelectValue
+                                          placeholder={
+                                            rule.placeholder ??
+                                            `请选择${rule.label}`
+                                          }
+                                        />
                                       </SelectTrigger>
                                       <SelectContent className='w-full bg-background/20 backdrop-blur-md'>
                                         {rule.options?.map((opt) => (
-                                          <SelectItem key={opt.value} value={opt.value}>
+                                          <SelectItem
+                                            key={opt.value}
+                                            value={opt.value}
+                                          >
                                             {opt.label}
                                           </SelectItem>
                                         ))}
@@ -446,7 +530,10 @@ export default function TaskManager() {
                                       <Switch
                                         checked={Boolean(dynamicArgs[rule.key])}
                                         onCheckedChange={(checked) =>
-                                          setDynamicArgs((prev) => ({ ...prev, [rule.key]: checked }))
+                                          setDynamicArgs((prev) => ({
+                                            ...prev,
+                                            [rule.key]: checked,
+                                          }))
                                         }
                                       />
                                     </div>
@@ -455,13 +542,18 @@ export default function TaskManager() {
                                   {rule.type === 'multi-select' && (
                                     <div className='flex flex-wrap gap-2'>
                                       {rule.options?.map((opt) => {
-                                        const selected = ((dynamicArgs[rule.key] as string[]) ?? []).includes(opt.value)
+                                        const selected = (
+                                          (dynamicArgs[rule.key] as string[]) ??
+                                          []
+                                        ).includes(opt.value)
                                         return (
                                           <Button
                                             key={opt.value}
                                             type='button'
                                             size='sm'
-                                            variant={selected ? 'default' : 'outline'}
+                                            variant={
+                                              selected ? 'default' : 'outline'
+                                            }
                                             className={cn(
                                               'transition-all duration-150 active:scale-95',
                                               selected
@@ -470,11 +562,17 @@ export default function TaskManager() {
                                             )}
                                             onClick={() => {
                                               setDynamicArgs((prev) => {
-                                                const current = (prev[rule.key] as string[]) ?? []
+                                                const current =
+                                                  (prev[
+                                                    rule.key
+                                                  ] as string[]) ?? []
                                                 return {
                                                   ...prev,
                                                   [rule.key]: selected
-                                                    ? current.filter((value) => value !== opt.value)
+                                                    ? current.filter(
+                                                        (value) =>
+                                                          value !== opt.value
+                                                      )
                                                     : [...current, opt.value],
                                                 }
                                               })
@@ -488,14 +586,19 @@ export default function TaskManager() {
                                   )}
 
                                   {rule.description && (
-                                    <p className='text-xs text-muted-foreground'>{rule.description}</p>
+                                    <p className='text-xs text-muted-foreground'>
+                                      {rule.description}
+                                    </p>
                                   )}
                                 </div>
                               ))}
                             </div>
                           ) : (
                             <FormControl>
-                              <Textarea {...form.register('task_args')} placeholder='{"arg_name":"arg_value"}' />
+                              <Textarea
+                                {...form.register('task_args')}
+                                placeholder='{"arg_name":"arg_value"}'
+                              />
                             </FormControl>
                           )}
                           <FormMessage />
@@ -517,8 +620,12 @@ export default function TaskManager() {
                           </div>
                         </FormControl>
                         <FormDescription>
-                          <span className='rounded bg-muted px-1.5 py-0.5 italic'>*/5 * * * *（每 5 分钟）</span>
-                          <span className='ml-2 rounded bg-muted px-1.5 py-0.5 italic'>0 0 * * *（每天）</span>
+                          <span className='rounded bg-muted px-1.5 py-0.5 italic'>
+                            */5 * * * *（每 5 分钟）
+                          </span>
+                          <span className='ml-2 rounded bg-muted px-1.5 py-0.5 italic'>
+                            0 0 * * *（每天）
+                          </span>
                         </FormDescription>
                         <FormMessage />
                       </FormItem>
@@ -532,7 +639,10 @@ export default function TaskManager() {
                       <FormItem className='flex items-center justify-between'>
                         <FormLabel>启用任务</FormLabel>
                         <FormControl>
-                          <Switch checked={field.value} onCheckedChange={field.onChange} />
+                          <Switch
+                            checked={field.value}
+                            onCheckedChange={field.onChange}
+                          />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -546,10 +656,15 @@ export default function TaskManager() {
                       <FormItem className='flex items-center justify-between'>
                         <div className='space-y-1'>
                           <FormLabel>启用推送</FormLabel>
-                          <FormDescription>任务执行后可作为是否推送的配置开关。</FormDescription>
+                          <FormDescription>
+                            任务执行后可作为是否推送的配置开关。
+                          </FormDescription>
                         </div>
                         <FormControl>
-                          <Switch checked={field.value} onCheckedChange={field.onChange} />
+                          <Switch
+                            checked={field.value}
+                            onCheckedChange={field.onChange}
+                          />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -571,7 +686,9 @@ export default function TaskManager() {
                             variant='outline'
                             size='sm'
                             className='shrink-0'
-                            onClick={() => setIsTemplateHelpOpen((prev) => !prev)}
+                            onClick={() =>
+                              setIsTemplateHelpOpen((prev) => !prev)
+                            }
                           >
                             <HelpCircle className='h-4 w-4' />
                             可用字段
@@ -579,7 +696,7 @@ export default function TaskManager() {
                         </div>
 
                         {isTemplateHelpOpen && (
-                          <div className='max-h-96 space-y-4 overflow-y-auto overscroll-contain rounded-md border bg-background/95 p-4 text-sm shadow-sm touch-pan-y'>
+                          <div className='max-h-96 touch-pan-y space-y-4 overflow-y-auto overscroll-contain rounded-md border bg-background/95 p-4 text-sm shadow-sm'>
                             <div className='space-y-1'>
                               <p className='font-medium'>可用字段说明</p>
                               <p className='text-xs text-muted-foreground'>
@@ -589,16 +706,25 @@ export default function TaskManager() {
 
                             <div className='grid gap-2 rounded-md border bg-muted/30 p-3 text-xs'>
                               {pushTemplateVariables.map((item) => (
-                                <div key={item.key} className='grid gap-1 md:grid-cols-[220px_1fr]'>
-                                  <code className='break-all text-[11px]'>{item.key}</code>
-                                  <span className='text-muted-foreground'>{item.description}</span>
+                                <div
+                                  key={item.key}
+                                  className='grid gap-1 md:grid-cols-[220px_1fr]'
+                                >
+                                  <code className='text-[11px] break-all'>
+                                    {item.key}
+                                  </code>
+                                  <span className='text-muted-foreground'>
+                                    {item.description}
+                                  </span>
                                 </div>
                               ))}
                             </div>
 
                             <div className='space-y-3'>
                               <div className='space-y-2'>
-                                <p className='text-xs font-medium'>正文默认模板</p>
+                                <p className='text-xs font-medium'>
+                                  正文默认模板
+                                </p>
                                 <pre className='rounded-md border bg-muted/30 p-3 text-[11px] whitespace-pre-wrap'>
                                   {defaultPushMessageTemplate}
                                 </pre>
@@ -607,7 +733,6 @@ export default function TaskManager() {
                           </div>
                         )}
                       </div>
-
 
                       <FormField
                         control={form.control}
@@ -622,7 +747,9 @@ export default function TaskManager() {
                                 placeholder={defaultPushMessageTemplate}
                               />
                             </FormControl>
-                            <FormDescription>留空时使用默认正文模板。</FormDescription>
+                            <FormDescription>
+                              留空时使用默认正文模板。
+                            </FormDescription>
                             <FormMessage />
                           </FormItem>
                         )}
@@ -630,7 +757,11 @@ export default function TaskManager() {
                     </div>
                   )}
 
-                  <Button type='submit' disabled={saveTaskMutation.isPending} className='w-full'>
+                  <Button
+                    type='submit'
+                    disabled={saveTaskMutation.isPending}
+                    className='w-full'
+                  >
                     {saveTaskMutation.isPending ? '保存中...' : '保存配置'}
                   </Button>
                 </form>
@@ -640,7 +771,10 @@ export default function TaskManager() {
         </div>
       </div>
 
-      <div className='scrollbar-hide flex-1 overflow-auto' data-main-scroll-container>
+      <div
+        className='scrollbar-hide flex-1 overflow-auto'
+        data-main-scroll-container
+      >
         {isMobile ? (
           <TaskTableMobile
             data={tasks}

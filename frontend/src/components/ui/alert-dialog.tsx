@@ -52,7 +52,7 @@ function AlertDialogContent({
         <AlertDialogPrimitive.Content
           data-slot='alert-dialog-content'
           className={cn(
-            'pointer-events-auto relative grid max-h-full w-full gap-4 overflow-y-auto overscroll-contain rounded-lg border bg-background/40 p-4 shadow-lg backdrop-blur-lg duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-out-95 data-[state=open]:zoom-in-95 sm:max-h-[min(85dvh,calc(100dvh-4rem))] sm:max-w-lg sm:p-6',
+            'pointer-events-auto relative grid max-h-full w-full gap-4 overflow-y-auto overscroll-contain rounded-lg border bg-background/40 p-4 shadow-lg backdrop-blur-lg duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:zoom-out-95 sm:max-h-[min(85dvh,calc(100dvh-4rem))] sm:max-w-lg sm:p-6',
             className
           )}
           {...props}

@@ -1,5 +1,3 @@
-
-
 export const DOWNLOADER_META = [
   { id: 'qbittorrent', name: 'qBittorrent' },
   { id: 'transmission', name: 'Transmission' },

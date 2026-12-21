@@ -3,61 +3,13 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 
-from app.models import RankMovie, Movie, Subscribe, Cast, CastSubscribe, RankCast
+from app.api.services.common import _build_cast_map
+from app.models import RankMovie, Movie, Subscribe, RankCast
 from app.modules.mediaserver import mediaServerManager
 from app.schemas.response import success
+from app.utils import format_datetime
 
 RANK_MOVIE_PAGE_SIZE = 25
-
-
-def _build_cast_map(db: Session, cast_ids: set[int]):
-    if not cast_ids:
-        return {}
-
-    casts = (
-        db.query(Cast)
-        .filter(Cast.id.in_(cast_ids))
-        .all()
-    )
-    cast_subscribes = (
-        db.query(CastSubscribe)
-        .filter(CastSubscribe.cast_id.in_(cast_ids), CastSubscribe.status.in_(['active', 'paused']))
-        .order_by(CastSubscribe.id.desc())
-        .all()
-    )
-
-    subscribe_map = {}
-    for subscribe in cast_subscribes:
-        subscribe_map.setdefault(
-            subscribe.cast_id,
-            {
-                'id': subscribe.id,
-                'cast_id': subscribe.cast_id,
-                'status': subscribe.status,
-                'max_coactors': subscribe.max_coactors,
-                'max_page': subscribe.max_page,
-                'replace_max_page': subscribe.replace_max_page,
-                'is_single': bool(subscribe.is_single),
-                'earliest_release_date': subscribe.earliest_release_date.isoformat() if subscribe.earliest_release_date else None,
-                'exclude_vr': bool(subscribe.exclude_vr),
-                'filter_id': subscribe.filter_id,
-                'priority_id': subscribe.priority_id,
-                'create_time': subscribe.create_time.strftime('%Y-%m-%d %H:%M:%S') if subscribe.create_time else '',
-            },
-        )
-
-    return {
-        c.id: {
-            "id": c.id,
-            "name": c.name,
-            "cn_name": c.cn_name,
-            "avatar": c.avatar,
-            "photo": c.photo,
-            "former_name": c.former_name or [],
-            'subscribe': subscribe_map.get(c.id),
-        }
-        for c in casts
-    }
 
 
 def _build_cast_rank_items(db: Session, cast_ids: list[int]) -> list[dict]:
@@ -115,7 +67,7 @@ def rank_movie(db: Session, rank_name, page: int = 1, library_filter: str = 'all
 
     empty_payload = {
         "movies": [],
-        "sync_time": rank.create_time.strftime("%Y-%m-%d %H:%M:%S") if rank else "",
+        "sync_time": format_datetime(rank.create_time) if rank else "",
         "page": current_page,
         "pageSize": RANK_MOVIE_PAGE_SIZE,
         "total": 0,
@@ -251,7 +203,7 @@ def rank_movie(db: Session, rank_name, page: int = 1, library_filter: str = 'all
 
     return success({
         "movies": movies,
-        "sync_time": rank.create_time.strftime("%Y-%m-%d %H:%M:%S"),
+        "sync_time": format_datetime(rank.create_time),
         "page": current_page,
         "pageSize": RANK_MOVIE_PAGE_SIZE,
         "total": total,
@@ -275,7 +227,7 @@ def rank_cast(db: Session, rank_name):
 
     return success({
         "casts": _build_cast_rank_items(db, rank.cast_ids),
-        "sync_time": rank.create_time.strftime("%Y-%m-%d %H:%M:%S")
+        "sync_time": format_datetime(rank.create_time)
     })
 
 
@@ -292,7 +244,7 @@ def _serialize_movie_rank(db: Session, rank: RankMovie) -> dict:
         "rank_name": rank.rank_name,
         "numbers": ordered_numbers,
         "count": len(ordered_numbers),
-        "sync_time": rank.create_time.strftime("%Y-%m-%d %H:%M:%S"),
+        "sync_time": format_datetime(rank.create_time),
     }
 
 
@@ -304,7 +256,7 @@ def _serialize_cast_rank(db: Session, rank: RankCast) -> dict:
         "rank_name": rank.rank_name,
         "casts": ordered_casts,
         "count": len(ordered_casts),
-        "sync_time": rank.create_time.strftime("%Y-%m-%d %H:%M:%S"),
+        "sync_time": format_datetime(rank.create_time),
     }
 
 

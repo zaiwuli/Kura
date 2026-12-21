@@ -16,12 +16,6 @@ REPORT_PERIODS = {
     'weekly': {'days': 7, 'title': '🗓️ 订阅周报', 'label': '周报'},
     'monthly': {'days': 30, 'title': '🗓️ 订阅月报', 'label': '月报'},
 }
-REPORT_PERIOD_OPTIONS = [
-    {'label': item['label'], 'value': key}
-    for key, item in REPORT_PERIODS.items()
-]
-
-
 def normalize_report_period(report_period: Any) -> str:
     if isinstance(report_period, (list, tuple, set)):
         values = [str(item).strip().lower() for item in report_period if str(item).strip()]
@@ -162,11 +156,6 @@ def _build_subscription_report(days: int, title: str) -> str:
             lines.append(f'- {task_label}: {_compact_error(row.error or row.execute_result)}')
 
     return '\n'.join(lines)
-
-
-def build_subscription_digest_text(days: int, title: str) -> str:
-    message = _build_subscription_report(days, title)
-    return message
 
 
 def _dispatch_subscription_report(report_period: Any, **_kwargs) -> dict[str, Any]:

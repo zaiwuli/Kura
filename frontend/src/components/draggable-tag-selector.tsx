@@ -63,11 +63,12 @@ export function DraggableTagSelector({
     setDragOver(null)
   }
 
-  const onTouchStart = (index: number) => (event: TouchEvent<HTMLButtonElement>) => {
-    event.stopPropagation()
-    dragIndex.current = index
-    setDragOver(index)
-  }
+  const onTouchStart =
+    (index: number) => (event: TouchEvent<HTMLButtonElement>) => {
+      event.stopPropagation()
+      dragIndex.current = index
+      setDragOver(index)
+    }
 
   const onTouchMove = (event: TouchEvent<HTMLButtonElement>) => {
     if (dragIndex.current === null) {

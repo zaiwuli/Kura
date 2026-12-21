@@ -202,7 +202,7 @@ function SearchableSingleSelect({
   }
 
   const panel = (
-    <div className='absolute top-full left-0 z-50 mt-2 w-full min-w-0 max-w-full overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-md'>
+    <div className='absolute top-full left-0 z-50 mt-2 w-full max-w-full min-w-0 overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-md'>
       <div className='border-b p-2'>
         <Input
           value={query}
@@ -214,7 +214,7 @@ function SearchableSingleSelect({
       <div
         ref={listRef}
         onWheel={handleListWheel}
-        className='max-h-[min(60vh,18rem)] w-full min-w-0 max-w-full overflow-x-hidden overflow-y-auto overscroll-contain p-1'
+        className='max-h-[min(60vh,18rem)] w-full max-w-full min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain p-1'
       >
         {canUseCustomValue ? (
           <button
@@ -224,9 +224,11 @@ function SearchableSingleSelect({
               setOpen(false)
               setQuery('')
             }}
-            className='hover:bg-accent hover:text-accent-foreground flex w-full min-w-0 max-w-full overflow-hidden rounded-sm px-2 py-1.5 text-left text-sm'
+            className='flex w-full max-w-full min-w-0 overflow-hidden rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground'
           >
-            <span className='min-w-0 flex-1 truncate'>使用 “{trimmedQuery}”</span>
+            <span className='min-w-0 flex-1 truncate'>
+              使用 “{trimmedQuery}”
+            </span>
           </button>
         ) : null}
         {filteredOptions.length === 0 && !canUseCustomValue ? (
@@ -243,7 +245,7 @@ function SearchableSingleSelect({
               setOpen(false)
               setQuery('')
             }}
-            className='hover:bg-accent hover:text-accent-foreground flex w-full min-w-0 max-w-full overflow-hidden rounded-sm px-2 py-1.5 text-left text-sm'
+            className='flex w-full max-w-full min-w-0 overflow-hidden rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground'
           >
             <span className='min-w-0 flex-1 truncate'>{option}</span>
           </button>
@@ -253,8 +255,8 @@ function SearchableSingleSelect({
   )
 
   return (
-    <div className='relative w-full min-w-0 max-w-full space-y-2'>
-      <div className='flex w-full min-w-0 max-w-full gap-1'>
+    <div className='relative w-full max-w-full min-w-0 space-y-2'>
+      <div className='flex w-full max-w-full min-w-0 gap-1'>
         <Button
           type='button'
           variant='outline'
@@ -347,7 +349,7 @@ function SearchableMultiSelect({
   }
 
   const panel = (
-    <div className='absolute top-full left-0 z-50 mt-2 w-full min-w-0 max-w-full overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-md'>
+    <div className='absolute top-full left-0 z-50 mt-2 w-full max-w-full min-w-0 overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-md'>
       <div className='border-b p-2'>
         <Input
           value={query}
@@ -359,7 +361,7 @@ function SearchableMultiSelect({
       <div
         ref={listRef}
         onWheel={handleListWheel}
-        className='max-h-[min(60vh,18rem)] w-full min-w-0 max-w-full overflow-x-hidden overflow-y-auto overscroll-contain p-1'
+        className='max-h-[min(60vh,18rem)] w-full max-w-full min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain p-1'
       >
         {values.length > 0 ? (
           <button
@@ -369,7 +371,7 @@ function SearchableMultiSelect({
               setOpen(false)
               setQuery('')
             }}
-            className='hover:bg-accent hover:text-accent-foreground flex w-full min-w-0 max-w-full items-center gap-2 overflow-hidden rounded-sm px-2 py-1.5 text-left text-sm'
+            className='flex w-full max-w-full min-w-0 items-center gap-2 overflow-hidden rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground'
           >
             <span className='block min-w-0 flex-1 truncate'>清空全部</span>
           </button>
@@ -381,9 +383,11 @@ function SearchableMultiSelect({
               toggleValue(query.trim())
               setQuery('')
             }}
-            className='hover:bg-accent hover:text-accent-foreground flex w-full min-w-0 max-w-full items-center gap-2 overflow-hidden rounded-sm px-2 py-1.5 text-left text-sm'
+            className='flex w-full max-w-full min-w-0 items-center gap-2 overflow-hidden rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground'
           >
-            <span className='block min-w-0 flex-1 truncate'>添加 “{query.trim()}”</span>
+            <span className='block min-w-0 flex-1 truncate'>
+              添加 “{query.trim()}”
+            </span>
           </button>
         ) : null}
         {normalizedOptions.length === 0 ? (
@@ -400,7 +404,7 @@ function SearchableMultiSelect({
               key={option}
               type='button'
               onClick={() => toggleValue(option)}
-              className='hover:bg-accent hover:text-accent-foreground flex w-full min-w-0 max-w-full items-center gap-2 overflow-hidden rounded-sm px-2 py-1.5 text-left text-sm'
+              className='flex w-full max-w-full min-w-0 items-center gap-2 overflow-hidden rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground'
             >
               <Check
                 className={`mr-2 h-4 w-4 shrink-0 ${selected ? 'opacity-100' : 'opacity-0'}`}
@@ -414,12 +418,12 @@ function SearchableMultiSelect({
   )
 
   return (
-    <div className='relative w-full min-w-0 max-w-full space-y-2'>
+    <div className='relative w-full max-w-full min-w-0 space-y-2'>
       <Button
         type='button'
         variant='outline'
         onClick={() => setOpen((prev) => !prev)}
-        className='flex w-full min-w-0 max-w-full justify-between overflow-hidden font-normal'
+        className='flex w-full max-w-full min-w-0 justify-between overflow-hidden font-normal'
       >
         <span className='block min-w-0 flex-1 overflow-hidden text-left text-ellipsis whitespace-nowrap'>
           {values.length > 0 ? values.join(' / ') : placeholder}
@@ -429,9 +433,13 @@ function SearchableMultiSelect({
       {open ? panel : null}
 
       {values.length > 0 ? (
-        <div className='flex min-w-0 max-w-full flex-wrap gap-2 overflow-hidden'>
+        <div className='flex max-w-full min-w-0 flex-wrap gap-2 overflow-hidden'>
           {values.map((value) => (
-            <Badge key={value} variant='secondary' className='flex min-w-0 max-w-full items-center gap-1 overflow-hidden pr-1'>
+            <Badge
+              key={value}
+              variant='secondary'
+              className='flex max-w-full min-w-0 items-center gap-1 overflow-hidden pr-1'
+            >
               <span className='min-w-0 flex-1 truncate'>{value}</span>
               <button
                 type='button'
@@ -813,10 +821,10 @@ function GeneralSubscribeDialogForm({
                 setFormState((prev) => ({ ...prev, filterId: value }))
               }
             >
-              <SelectTrigger className="w-full">
+              <SelectTrigger className='w-full'>
                 <SelectValue placeholder='选择过滤器' />
               </SelectTrigger>
-              <SelectContent className="w-full">
+              <SelectContent className='w-full'>
                 <SelectItem value='none'>默认过滤器</SelectItem>
                 {(filters || []).map((item) => (
                   <SelectItem key={item.id} value={String(item.id)}>
@@ -835,10 +843,10 @@ function GeneralSubscribeDialogForm({
                 setFormState((prev) => ({ ...prev, priorityId: value }))
               }
             >
-              <SelectTrigger className="w-full">
+              <SelectTrigger className='w-full'>
                 <SelectValue placeholder='选择排序器' />
               </SelectTrigger>
-              <SelectContent className="w-full">
+              <SelectContent className='w-full'>
                 <SelectItem value='none'>默认排序器</SelectItem>
                 {(priorities || []).map((item) => (
                   <SelectItem key={item.id} value={String(item.id)}>

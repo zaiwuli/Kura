@@ -9,8 +9,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   AlertDialogTrigger,
-} from "@/components/ui/alert-dialog"
-import { Button } from "@/components/ui/button"
+} from '@/components/ui/alert-dialog'
+import { Button } from '@/components/ui/button'
 
 interface ConfirmButtonProps {
   triggerText: ReactNode
@@ -19,7 +19,8 @@ interface ConfirmButtonProps {
   confirmText?: string
   cancelText?: string
   pendingText?: string
-  variant?: "default" | "destructive" | "outline" | "secondary" | "ghost" | "link"
+  variant?:
+    'default' | 'destructive' | 'outline' | 'secondary' | 'ghost' | 'link'
   onConfirm: () => void | Promise<void>
   disabled?: boolean
   confirmDisabled?: boolean
@@ -28,12 +29,12 @@ interface ConfirmButtonProps {
 
 export function ConfirmButton({
   triggerText,
-  title = "确认操作",
-  description = "此操作不可撤销，是否继续？",
-  confirmText = "确认",
-  cancelText = "取消",
-  pendingText = "处理中...",
-  variant = "default",
+  title = '确认操作',
+  description = '此操作不可撤销，是否继续？',
+  confirmText = '确认',
+  cancelText = '取消',
+  pendingText = '处理中...',
+  variant = 'default',
   onConfirm,
   disabled = false,
   confirmDisabled = false,
@@ -45,7 +46,11 @@ export function ConfirmButton({
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button variant={variant} disabled={disabled || isConfirming} className={className}>
+        <Button
+          variant={variant}
+          disabled={disabled || isConfirming}
+          className={className}
+        >
           {triggerText}
         </Button>
       </AlertDialogTrigger>
@@ -56,7 +61,9 @@ export function ConfirmButton({
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={isConfirming}>{cancelText}</AlertDialogCancel>
+          <AlertDialogCancel disabled={isConfirming}>
+            {cancelText}
+          </AlertDialogCancel>
           <AlertDialogAction
             disabled={isActionDisabled}
             onClick={async (event) => {

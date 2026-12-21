@@ -67,7 +67,10 @@ export function PathListInput({
             </button>
           </PopoverTrigger>
 
-          <PopoverContent className='text-sm bg-background/20 backdrop-blur-lg' align='start'>
+          <PopoverContent
+            className='bg-background/20 text-sm backdrop-blur-lg'
+            align='start'
+          >
             <div className='space-y-2'>
               <p className='font-medium'>如何使用动态目录</p>
               支持动态目录，可用参数：

@@ -9,8 +9,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
-from sqlalchemy import BigInteger, create_engine
-from sqlalchemy.ext.compiler import compiles
+try:
+    import p115_sqlite_compat  # noqa: F401
+except ModuleNotFoundError:  # pragma: no cover - tests.* 导入方式
+    from tests import p115_sqlite_compat  # noqa: F401
+
+from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -37,11 +41,6 @@ from app.modules.p115_extract.adapter.governor import (
 )
 from app.modules.p115_extract.domain.volumes import RemoteFileEntry, group_remote_volumes
 from app.modules.p115_extract.services.archive_service import P115ArchiveService
-
-
-@compiles(BigInteger, "sqlite")
-def _compile_big_int_sqlite(_type, _compiler, **_kw):
-    return "INTEGER"
 
 
 def _make_sqlite_session_factory():

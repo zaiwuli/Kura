@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { GripVertical, LayoutPanelTop, RotateCcw, Save } from 'lucide-react'
 import { toast } from 'sonner'
 import { getConfig, postConfig } from '@/api/config.ts'
+import { cn } from '@/lib/utils.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Checkbox } from '@/components/ui/checkbox.tsx'
 import {
@@ -14,7 +15,6 @@ import {
   SheetTitle,
   SheetTrigger,
 } from '@/components/ui/sheet.tsx'
-import { cn } from '@/lib/utils.ts'
 import {
   DASHBOARD_CONFIG_KEY,
   DASHBOARD_CONFIG_QUERY_KEY,
@@ -28,11 +28,15 @@ import {
 export function DashboardConfigSheet() {
   const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
-  const [selectedSections, setSelectedSections] = useState<DashboardSectionKey[]>(
-    DEFAULT_DASHBOARD_SECTIONS
+  const [selectedSections, setSelectedSections] = useState<
+    DashboardSectionKey[]
+  >(DEFAULT_DASHBOARD_SECTIONS)
+  const [draggingKey, setDraggingKey] = useState<DashboardSectionKey | null>(
+    null
   )
-  const [draggingKey, setDraggingKey] = useState<DashboardSectionKey | null>(null)
-  const [dragOverKey, setDragOverKey] = useState<DashboardSectionKey | null>(null)
+  const [dragOverKey, setDragOverKey] = useState<DashboardSectionKey | null>(
+    null
+  )
 
   const { data } = useQuery({
     queryKey: DASHBOARD_CONFIG_QUERY_KEY,
@@ -50,7 +54,9 @@ export function DashboardConfigSheet() {
     const selectedRows = selectedSections.reduce<
       (typeof DASHBOARD_SECTION_DEFINITIONS)[number][]
     >((items, key) => {
-      const section = DASHBOARD_SECTION_DEFINITIONS.find((item) => item.key === key)
+      const section = DASHBOARD_SECTION_DEFINITIONS.find(
+        (item) => item.key === key
+      )
       if (section) {
         items.push(section)
       }
@@ -81,7 +87,10 @@ export function DashboardConfigSheet() {
     })
   }
 
-  const moveSection = (sourceKey: DashboardSectionKey, targetKey: DashboardSectionKey) => {
+  const moveSection = (
+    sourceKey: DashboardSectionKey,
+    targetKey: DashboardSectionKey
+  ) => {
     setSelectedSections((current) => {
       const fromIndex = current.indexOf(sourceKey)
       const toIndex = current.indexOf(targetKey)
@@ -113,11 +122,12 @@ export function DashboardConfigSheet() {
     setDragOverKey(null)
   }
 
-  const handleTouchStart = (key: DashboardSectionKey) => (event: TouchEvent<HTMLButtonElement>) => {
-    event.stopPropagation()
-    setDraggingKey(key)
-    setDragOverKey(key)
-  }
+  const handleTouchStart =
+    (key: DashboardSectionKey) => (event: TouchEvent<HTMLButtonElement>) => {
+      event.stopPropagation()
+      setDraggingKey(key)
+      setDragOverKey(key)
+    }
 
   const handleTouchMove = (event: TouchEvent<HTMLButtonElement>) => {
     if (!draggingKey) {
@@ -133,9 +143,12 @@ export function DashboardConfigSheet() {
       .elementFromPoint(touch.clientX, touch.clientY)
       ?.closest<HTMLElement>('[data-dashboard-section-key]')
     const targetKey = targetElement?.dataset.dashboardSectionKey as
-      | DashboardSectionKey
-      | undefined
-    if (!targetKey || targetKey === draggingKey || !selectedSections.includes(targetKey)) {
+      DashboardSectionKey | undefined
+    if (
+      !targetKey ||
+      targetKey === draggingKey ||
+      !selectedSections.includes(targetKey)
+    ) {
       return
     }
     moveSection(draggingKey, targetKey)
@@ -184,7 +197,8 @@ export function DashboardConfigSheet() {
             const checked = selectedSections.includes(section.key)
             const selectedIndex = selectedSections.indexOf(section.key)
             const isDragging = draggingKey === section.key
-            const isDragTarget = dragOverKey === section.key && draggingKey !== section.key
+            const isDragTarget =
+              dragOverKey === section.key && draggingKey !== section.key
 
             return (
               <label
@@ -192,7 +206,9 @@ export function DashboardConfigSheet() {
                 data-dashboard-section-key={section.key}
                 draggable={checked}
                 onDragStart={() => checked && handleDragStart(section.key)}
-                onDragEnter={() => checked && draggingKey && handleDragEnter(section.key)}
+                onDragEnter={() =>
+                  checked && draggingKey && handleDragEnter(section.key)
+                }
                 onDragOver={(event) => {
                   if (!checked || !draggingKey) return
                   event.preventDefault()

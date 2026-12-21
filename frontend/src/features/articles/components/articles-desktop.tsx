@@ -10,8 +10,8 @@ import {
   getArticles,
   getCategories,
 } from '@/api/article.ts'
-import { getCookie } from '@/lib/cookies.ts'
 import { useUIStore } from '@/stores/ui-store'
+import { getCookie } from '@/lib/cookies.ts'
 import { useSearch } from '@/context/search-provider.tsx'
 import { useDebounce } from '@/hooks/use-debounce.tsx'
 import { EmptyState } from '@/components/empty.tsx'
@@ -21,6 +21,7 @@ import { CommonPagination } from '@/components/pagination.tsx'
 import { ArticleCard } from '@/features/articles/components/article-card.tsx'
 import { DownloaderDialog } from '@/features/articles/components/downloader-dialog.tsx'
 import { FilterBar } from '@/features/articles/components/filter-bar.tsx'
+import { filterValidArticleImages } from '@/features/articles/lib/image-url.ts'
 import {
   DOWNLOAD_PREF_KEY,
   evaluateQuickPushFallback,
@@ -28,7 +29,6 @@ import {
   releasePushLock,
   tryAcquirePushLock,
 } from '@/features/articles/lib/quick-push.ts'
-import { filterValidArticleImages } from '@/features/articles/lib/image-url.ts'
 import { parseSearchTerms } from '@/features/articles/lib/search-utils.ts'
 
 export function ArticlesDesktop() {
@@ -59,7 +59,9 @@ export function ArticlesDesktop() {
   const [previewImages, setPreviewImages] = useState<string[]>([])
   const [imgPreviewOpen, setImgPreviewOpen] = useState(false)
   const [alt, setAlt] = useState('')
-  const [previewArticleIndex, setPreviewArticleIndex] = useState<number | null>(null)
+  const [previewArticleIndex, setPreviewArticleIndex] = useState<number | null>(
+    null
+  )
   const [pendingPreviewPageSwitch, setPendingPreviewPageSwitch] = useState<{
     direction: 'prev' | 'next'
     targetPage: number
@@ -68,7 +70,10 @@ export function ArticlesDesktop() {
   const { data, isLoading } = useQuery({
     queryKey: ['articles', filter, debouncedKeyword],
     queryFn: async ({ signal }) => {
-      const res = await getArticles({ ...filter, keyword: debouncedKeyword }, signal)
+      const res = await getArticles(
+        { ...filter, keyword: debouncedKeyword },
+        signal
+      )
       return res.data
     },
     staleTime: 5 * 60 * 1000,
@@ -88,11 +93,19 @@ export function ArticlesDesktop() {
     staleTime: 5 * 60 * 1000,
   })
 
-  const categories = useMemo(() => flattenSectionsByWebsite(categoryTree ?? []), [categoryTree])
+  const categories = useMemo(
+    () => flattenSectionsByWebsite(categoryTree ?? []),
+    [categoryTree]
+  )
   const previewArticles = data?.items ?? []
 
   const openPreview = (article: Article, index: number) => {
-    setPreviewImages(filterValidArticleImages(article.img_list, import.meta.env.VITE_API_BASE_URL))
+    setPreviewImages(
+      filterValidArticleImages(
+        article.img_list,
+        import.meta.env.VITE_API_BASE_URL
+      )
+    )
     setAlt(article.title)
     setPreviewArticleIndex(index)
     setImgPreviewOpen(true)
@@ -111,7 +124,12 @@ export function ArticlesDesktop() {
     if (!article) {
       return
     }
-    setPreviewImages(filterValidArticleImages(article.img_list, import.meta.env.VITE_API_BASE_URL))
+    setPreviewImages(
+      filterValidArticleImages(
+        article.img_list,
+        import.meta.env.VITE_API_BASE_URL
+      )
+    )
     setAlt(article.title)
     setPreviewArticleIndex(nextIndex)
   }
@@ -131,10 +149,19 @@ export function ArticlesDesktop() {
       return
     }
 
-    const nextIndex = pendingPreviewPageSwitch.direction === 'next' ? 0 : previewArticles.length - 1
+    const nextIndex =
+      pendingPreviewPageSwitch.direction === 'next'
+        ? 0
+        : previewArticles.length - 1
     switchPreviewArticle(nextIndex)
     setPendingPreviewPageSwitch(null)
-  }, [filter.page, isLoading, pendingPreviewPageSwitch, previewArticles, switchPreviewArticle])
+  }, [
+    filter.page,
+    isLoading,
+    pendingPreviewPageSwitch,
+    previewArticles,
+    switchPreviewArticle,
+  ])
 
   const openDownloadDialog = (articleId: number) => {
     setArticleIdList([articleId])
@@ -240,7 +267,7 @@ export function ArticlesDesktop() {
   }
 
   return (
-    <div className='flex h-full flex-col overflow-hidden space-y-2'>
+    <div className='flex h-full flex-col space-y-2 overflow-hidden'>
       {/* 鈶?绛涢€夋爮 */}
       <div className='shrink-0'>
         <FilterBar
@@ -282,7 +309,8 @@ export function ArticlesDesktop() {
         }
         hasNextArticle={
           previewArticleIndex !== null &&
-          (previewArticleIndex < previewArticles.length - 1 || canSwitchToNextPage)
+          (previewArticleIndex < previewArticles.length - 1 ||
+            canSwitchToNextPage)
         }
       ></ImagePreview>
       <DownloaderDialog
@@ -302,4 +330,3 @@ export function ArticlesDesktop() {
     </div>
   )
 }
-

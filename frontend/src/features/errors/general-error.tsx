@@ -1,7 +1,7 @@
 import { useNavigate, useRouter } from '@tanstack/react-router'
+import { useUIStore } from '@/stores/ui-store'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
-import { useUIStore } from '@/stores/ui-store'
 
 type GeneralErrorProps = React.HTMLAttributes<HTMLDivElement> & {
   minimal?: boolean

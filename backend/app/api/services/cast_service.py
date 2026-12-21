@@ -4,7 +4,8 @@ from sqlalchemy.orm import Session
 from app.models import Cast, CastSubscribe, Movie
 from app.modules.crawler.avbase import av_base
 from app.schemas.cast import CastSearchParam
-from app.schemas.response import success
+from app.schemas.response import paginated, success
+from app.utils import format_datetime
 from app.utils.db_lock import acquire_cast_movie_write_lock
 
 
@@ -33,7 +34,7 @@ def _build_cast_search_items(rows):
                 'exclude_vr': bool(subscribe.exclude_vr),
                 'filter_id': subscribe.filter_id,
                 'priority_id': subscribe.priority_id,
-                'create_time': subscribe.create_time.strftime('%Y-%m-%d %H:%M:%S') if subscribe.create_time else '',
+                'create_time': format_datetime(subscribe.create_time),
             }
         cast_data['subscribe'] = subscribe_data
         items.append(cast_data)
@@ -156,13 +157,7 @@ def search_casts(param: CastSearchParam, db: Session):
     rows = query.order_by(Cast.id.desc()).offset(offset).limit(param.page_size).all()
     items = _build_cast_search_items(rows)
 
-    return success({
-        'page': param.page,
-        'pageSize': param.page_size,
-        'total': total,
-        'items': items,
-        'hasMore': offset + len(rows) < total,
-    })
+    return paginated(items, total, param.page, param.page_size)
 
 
 
@@ -217,9 +212,5 @@ def network_search_casts(param: CastSearchParam, db: Session):
         'found': total > 0,
         'savedCount': saved_count,
         'source': source if total > 0 else None,
-        'page': param.page,
-        'pageSize': param.page_size,
-        'total': total,
-        'items': paged_items,
-        'hasMore': offset + len(paged_items) < total,
+        **paginated(paged_items, total, param.page, param.page_size)['data'],
     })

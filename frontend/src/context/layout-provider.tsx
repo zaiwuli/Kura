@@ -49,10 +49,12 @@ export function LayoutProvider({ children }: LayoutProviderProps) {
     return (saved as Variant) || DEFAULT_VARIANT
   })
 
-  const [mobileNavigation, _setMobileNavigation] = useState<MobileNavigation>(() => {
-    const saved = getCookie(MOBILE_NAVIGATION_COOKIE_NAME)
-    return (saved as MobileNavigation) || DEFAULT_MOBILE_NAVIGATION
-  })
+  const [mobileNavigation, _setMobileNavigation] = useState<MobileNavigation>(
+    () => {
+      const saved = getCookie(MOBILE_NAVIGATION_COOKIE_NAME)
+      return (saved as MobileNavigation) || DEFAULT_MOBILE_NAVIGATION
+    }
+  )
 
   const setCollapsible = (newCollapsible: Collapsible) => {
     _setCollapsible(newCollapsible)

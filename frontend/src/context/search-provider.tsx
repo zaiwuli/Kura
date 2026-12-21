@@ -1,6 +1,6 @@
 ﻿import { createContext, useContext, useEffect, useState } from 'react'
-import { CommandMenu } from '@/components/command-menu'
 import { useNavigate } from '@tanstack/react-router'
+import { CommandMenu } from '@/components/command-menu'
 
 type SearchTarget = 'articles' | 'movie-search' | 'cast-search'
 

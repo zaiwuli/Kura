@@ -2,7 +2,6 @@ import re
 
 FC2_PATTERN = re.compile(r"(?<![A-Za-z0-9])(FC2)(?:[-_\s]*(PPV))?[-_\s]*(\d{3,8})(?![A-Za-z0-9])", re.IGNORECASE)
 GENERAL_PATTERN = re.compile(r"(?<![A-Za-z0-9])(?:\d{2,6})?([A-Za-z]{1,10})[-_\s]?(\d{2,6})(?:[A-Za-z]{1,5})?(?![A-Za-z0-9])", re.IGNORECASE)
-SEPARATOR_PATTERN = re.compile(r"[\u3000\u3001\u3002\uff0c\uff1b,;\n\r\t\s]+")
 
 
 def normalize_movie_number_text(text: str) -> str:
@@ -53,16 +52,3 @@ def extract_primary_movie_number(*texts: str | None) -> str | None:
             return numbers[0]
     return None
 
-
-def looks_like_movie_number_list(text: str) -> bool:
-    numbers = extract_movie_numbers(text)
-    if not numbers:
-        return False
-
-    cleaned = normalize_movie_number_text(text)
-    for number in numbers:
-        cleaned = cleaned.replace(number, ' ')
-        cleaned = cleaned.replace(number.replace('-', ''), ' ')
-        cleaned = cleaned.replace(number.replace('-', ' '), ' ')
-    cleaned = SEPARATOR_PATTERN.sub('', cleaned)
-    return len(numbers) >= 2 or len(cleaned) <= 12

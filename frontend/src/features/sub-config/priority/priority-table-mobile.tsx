@@ -1,18 +1,18 @@
 import { Pencil, Star, Trash2 } from 'lucide-react'
 import type { Priority } from '@/api/priority.ts'
-import { Button } from '@/components/ui/button.tsx'
 import { Badge } from '@/components/ui/badge.tsx'
+import { Button } from '@/components/ui/button.tsx'
 import { Card, CardContent, CardFooter } from '@/components/ui/card.tsx'
 import { ConfirmButton } from '@/components/confirm-button.tsx'
 import { EmptyState } from '@/components/empty.tsx'
 import { Loading } from '@/components/loading.tsx'
 
 export function PriorityTableMobile({
-                                      data,
-                                      onEdit,
-                                      onDelete,
-                                      isLoading,
-                                    }: {
+  data,
+  onEdit,
+  onDelete,
+  isLoading,
+}: {
   data?: Priority[]
   onEdit: (priority: Priority) => void
   onDelete: (id: number) => void
@@ -27,48 +27,67 @@ export function PriorityTableMobile({
           <CardContent>
             <dl className='space-y-3'>
               <div className='flex justify-between'>
-                <dt className='text-sm text-muted-foreground shrink-0'>ID</dt>
-                <dd className='text-sm min-w-0 break-all text-right'>{priority.id}</dd>
+                <dt className='shrink-0 text-sm text-muted-foreground'>ID</dt>
+                <dd className='min-w-0 text-right text-sm break-all'>
+                  {priority.id}
+                </dd>
               </div>
               <div className='flex justify-between'>
-                <dt className='text-sm text-muted-foreground shrink-0'>名称</dt>
-                <dd className='text-sm min-w-0 break-all text-right font-medium'>
+                <dt className='shrink-0 text-sm text-muted-foreground'>名称</dt>
+                <dd className='min-w-0 text-right text-sm font-medium break-all'>
                   {priority.priority_name}
                 </dd>
               </div>
               {!!priority.resolutions.length && (
-                <div className='flex justify-between items-start gap-2'>
-                  <dt className='text-sm text-muted-foreground shrink-0'>分辨率</dt>
+                <div className='flex items-start justify-between gap-2'>
+                  <dt className='shrink-0 text-sm text-muted-foreground'>
+                    分辨率
+                  </dt>
                   <dd className='flex flex-wrap justify-end gap-1'>
-                    {priority.resolutions.map((r,i) => (
-                      <Badge key={r} variant='outline' className='text-xs'> {i + 1}. {r}</Badge>
+                    {priority.resolutions.map((r, i) => (
+                      <Badge key={r} variant='outline' className='text-xs'>
+                        {' '}
+                        {i + 1}. {r}
+                      </Badge>
                     ))}
                   </dd>
                 </div>
               )}
               {!!priority.subtitles.length && (
-                <div className='flex justify-between items-start gap-2'>
-                  <dt className='text-sm text-muted-foreground shrink-0'>字幕</dt>
+                <div className='flex items-start justify-between gap-2'>
+                  <dt className='shrink-0 text-sm text-muted-foreground'>
+                    字幕
+                  </dt>
                   <dd className='flex flex-wrap justify-end gap-1'>
-                    {priority.subtitles.map((s,i) => (
-                      <Badge key={s} variant='outline' className='text-xs'> {i + 1}. {s}</Badge>
+                    {priority.subtitles.map((s, i) => (
+                      <Badge key={s} variant='outline' className='text-xs'>
+                        {' '}
+                        {i + 1}. {s}
+                      </Badge>
                     ))}
                   </dd>
                 </div>
               )}
               {!!priority.mosaic.length && (
-                <div className='flex justify-between items-start gap-2'>
-                  <dt className='text-sm text-muted-foreground shrink-0'>马赛克</dt>
+                <div className='flex items-start justify-between gap-2'>
+                  <dt className='shrink-0 text-sm text-muted-foreground'>
+                    马赛克
+                  </dt>
                   <dd className='flex flex-wrap justify-end gap-1'>
-                    {priority.mosaic.map((m,i) => (
-                      <Badge key={m} variant='outline' className='text-xs'> {i + 1}. {m}</Badge>
+                    {priority.mosaic.map((m, i) => (
+                      <Badge key={m} variant='outline' className='text-xs'>
+                        {' '}
+                        {i + 1}. {m}
+                      </Badge>
                     ))}
                   </dd>
                 </div>
               )}
               {!!priority.priority_sort.length && (
-                <div className='flex justify-between items-start gap-2'>
-                  <dt className='text-sm text-muted-foreground shrink-0'>排序维度</dt>
+                <div className='flex items-start justify-between gap-2'>
+                  <dt className='shrink-0 text-sm text-muted-foreground'>
+                    排序维度
+                  </dt>
                   <dd className='flex flex-wrap justify-end gap-1'>
                     {priority.priority_sort.map((s, i) => (
                       <Badge key={s} variant='outline' className='text-xs'>
@@ -79,10 +98,10 @@ export function PriorityTableMobile({
                 </div>
               )}
               <div className='flex justify-between'>
-                <dt className='text-sm text-muted-foreground shrink-0'>默认</dt>
-                <dd className='text-sm min-w-0 text-right'>
+                <dt className='shrink-0 text-sm text-muted-foreground'>默认</dt>
+                <dd className='min-w-0 text-right text-sm'>
                   {priority.is_default ? (
-                    <Star className='h-4 w-4 fill-amber-400 text-amber-400 inline' />
+                    <Star className='inline h-4 w-4 fill-amber-400 text-amber-400' />
                   ) : (
                     '—'
                   )}
@@ -91,7 +110,11 @@ export function PriorityTableMobile({
             </dl>
           </CardContent>
           <CardFooter className='flex justify-end gap-2'>
-            <Button variant='outline' size='icon' onClick={() => onEdit(priority)}>
+            <Button
+              variant='outline'
+              size='icon'
+              onClick={() => onEdit(priority)}
+            >
               <Pencil className='h-4 w-4' />
             </Button>
             <ConfirmButton

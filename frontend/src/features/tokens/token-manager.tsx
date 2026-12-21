@@ -102,7 +102,8 @@ export default function TokenManager() {
             </p>
             <p className='text-xs text-amber-600 dark:text-amber-400'>
               此处生成的 Token 可通过 X-API-Key 或 Authorization: Bearer
-              &lt;Token&gt; 接入外部 AI 工具或脚本，具备全部管理与配置权限，请妥善保管、切勿外借。
+              &lt;Token&gt; 接入外部 AI
+              工具或脚本，具备全部管理与配置权限，请妥善保管、切勿外借。
             </p>
 
             <Popover>
@@ -264,7 +265,10 @@ export default function TokenManager() {
           </Dialog>
         </div>
       </div>
-      <div className='flex-1 overflow-auto rounded-lg border' data-main-scroll-container>
+      <div
+        className='flex-1 overflow-auto rounded-lg border'
+        data-main-scroll-container
+      >
         <Table>
           <TableHeader>
             <TableRow>

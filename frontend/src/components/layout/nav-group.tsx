@@ -99,7 +99,7 @@ function SidebarMenuLink({ item, href }: { item: NavLink; href: string }) {
         asChild
         isActive={active}
         tooltip={item.title}
-        className='rounded-xl data-[active=true]:bg-[var(--nav-active-pill-bg)] data-[active=true]:text-[var(--nav-active-fg)] data-[active=true]:font-medium data-[active=true]:shadow-[inset_0_0_0_1px_var(--nav-active-border)]'
+        className='rounded-xl data-[active=true]:bg-sidebar-accent/55 data-[active=true]:shadow-[inset_0_0_0_1px_hsl(var(--sidebar-border))]'
       >
         <Link to={item.url} onClick={() => setOpenMobile(false)}>
           <NavIcon icon={item.icon} active={active} />
@@ -126,7 +126,7 @@ function SidebarMenuCollapsible({
         <CollapsibleTrigger asChild>
           <SidebarMenuButton
             tooltip={item.title}
-            className='rounded-xl data-[active=true]:bg-[var(--nav-active-pill-bg)] data-[active=true]:text-[var(--nav-active-fg)] data-[active=true]:font-medium'
+            className='rounded-xl data-[active=true]:bg-sidebar-accent/55'
             isActive={active}
           >
             <NavIcon icon={item.icon} active={active} />
@@ -144,7 +144,7 @@ function SidebarMenuCollapsible({
                   <SidebarMenuSubButton
                     asChild
                     isActive={subActive}
-                    className='rounded-lg data-[active=true]:bg-[var(--nav-active-pill-bg)] data-[active=true]:text-[var(--nav-active-fg)] data-[active=true]:font-medium'
+                    className='rounded-lg data-[active=true]:bg-sidebar-accent/45'
                   >
                     <Link to={subItem.url} onClick={() => setOpenMobile(false)}>
                       <NavIcon icon={subItem.icon} active={subActive} compact />
@@ -177,7 +177,7 @@ function SidebarMenuCollapsedDropdown({
           <SidebarMenuButton
             tooltip={item.title}
             isActive={active}
-            className='rounded-xl data-[active=true]:bg-[var(--nav-active-pill-bg)] data-[active=true]:text-[var(--nav-active-fg)] data-[active=true]:font-medium'
+            className='rounded-xl data-[active=true]:bg-sidebar-accent/55'
           >
             <NavIcon icon={item.icon} active={active} />
             <span>{item.title}</span>

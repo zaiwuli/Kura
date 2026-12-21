@@ -1,6 +1,6 @@
 import atexit
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, List
+from typing import List
 
 from jinja2 import Template
 
@@ -11,21 +11,6 @@ from .telegram import TelegramNotifier
 from .wechat import WeChatNotifier
 from ...enums import PusherEnum
 from ...utils.log import logger
-
-
-def _to_template_number(value: Any) -> int | float | None:
-    if value is None or value == '' or isinstance(value, bool):
-        return None
-    if isinstance(value, (int, float)):
-        return value
-    return None
-
-
-def _build_numeric_template_fields(**fields: Any) -> dict[str, int | float | None]:
-    return {
-        f'{key}_number': _to_template_number(value)
-        for key, value in fields.items()
-    }
 
 
 class PushManager:

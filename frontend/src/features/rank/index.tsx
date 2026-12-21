@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Award, Crown, Film } from 'lucide-react'
+import { useUIStore } from '@/stores/ui-store'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ConfigDrawer } from '@/components/config-drawer'
 import { ContentTitle } from '@/components/content-title.tsx'
@@ -9,7 +10,6 @@ import { Main } from '@/components/layout/main'
 import { Search } from '@/components/search'
 import { ServerLogDialog } from '@/components/server-log-dialog.tsx'
 import { ThemeSwitch } from '@/components/theme-switch'
-import { useUIStore } from '@/stores/ui-store'
 import { RankList as CastRankList } from '@/features/rank/cast/rank-list.tsx'
 import { RANK_MOVIE_SITES } from '@/features/rank/movie/rank-filter.tsx'
 import { RankList as MovieRankList } from '@/features/rank/movie/rank-list.tsx'
@@ -52,9 +52,7 @@ export function RankPage({ defaultTab = 'movie' }: { defaultTab?: RankTab }) {
               defaultValue={defaultTab}
               onValueChange={(value) => setTabValue(value as RankTab)}
             >
-              <TabsList
-                className='w-full gap-2 bg-transparent p-0'
-              >
+              <TabsList className='w-full gap-2 bg-transparent p-0'>
                 <TabsTrigger
                   value='movie'
                   className='group gap-2 rounded-2xl border border-border/60 bg-background/45 px-3 py-2 text-foreground/78 transition-all data-[state=active]:border-amber-500/20 data-[state=active]:bg-amber-500/10 data-[state=active]:text-amber-700 data-[state=active]:shadow-[0_10px_30px_rgba(245,158,11,0.08)] dark:data-[state=active]:text-amber-300'

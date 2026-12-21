@@ -15,7 +15,9 @@ function isStandalonePwa() {
   ).matches
   const isIosStandalone =
     'standalone' in window.navigator &&
-    Boolean((window.navigator as Navigator & { standalone?: boolean }).standalone)
+    Boolean(
+      (window.navigator as Navigator & { standalone?: boolean }).standalone
+    )
 
   return isStandaloneDisplayMode || isIosStandalone
 }

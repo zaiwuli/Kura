@@ -51,11 +51,11 @@ function SheetContent({
 }) {
   return (
     <SheetPortal>
-      <SheetOverlay className='bg-background/20 backdrop-blur-lg'/>
+      <SheetOverlay className='bg-background/20 backdrop-blur-lg' />
       <SheetPrimitive.Content
         data-slot='sheet-content'
         className={cn(
-          'fixed z-50 flex flex-col gap-4 shadow-lg transition ease-in-out data-[state=closed]:animate-out data-[state=closed]:duration-300 data-[state=open]:animate-in data-[state=open]:duration-500 bg-background/40 backdrop-blur-lg',
+          'fixed z-50 flex flex-col gap-4 bg-background/40 shadow-lg backdrop-blur-lg transition ease-in-out data-[state=closed]:animate-out data-[state=closed]:duration-300 data-[state=open]:animate-in data-[state=open]:duration-500',
           side === 'right' &&
             'inset-y-0 end-0 h-full w-3/4 border-s data-[state=closed]:slide-out-to-end data-[state=open]:slide-in-from-end sm:max-w-sm',
           side === 'left' &&

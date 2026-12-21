@@ -1,100 +1,197 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react'
-import {
-  DEFAULT_KURA_THEME,
-  type KuraThemeId,
-  getKuraThemeMeta,
-  readStoredKuraTheme,
-  removeStoredKuraTheme,
-  resolveKuraThemeId,
-  writeStoredKuraTheme,
-} from '@/lib/kura-themes'
+import { createContext, useContext, useEffect, useState, useMemo } from 'react'
+import { getCookie, setCookie, removeCookie } from '@/lib/cookies'
+import { parseOklchToHex } from '@/lib/utils.ts'
 
-type ResolvedTheme = 'dark' | 'light'
+type Theme = 'dark' | 'light' | 'system'
+type ResolvedTheme = Exclude<Theme, 'system'>
+export type AccentColor = 'default' | 'blue'
+
+export const ACCENT_COLOR_OPTIONS: ReadonlyArray<{
+  value: AccentColor
+  label: string
+  swatch: string
+}> = [
+  {
+    value: 'default',
+    label: '默认',
+    swatch: '#18181b',
+  },
+  {
+    value: 'blue',
+    label: '蓝色',
+    swatch: '#2563eb',
+  },
+]
+
+const DEFAULT_THEME = 'system'
+const DEFAULT_ACCENT: AccentColor = 'default'
+const THEME_COOKIE_NAME = 'vite-ui-theme'
+const ACCENT_COOKIE_NAME = 'vite-ui-accent'
+const THEME_COOKIE_MAX_AGE = 60 * 60 * 24 * 365 // 1 year
+
+function isValidAccentColor(value: string | undefined): value is AccentColor {
+  return ACCENT_COLOR_OPTIONS.some((option) => option.value === value)
+}
+
+const THEME_COLORS = {
+  light: parseOklchToHex('oklch(1 0 0)'),
+  dark: parseOklchToHex('oklch(0.129 0.042 264.695)'),
+} as const
 
 type ThemeProviderProps = {
   children: React.ReactNode
-  defaultTheme?: KuraThemeId
+  defaultTheme?: Theme
+  defaultAccent?: AccentColor
+  storageKey?: string
+  accentStorageKey?: string
 }
 
 type ThemeProviderState = {
-  defaultTheme: KuraThemeId
-  theme: KuraThemeId
+  defaultTheme: Theme
+  defaultAccent: AccentColor
   resolvedTheme: ResolvedTheme
-  setTheme: (theme: KuraThemeId) => void
+  theme: Theme
+  accent: AccentColor
+  setTheme: (theme: Theme) => void
+  setAccent: (accent: AccentColor) => void
+  resetAccent: () => void
   resetTheme: () => void
 }
 
 const initialState: ThemeProviderState = {
-  defaultTheme: DEFAULT_KURA_THEME,
-  theme: DEFAULT_KURA_THEME,
-  resolvedTheme: 'dark',
+  defaultTheme: DEFAULT_THEME,
+  defaultAccent: DEFAULT_ACCENT,
+  resolvedTheme: 'light',
+  theme: DEFAULT_THEME,
+  accent: DEFAULT_ACCENT,
   setTheme: () => null,
+  setAccent: () => null,
+  resetAccent: () => null,
   resetTheme: () => null,
 }
 
 const ThemeContext = createContext<ThemeProviderState>(initialState)
 
-function applyKuraThemeToDocument(themeId: KuraThemeId) {
-  const meta = getKuraThemeMeta(themeId)
-  const resolved: ResolvedTheme = meta.isDark ? 'dark' : 'light'
-  const root = document.documentElement
-
-  root.dataset.theme = meta.id
-  root.classList.remove('light', 'dark')
-  root.classList.add(resolved)
-  root.style.colorScheme = resolved
-
-  const metaThemeColor = document.querySelector('meta[name="theme-color"]')
-  if (metaThemeColor) {
-    metaThemeColor.setAttribute('content', meta.themeColor)
-  }
-
-  let metaColorScheme = document.querySelector('meta[name="color-scheme"]')
-  if (!metaColorScheme) {
-    metaColorScheme = document.createElement('meta')
-    metaColorScheme.setAttribute('name', 'color-scheme')
-    document.head.appendChild(metaColorScheme)
-  }
-  metaColorScheme.setAttribute(
-    'content',
-    meta.isDark ? 'dark light' : 'light dark'
-  )
-}
-
 export function ThemeProvider({
   children,
-  defaultTheme = DEFAULT_KURA_THEME,
+  defaultTheme = DEFAULT_THEME,
+  defaultAccent = DEFAULT_ACCENT,
+  storageKey = THEME_COOKIE_NAME,
+  accentStorageKey = ACCENT_COOKIE_NAME,
   ...props
 }: ThemeProviderProps) {
-  const safeDefault = resolveKuraThemeId(defaultTheme)
-  const [theme, _setTheme] = useState<KuraThemeId>(() => readStoredKuraTheme())
-
-  const resolvedTheme = useMemo<ResolvedTheme>(
-    () => (getKuraThemeMeta(theme).isDark ? 'dark' : 'light'),
-    [theme]
+  const [theme, _setTheme] = useState<Theme>(
+    () => (getCookie(storageKey) as Theme) || defaultTheme
   )
+  const [accent, _setAccent] = useState<AccentColor>(() => {
+    const saved = getCookie(accentStorageKey)
+    return isValidAccentColor(saved) ? saved : defaultAccent
+  })
 
-  useEffect(() => {
-    applyKuraThemeToDocument(theme)
+  // Optimized: Memoize the resolved theme calculation to prevent unnecessary re-computations
+  const resolvedTheme = useMemo((): ResolvedTheme => {
+    if (theme === 'system') {
+      return window.matchMedia('(prefers-color-scheme: dark)').matches
+        ? 'dark'
+        : 'light'
+    }
+    return theme as ResolvedTheme
   }, [theme])
 
-  const setTheme = (nextTheme: KuraThemeId) => {
-    const resolvedId = resolveKuraThemeId(nextTheme)
-    writeStoredKuraTheme(resolvedId)
-    _setTheme(resolvedId)
+  // 更新 meta theme-color
+  const updateThemeColor = (currentTheme: ResolvedTheme) => {
+    const metaThemeColor = document.querySelector('meta[name="theme-color"]')
+    if (metaThemeColor) {
+      metaThemeColor.setAttribute('content', THEME_COLORS[currentTheme])
+    }
+  }
+
+  // 更新 color-scheme（告诉浏览器当前使用的配色方案）
+  const updateColorScheme = (currentTheme: ResolvedTheme) => {
+    const root = document.documentElement
+    root.style.colorScheme = currentTheme
+
+    // 同时设置 meta 标签
+    let metaColorScheme = document.querySelector('meta[name="color-scheme"]')
+    if (!metaColorScheme) {
+      metaColorScheme = document.createElement('meta')
+      metaColorScheme.setAttribute('name', 'color-scheme')
+      document.head.appendChild(metaColorScheme)
+    }
+    metaColorScheme.setAttribute(
+      'content',
+      currentTheme === 'dark' ? 'dark light' : 'light dark'
+    )
+  }
+
+  useEffect(() => {
+    const root = window.document.documentElement
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
+
+    const applyTheme = (currentResolvedTheme: ResolvedTheme) => {
+      root.classList.remove('light', 'dark') // Remove existing theme classes
+      root.classList.add(currentResolvedTheme) // Add the new theme class
+      requestAnimationFrame(() => {
+        updateColorScheme(currentResolvedTheme)
+        updateThemeColor(currentResolvedTheme)
+      })
+    }
+
+    const handleChange = () => {
+      if (theme === 'system') {
+        const systemTheme = mediaQuery.matches ? 'dark' : 'light'
+        applyTheme(systemTheme)
+      }
+    }
+
+    applyTheme(resolvedTheme)
+
+    mediaQuery.addEventListener('change', handleChange)
+
+    return () => mediaQuery.removeEventListener('change', handleChange)
+  }, [theme, resolvedTheme])
+
+  useEffect(() => {
+    const root = window.document.documentElement
+    if (accent === 'default') {
+      root.removeAttribute('data-accent')
+    } else {
+      root.setAttribute('data-accent', accent)
+    }
+  }, [accent])
+
+  const setTheme = (theme: Theme) => {
+    setCookie(storageKey, theme, THEME_COOKIE_MAX_AGE)
+    _setTheme(theme)
+  }
+
+  const setAccent = (nextAccent: AccentColor) => {
+    setCookie(accentStorageKey, nextAccent, THEME_COOKIE_MAX_AGE)
+    _setAccent(nextAccent)
+  }
+
+  const resetAccent = () => {
+    removeCookie(accentStorageKey)
+    _setAccent(defaultAccent)
   }
 
   const resetTheme = () => {
-    removeStoredKuraTheme()
-    _setTheme(safeDefault)
+    removeCookie(storageKey)
+    removeCookie(accentStorageKey)
+    _setTheme(DEFAULT_THEME)
+    _setAccent(DEFAULT_ACCENT)
   }
 
-  const contextValue: ThemeProviderState = {
-    defaultTheme: safeDefault,
-    theme,
+  const contextValue = {
+    defaultTheme,
+    defaultAccent,
     resolvedTheme,
-    setTheme,
     resetTheme,
+    resetAccent,
+    theme,
+    accent,
+    setTheme,
+    setAccent,
   }
 
   return (

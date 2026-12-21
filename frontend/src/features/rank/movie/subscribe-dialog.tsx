@@ -1,4 +1,5 @@
-﻿import * as z from 'zod'
+﻿import { useEffect } from 'react'
+import * as z from 'zod'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -13,15 +14,14 @@ import {
   SlidersHorizontal,
 } from 'lucide-react'
 import { toast } from 'sonner'
-
 import { listFilter } from '@/api/filter.ts'
 import { listPriority } from '@/api/priority.ts'
 import { subscribe, updateSubscribe } from '@/api/subscribe.ts'
+import { MOVIE_SUBSCRIPTION_QUERY_KEYS } from '@/lib/subscription-query-keys.ts'
 import { cn } from '@/lib/utils.ts'
 import { Badge } from '@/components/ui/badge.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { Checkbox } from '@/components/ui/checkbox.tsx'
-import { Field, FieldContent, FieldDescription, FieldLabel, FieldTitle } from '@/components/ui/field.tsx'
 import {
   Dialog,
   DialogContent,
@@ -29,6 +29,13 @@ import {
   DialogTitle,
   DialogOverlay,
 } from '@/components/ui/dialog.tsx'
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldLabel,
+  FieldTitle,
+} from '@/components/ui/field.tsx'
 import {
   Form,
   FormControl,
@@ -38,8 +45,6 @@ import {
   FormMessage,
 } from '@/components/ui/form.tsx'
 import { ScrollArea } from '@/components/ui/scroll-area.tsx'
-import { useEffect } from 'react'
-import { MOVIE_SUBSCRIPTION_QUERY_KEYS } from '@/lib/subscription-query-keys.ts'
 
 const formSchema = z.object({
   filter_id: z.number().nullable().optional(),
@@ -108,19 +113,34 @@ export function SubscribeDialog({
     if (!open) return
     const defaultFilterId = filters?.find((f) => f.is_default)?.id
     const defaultPriorityId = priorities?.find((p) => p.is_default)?.id
-    const nextFilterId = mode === 'edit'
-      ? (initialFilterId == null ? null : initialFilterId)
-      : (defaultFilterId ?? null)
-    const nextPriorityId = mode === 'edit'
-      ? (initialPriorityId == null ? null : initialPriorityId)
-      : (defaultPriorityId ?? null)
+    const nextFilterId =
+      mode === 'edit'
+        ? initialFilterId == null
+          ? null
+          : initialFilterId
+        : (defaultFilterId ?? null)
+    const nextPriorityId =
+      mode === 'edit'
+        ? initialPriorityId == null
+          ? null
+          : initialPriorityId
+        : (defaultPriorityId ?? null)
     form.reset({
       filter_id: nextFilterId,
       priority_id: nextPriorityId,
-      pre_download_enabled: mode === 'edit' ? Boolean(initialPreDownloadEnabled) : false,
+      pre_download_enabled:
+        mode === 'edit' ? Boolean(initialPreDownloadEnabled) : false,
     })
-  }, [open, filters, priorities, form, mode, initialFilterId, initialPriorityId, initialPreDownloadEnabled])
-
+  }, [
+    open,
+    filters,
+    priorities,
+    form,
+    mode,
+    initialFilterId,
+    initialPriorityId,
+    initialPreDownloadEnabled,
+  ])
 
   const submitMutation = useMutation({
     mutationFn: async (values: FormValues) => {
@@ -160,9 +180,14 @@ export function SubscribeDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogOverlay className='bg-background/20 backdrop-blur-lg' />
-      <DialogContent className='bg-background/40 backdrop-blur-lg' onOpenAutoFocus={(e) => e.preventDefault()}>
+      <DialogContent
+        className='bg-background/40 backdrop-blur-lg'
+        onOpenAutoFocus={(e) => e.preventDefault()}
+      >
         <DialogHeader>
-          <DialogTitle>{mode === 'edit' ? '编辑订阅规则' : '订阅设置'}</DialogTitle>
+          <DialogTitle>
+            {mode === 'edit' ? '编辑订阅规则' : '订阅设置'}
+          </DialogTitle>
         </DialogHeader>
         <Form {...form}>
           <form
@@ -376,7 +401,8 @@ export function SubscribeDialog({
                                         {priority.resolutions
                                           .slice(0, 2)
                                           .join('>')}
-                                        {priority.resolutions.length > 2 && `+${priority.resolutions.length - 2}`}
+                                        {priority.resolutions.length > 2 &&
+                                          `+${priority.resolutions.length - 2}`}
                                       </span>
                                     </div>
                                   )}
@@ -390,7 +416,8 @@ export function SubscribeDialog({
                                         {priority.subtitles
                                           .slice(0, 2)
                                           .join('>')}
-                                        {priority.subtitles.length > 2 && `+${priority.subtitles.length - 2}`}
+                                        {priority.subtitles.length > 2 &&
+                                          `+${priority.subtitles.length - 2}`}
                                       </span>
                                     </div>
                                   )}
@@ -473,5 +500,3 @@ export function SubscribeDialog({
     </Dialog>
   )
 }
-
-

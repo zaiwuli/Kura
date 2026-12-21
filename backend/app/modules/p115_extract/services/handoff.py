@@ -14,9 +14,11 @@ import json
 import os
 import re
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Optional
+
+from ._common import clamp_int, ensure_utc, utcnow as _utcnow
 
 HANDOFF_SCHEMA_V1 = "kura.handoff/v1"
 DEFAULT_HANDOFF_DIR = Path("data/p115_handoff")
@@ -27,25 +29,18 @@ MAX_RETENTION_DAYS = 90
 _SAFE_MANIFEST_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,80}$")
 
 
-def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
-
-
 def clamp_retention_days(days: Any) -> int:
-    try:
-        val = int(days)
-    except Exception:
-        val = DEFAULT_RETENTION_DAYS
-    return max(MIN_RETENTION_DAYS, min(MAX_RETENTION_DAYS, val))
+    return clamp_int(
+        days,
+        default=DEFAULT_RETENTION_DAYS,
+        minimum=MIN_RETENTION_DAYS,
+        maximum=MAX_RETENTION_DAYS,
+    )
 
 
 def new_manifest_id(now: Optional[datetime] = None) -> str:
     """生成字典序时间递增的清单 ID。"""
-    ts = now or _utcnow()
-    if ts.tzinfo is None:
-        ts = ts.replace(tzinfo=timezone.utc)
-    else:
-        ts = ts.astimezone(timezone.utc)
+    ts = ensure_utc(now or _utcnow())
     ms = ts.microsecond // 1000
     stamp = ts.strftime("%Y%m%dT%H%M%S") + f"{ms:03d}Z"
     return f"{stamp}_{secrets.token_hex(4)}"
@@ -110,11 +105,7 @@ def write_handoff_manifest(
     now: Optional[datetime] = None,
 ) -> dict[str, Any]:
     """原子落盘一份 `kura.handoff/v1` 清单 JSON。"""
-    ts = now or _utcnow()
-    if ts.tzinfo is None:
-        ts = ts.replace(tzinfo=timezone.utc)
-    else:
-        ts = ts.astimezone(timezone.utc)
+    ts = ensure_utc(now or _utcnow())
 
     manifest_id = new_manifest_id(ts)
     target_dir = Path(base_dir)
@@ -225,11 +216,7 @@ def cleanup_handoff_dir(
         return {"removed_manifests": 0, "removed_tmp": 0}
 
     days = clamp_retention_days(retention_days)
-    ts = now or _utcnow()
-    if ts.tzinfo is None:
-        ts = ts.replace(tzinfo=timezone.utc)
-    else:
-        ts = ts.astimezone(timezone.utc)
+    ts = ensure_utc(now or _utcnow())
     cutoff_ts = (ts - timedelta(days=days)).timestamp()
 
     removed_manifests = 0

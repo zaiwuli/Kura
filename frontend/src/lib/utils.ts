@@ -5,10 +5,6 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
-export function sleep(ms: number = 1000) {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
-
 export function getPageNumbers(currentPage: number, totalPages: number) {
   const maxVisiblePages = 5 // Maximum number of page buttons to show
   const rangeWithDots = []
@@ -44,7 +40,8 @@ export function getPageNumbers(currentPage: number, totalPages: number) {
 
 export function formatDate(date?: Date) {
   if (!date) return ''
-  return date.toISOString().slice(0, 10)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
 export function formatDateTime(isoString: string) {
@@ -62,7 +59,6 @@ export function formatDateTime(isoString: string) {
   return `${Y}-${M}-${D} ${h}:${m}:${s}`
 }
 
-
 /**
  * 将 OKLCH 颜色转换为 HEX
  * @param l - Lightness (0-1)
@@ -70,7 +66,7 @@ export function formatDateTime(isoString: string) {
  * @param h - Hue (0-360)
  * @returns HEX 颜色字符串
  */
-export function oklchToHex(l: number, c: number, h: number): string {
+function oklchToHex(l: number, c: number, h: number): string {
   // OKLCH -> OKLAB
   const a = c * Math.cos((h * Math.PI) / 180)
   const t = c * Math.sin((h * Math.PI) / 180)
@@ -94,7 +90,7 @@ export function oklchToHex(l: number, c: number, h: number): string {
     if (abs <= 0.0031308) {
       return val * 12.92
     }
-    return (Math.sign(val) * 1.055 * Math.pow(abs, 1 / 2.4) - 0.055)
+    return Math.sign(val) * 1.055 * Math.pow(abs, 1 / 2.4) - 0.055
   }
 
   const r = toSRGB(r_linear)

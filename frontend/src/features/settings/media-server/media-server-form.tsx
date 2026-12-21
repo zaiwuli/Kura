@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Save } from 'lucide-react'
 import { toast } from 'sonner'
-
 import { getConfig, postConfig } from '@/api/config.ts'
 import { Button } from '@/components/ui/button.tsx'
 import { Input } from '@/components/ui/input.tsx'
@@ -103,7 +102,11 @@ export function MediaServerForm() {
     staleTime: 5 * 60 * 1000,
   })
 
-  const loading = embyQuery.isFetching || jellyfinQuery.isFetching || plexQuery.isFetching || zspaceQuery.isFetching
+  const loading =
+    embyQuery.isFetching ||
+    jellyfinQuery.isFetching ||
+    plexQuery.isFetching ||
+    zspaceQuery.isFetching
 
   useEffect(() => {
     if (embyQuery.data) {
@@ -147,7 +150,11 @@ export function MediaServerForm() {
     }
   }, [zspaceQuery.data])
 
-  const handleSave = async <T extends object>(key: string, queryKey: readonly string[], payload: T) => {
+  const handleSave = async <T extends object>(
+    key: string,
+    queryKey: readonly string[],
+    payload: T
+  ) => {
     try {
       const res = await postConfig(key, payload as never)
       await queryClient.invalidateQueries({ queryKey, exact: true })
@@ -244,7 +251,9 @@ export function MediaServerForm() {
           </div>
           <Button
             type='button'
-            onClick={() => handleSave(JELLYFIN_KEY, JELLYFIN_QUERY_KEY, jellyfin)}
+            onClick={() =>
+              handleSave(JELLYFIN_KEY, JELLYFIN_QUERY_KEY, jellyfin)
+            }
             disabled={loading}
           >
             <Save className='mr-2 h-4 w-4' />

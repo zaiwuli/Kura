@@ -4,13 +4,15 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from sqlalchemy import any_, exists, func, or_
 from sqlalchemy.orm import Session
 
+from app.api.services.common import _build_cast_map
 from app.enums import SubscribeStatus
 from app.models import Cast, CastSubscribe, Movie, Subscribe
 from app.modules.crawler.avbase import av_base
 from app.modules.crawler.javdb import javdb
 from app.modules.mediaserver import mediaServerManager
 from app.schemas.movie import MovieRecommendParam, MovieSearchParam
-from app.schemas.response import success
+from app.schemas.response import paginated, success
+from app.utils import format_datetime
 from app.scheduler.movie_scheduler import sync_casts, upsert_movie
 
 RECOMMEND_SEED_STATUSES = (
@@ -18,53 +20,6 @@ RECOMMEND_SEED_STATUSES = (
     SubscribeStatus.PAUSED.value,
     SubscribeStatus.COMPLETED.value,
 )
-
-
-def _build_cast_map(db: Session, cast_ids: set[int]):
-    if not cast_ids:
-        return {}
-
-    casts = db.query(Cast).filter(Cast.id.in_(cast_ids)).all()
-    cast_subscribes = (
-        db.query(CastSubscribe)
-        .filter(CastSubscribe.cast_id.in_(cast_ids), CastSubscribe.status.in_(['active', 'paused']))
-        .order_by(CastSubscribe.id.desc())
-        .all()
-    )
-
-    subscribe_map = {}
-    for subscribe in cast_subscribes:
-        subscribe_map.setdefault(
-            subscribe.cast_id,
-            {
-                'id': subscribe.id,
-                'cast_id': subscribe.cast_id,
-                'status': subscribe.status,
-                'max_coactors': subscribe.max_coactors,
-                'max_page': subscribe.max_page,
-                'replace_max_page': subscribe.replace_max_page,
-                'is_single': bool(subscribe.is_single),
-                'earliest_release_date': subscribe.earliest_release_date.isoformat() if subscribe.earliest_release_date else None,
-                'exclude_vr': bool(subscribe.exclude_vr),
-                'filter_id': subscribe.filter_id,
-                'priority_id': subscribe.priority_id,
-                'create_time': subscribe.create_time.strftime('%Y-%m-%d %H:%M:%S') if subscribe.create_time else '',
-            },
-        )
-
-    return {
-        c.id: {
-            'id': c.id,
-            'name': c.name,
-            'cn_name': c.cn_name,
-            'avatar': c.avatar,
-            'photo': c.photo,
-            'former_name': c.former_name or [],
-            'subscribe': subscribe_map.get(c.id),
-        }
-        for c in casts
-    }
-
 
 
 def _build_movie_search_items(rows, db: Session):
@@ -95,7 +50,7 @@ def _build_movie_search_items(rows, db: Session):
         if subscribe:
             data['status'] = subscribe.status
             data['subscribe_id'] = subscribe.id
-            data['subscribe_time'] = subscribe.create_time.strftime('%Y-%m-%d %H:%M:%S') if subscribe.create_time else ''
+            data['subscribe_time'] = format_datetime(subscribe.create_time)
             data['filter_id'] = subscribe.filter_id
             data['priority_id'] = subscribe.priority_id
             data['pre_download_enabled'] = bool(subscribe.pre_download_enabled)
@@ -343,7 +298,7 @@ def get_movie_frequency_stats(db: Session):
                     'exclude_vr': bool(subscribe.exclude_vr),
                     'filter_id': subscribe.filter_id,
                     'priority_id': subscribe.priority_id,
-                    'create_time': subscribe.create_time.strftime('%Y-%m-%d %H:%M:%S') if subscribe.create_time else '',
+                    'create_time': format_datetime(subscribe.create_time),
                 },
             )
 
@@ -378,13 +333,7 @@ def search_movies(param: MovieSearchParam, db: Session):
     rows = query.order_by(Movie.id.desc()).offset(offset).limit(param.page_size).all()
     items = _build_movie_search_items(rows, db)
 
-    return success({
-        'page': param.page,
-        'pageSize': param.page_size,
-        'total': total,
-        'items': items,
-        'hasMore': offset + len(rows) < total,
-    })
+    return paginated(items, total, param.page, param.page_size)
 
 
 def recommend_subscribed_movies(param: MovieRecommendParam, db: Session):
@@ -395,24 +344,12 @@ def recommend_subscribed_movies(param: MovieRecommendParam, db: Session):
         .all()
     )
     if not seed_movies:
-        return success({
-            'page': param.page,
-            'pageSize': param.page_size,
-            'total': 0,
-            'items': [],
-            'hasMore': False,
-        })
+        return paginated([], 0, param.page, param.page_size)
 
     profile = _collect_recommend_profile(seed_movies)
     candidate_filter = _build_recommend_candidate_filter(profile)
     if candidate_filter is None:
-        return success({
-            'page': param.page,
-            'pageSize': param.page_size,
-            'total': 0,
-            'items': [],
-            'hasMore': False,
-        })
+        return paginated([], 0, param.page, param.page_size)
 
     excluded_movie_ids = {movie_id for (movie_id,) in db.query(Subscribe.movie_id).all() if movie_id}
     candidate_query = db.query(Movie).filter(candidate_filter)
@@ -443,13 +380,7 @@ def recommend_subscribed_movies(param: MovieRecommendParam, db: Session):
     page_movies = [movie for movie, _ in scored_movies[offset: offset + param.page_size]]
     items = _build_movie_list_items(page_movies, db)
 
-    return success({
-        'page': param.page,
-        'pageSize': param.page_size,
-        'total': total,
-        'items': items,
-        'hasMore': offset + len(page_movies) < total,
-    })
+    return paginated(items, total, param.page, param.page_size)
 
 
 
@@ -478,9 +409,5 @@ def network_search_movies(param: MovieSearchParam, db: Session):
         'found': total > 0,
         'savedCount': saved_count,
         'source': source if total > 0 else None,
-        'page': param.page,
-        'pageSize': param.page_size,
-        'total': total,
-        'items': paged_items,
-        'hasMore': offset + len(paged_items) < total,
+        **paginated(paged_items, total, param.page, param.page_size)['data'],
     })

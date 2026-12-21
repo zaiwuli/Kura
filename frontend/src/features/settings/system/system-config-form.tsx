@@ -40,7 +40,10 @@ export function SystemConfigForm() {
 
   const handleSubmit = async (data: formValues) => {
     const res = await postConfig(CONFIG_KEY, data as never)
-    await queryClient.invalidateQueries({ queryKey: CONFIG_QUERY_KEY, exact: true })
+    await queryClient.invalidateQueries({
+      queryKey: CONFIG_QUERY_KEY,
+      exact: true,
+    })
     toast.success(res.message)
   }
 

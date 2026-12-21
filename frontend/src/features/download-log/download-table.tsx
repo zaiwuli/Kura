@@ -95,7 +95,7 @@ export function DownloadLogTable() {
   }
 
   return (
-    <div className='flex h-full flex-col overflow-hidden space-y-2'>
+    <div className='flex h-full flex-col space-y-2 overflow-hidden'>
       <div className='shrink-0'>
         <Form {...form}>
           <form
@@ -180,7 +180,10 @@ export function DownloadLogTable() {
         </Form>
       </div>
 
-      <div className='flex-1 overflow-auto rounded-lg border' data-main-scroll-container>
+      <div
+        className='flex-1 overflow-auto rounded-lg border'
+        data-main-scroll-container
+      >
         <Table>
           <TableHeader>
             <TableRow>
@@ -227,9 +230,7 @@ export function DownloadLogTable() {
                         <div
                           className='flex h-10 w-16 cursor-pointer items-center justify-center rounded border bg-muted/50'
                           onClick={() => {
-                            setPreviewImages(
-                              item.img_list.filter(Boolean)
-                            )
+                            setPreviewImages(item.img_list.filter(Boolean))
                             setAlt(item.title)
                             setImgPreviewOpen(true)
                           }}

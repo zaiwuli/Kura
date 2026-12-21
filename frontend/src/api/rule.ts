@@ -35,15 +35,6 @@ export function getRules() {
   return request<Rule[]>({ url: '/rules/' })
 }
 
-export function getRuleOptions(params?: { website?: string[] }) {
-  return request<RuleOptionsResult>({
-    url: '/rules/options',
-    params: {
-      website: params?.website?.length ? params.website.join(',') : undefined,
-    },
-  })
-}
-
 export function addRule(data: Rule) {
   return request({ url: '/rules/', method: 'post', data })
 }

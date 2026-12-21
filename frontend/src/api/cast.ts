@@ -69,4 +69,3 @@ export function networkSearchCasts(keyword: string) {
     },
   })
 }
-

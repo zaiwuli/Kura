@@ -5,7 +5,6 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Save, RotateCcw } from 'lucide-react'
 import { toast } from 'sonner'
-
 import { getConfig, postConfig } from '@/api/config.ts'
 import { Button } from '@/components/ui/button.tsx'
 import {
@@ -133,7 +132,8 @@ function TemplateHeader({
 
 export function WechatNotificationForm() {
   const queryClient = useQueryClient()
-  const [activeTemplateDoc, setActiveTemplateDoc] = useState<NotificationTemplateEventName | null>(null)
+  const [activeTemplateDoc, setActiveTemplateDoc] =
+    useState<NotificationTemplateEventName | null>(null)
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -165,7 +165,7 @@ export function WechatNotificationForm() {
 
   const handleResetTemplate = (
     fieldName: keyof typeof DEFAULT_TEMPLATES,
-    label: string,
+    label: string
   ) => {
     form.setValue(fieldName, DEFAULT_TEMPLATES[fieldName], {
       shouldDirty: true,
@@ -188,7 +188,10 @@ export function WechatNotificationForm() {
               <FormItem className='flex items-center justify-between'>
                 <FormLabel>启用企业微信通知</FormLabel>
                 <FormControl>
-                  <Switch checked={field.value} onCheckedChange={field.onChange} />
+                  <Switch
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                  />
                 </FormControl>
               </FormItem>
             )}
@@ -201,14 +204,16 @@ export function WechatNotificationForm() {
               <FormItem className='flex items-center justify-between'>
                 <FormLabel>推送图片</FormLabel>
                 <FormControl>
-                  <Switch checked={field.value} onCheckedChange={field.onChange} />
+                  <Switch
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                  />
                 </FormControl>
               </FormItem>
             )}
           />
 
           <Separator />
-
 
           <FormField
             name='corp_id'
@@ -315,7 +320,10 @@ export function WechatNotificationForm() {
                 <FormItem className='flex items-center justify-between'>
                   <FormLabel>启用下载推送</FormLabel>
                   <FormControl>
-                    <Switch checked={field.value} onCheckedChange={field.onChange} />
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
                   </FormControl>
                 </FormItem>
               )}
@@ -331,7 +339,9 @@ export function WechatNotificationForm() {
                       type='button'
                       variant='outline'
                       size='sm'
-                      onClick={() => handleResetTemplate('template', '下载开始模板')}
+                      onClick={() =>
+                        handleResetTemplate('template', '下载开始模板')
+                      }
                     >
                       <RotateCcw className='h-4 w-4' />
                       重置默认模板
@@ -361,7 +371,10 @@ export function WechatNotificationForm() {
                 <FormItem className='flex items-center justify-between'>
                   <FormLabel>启用影片订阅推送</FormLabel>
                   <FormControl>
-                    <Switch checked={field.value} onCheckedChange={field.onChange} />
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
                   </FormControl>
                 </FormItem>
               )}
@@ -378,7 +391,10 @@ export function WechatNotificationForm() {
                       variant='outline'
                       size='sm'
                       onClick={() =>
-                        handleResetTemplate('movie_subscribe_template', '影片订阅模板')
+                        handleResetTemplate(
+                          'movie_subscribe_template',
+                          '影片订阅模板'
+                        )
                       }
                     >
                       <RotateCcw className='h-4 w-4' />
@@ -409,7 +425,10 @@ export function WechatNotificationForm() {
                 <FormItem className='flex items-center justify-between'>
                   <FormLabel>启用订阅完成推送</FormLabel>
                   <FormControl>
-                    <Switch checked={field.value} onCheckedChange={field.onChange} />
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
                   </FormControl>
                 </FormItem>
               )}
@@ -428,7 +447,7 @@ export function WechatNotificationForm() {
                       onClick={() =>
                         handleResetTemplate(
                           'subscribe_completed_template',
-                          '订阅完成模板',
+                          '订阅完成模板'
                         )
                       }
                     >
@@ -460,7 +479,10 @@ export function WechatNotificationForm() {
                 <FormItem className='flex items-center justify-between'>
                   <FormLabel>启用演员订阅推送</FormLabel>
                   <FormControl>
-                    <Switch checked={field.value} onCheckedChange={field.onChange} />
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
                   </FormControl>
                 </FormItem>
               )}
@@ -477,7 +499,10 @@ export function WechatNotificationForm() {
                       variant='outline'
                       size='sm'
                       onClick={() =>
-                        handleResetTemplate('cast_subscribe_template', '演员订阅模板')
+                        handleResetTemplate(
+                          'cast_subscribe_template',
+                          '演员订阅模板'
+                        )
                       }
                     >
                       <RotateCcw className='h-4 w-4' />
@@ -498,7 +523,7 @@ export function WechatNotificationForm() {
           </Button>
         </div>
 
-        <div className='hidden lg:block lg:sticky lg:top-4 lg:h-[calc(100vh-5rem)] lg:overflow-hidden'>
+        <div className='hidden lg:sticky lg:top-4 lg:block lg:h-[calc(100vh-5rem)] lg:overflow-hidden'>
           <NotificationTemplateDocsPanel eventName={activeTemplateDoc} />
         </div>
       </form>

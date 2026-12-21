@@ -13,9 +13,8 @@ from typing import Any, Optional
 
 from sqlalchemy.orm import Session
 
-from app.core.secret_box import decrypt_secret, encrypt_secret, is_encrypted_secret
+from app.core.secret_box import encrypt_secret
 from app.enums import DownloadClientEnum, StorageEnum
-from app.models import Config
 from app.models.p115_extract_task import P115ExtractTask
 from app.models.p115_operation_journal import P115OperationJournal
 from app.modules.p115_extract.adapter.client import P115RemoteError
@@ -36,6 +35,12 @@ from app.modules.p115_extract.engine.router import (
     decide_route,
 )
 from app.modules.p115_extract.engine.zip_range import probe_remote_zip
+from app.modules.p115_extract.services._common import (
+    load_passwords,
+    read_config_json,
+    safe_decrypt,
+    write_config_json,
+)
 from app.modules.p115_extract.services.archive_service import (
     PASSWORDS_CONFIG_KEY,
     SETTINGS_CONFIG_KEY,
@@ -103,22 +108,11 @@ def _default_settings_config() -> dict[str, Any]:
 
 
 def _read_json(db: Session, key: str, default: Any) -> Any:
-    row = db.query(Config).filter(Config.key == key).first()
-    if not row or not row.content:
-        return default
-    try:
-        return json.loads(str(row.content))
-    except Exception:
-        return default
+    return read_config_json(db, key, default=default)
 
 
 def _write_json(db: Session, key: str, value: Any) -> None:
-    serialized = json.dumps(value, ensure_ascii=False)
-    row = db.query(Config).filter(Config.key == key).first()
-    if row is None:
-        db.add(Config(key=key, content=serialized))
-    else:
-        row.content = serialized
+    write_config_json(db, key, value)
 
 
 def _mask_cookie(plain_cookie: str) -> str:
@@ -131,14 +125,7 @@ def _mask_cookie(plain_cookie: str) -> str:
 
 
 def _safe_decrypt(token: str) -> str:
-    if not token:
-        return ""
-    if not is_encrypted_secret(token):
-        return str(token)
-    try:
-        return decrypt_secret(token)
-    except Exception:
-        return ""
+    return safe_decrypt(token)
 
 
 def _normalize_managed_sources(raw_sources: Any) -> list[dict[str, Any]]:
@@ -475,14 +462,7 @@ def get_handoff_manifest(manifest_id: str):
 
 
 def _read_password_items(db: Session) -> list[str]:
-    raw = _read_json(db, PASSWORDS_CONFIG_KEY, default={"items": []})
-    items = raw.get("items") if isinstance(raw, dict) else (raw if isinstance(raw, list) else [])
-    result: list[str] = []
-    for item in items:
-        plain = _safe_decrypt(str(item or ""))
-        if plain:
-            result.append(plain)
-    return result
+    return load_passwords(db)
 
 
 def _write_password_items(db: Session, items: list[str]) -> None:

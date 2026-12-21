@@ -56,7 +56,9 @@ function PCPreview({
     >
       {/* 顶栏 */}
       <div
-        className={cn('flex items-center justify-between gap-3 border-b px-4 py-4 sm:px-8')}
+        className={cn(
+          'flex items-center justify-between gap-3 border-b px-4 py-4 sm:px-8'
+        )}
       >
         <div className='flex min-w-0 items-center gap-2'>
           <span className='font-serif text-xs tracking-[0.18em]'>IMMORTAL</span>
@@ -275,7 +277,9 @@ function MobilePreview({
           </span>
           <div className='w-9' />
         </div>
-        {alt && <p className='line-clamp-2 text-sm text-muted-foreground'>{alt}</p>}
+        {alt && (
+          <p className='line-clamp-2 text-sm text-muted-foreground'>{alt}</p>
+        )}
       </div>
 
       <div className='border-b' />
@@ -353,7 +357,6 @@ function MobilePreview({
       </div>
 
       <div className='space-y-3 pb-2'>
-
         {/* 点状指示器 */}
         {images.length > 1 && (
           <div className='flex items-center justify-center gap-2 py-1'>

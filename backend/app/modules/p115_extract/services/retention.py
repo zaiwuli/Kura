@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import shutil
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -20,12 +20,18 @@ from sqlalchemy.orm import Session
 
 from app.core.database import session_scope
 from app.enums import StorageEnum
-from app.models.config import Config
 from app.models.p115_extract_task import P115ExtractTask
 from app.models.p115_operation_journal import P115OperationJournal
 from app.modules.p115_extract.adapter.gateway import P115Gateway, P115Priority, p115Gateway
 from app.modules.p115_extract.domain.state import ACTIVE_STATUSES
 from app.modules.p115_extract.domain.volumes import RemoteFileEntry, group_remote_volumes
+from ._common import (
+    SETTINGS_CONFIG_KEY,
+    ensure_utc,
+    read_config_json as _read_config_json,
+    record_journal as _record_journal,
+    utcnow as _utcnow,
+)
 from app.modules.p115_extract.services.handoff import (
     DEFAULT_HANDOFF_DIR,
     DEFAULT_RETENTION_DAYS,
@@ -33,52 +39,7 @@ from app.modules.p115_extract.services.handoff import (
 )
 from app.utils.log import logger
 
-SETTINGS_CONFIG_KEY = "P115Extract.settings"
 DEFAULT_DELETE_DELAY_HOURS = 24
-
-
-def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
-
-
-def _read_config_json(session: Session, key: str, default: Any = None) -> Any:
-    row = session.query(Config).filter(Config.key == key).first()
-    if not row or not row.content:
-        return default
-    try:
-        return json.loads(str(row.content))
-    except Exception:
-        return default
-
-
-def _record_journal(
-    session: Session,
-    *,
-    task_id: int,
-    op_key: str,
-    op_type: str,
-    state: str,
-    remote_ref: str = "",
-    payload: Optional[dict[str, Any]] = None,
-) -> P115OperationJournal:
-    existing = session.query(P115OperationJournal).filter(P115OperationJournal.op_key == op_key).first()
-    if existing:
-        existing.state = state
-        if remote_ref:
-            existing.remote_ref = remote_ref
-        if payload is not None:
-            existing.payload_json = json.dumps(payload, ensure_ascii=False)
-        return existing
-    entry = P115OperationJournal(
-        task_id=task_id,
-        op_key=op_key,
-        op_type=op_type,
-        state=state,
-        remote_ref=remote_ref,
-        payload_json=json.dumps(payload or {}, ensure_ascii=False),
-    )
-    session.add(entry)
-    return entry
 
 
 def collect_source_volume_entries(
@@ -331,9 +292,7 @@ def run_retention_cleanup(
             skipped_batches += 1
             continue
         try:
-            execute_after = datetime.fromisoformat(execute_after_raw)
-            if execute_after.tzinfo is None:
-                execute_after = execute_after.replace(tzinfo=timezone.utc)
+            execute_after = ensure_utc(datetime.fromisoformat(execute_after_raw))
         except Exception:
             skipped_batches += 1
             continue

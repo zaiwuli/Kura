@@ -9,52 +9,20 @@
 
 from __future__ import annotations
 
-import json
 import time
 from typing import Any, Callable, Optional
-
-from sqlalchemy.orm import Session
 
 from app.core.database import session_scope
 from app.models.p115_operation_journal import P115OperationJournal
 from app.modules.p115_extract.adapter.gateway import P115Gateway, P115Priority, p115Gateway
 from app.modules.p115_extract.domain.paths import extract_archive_stem
 from app.modules.p115_extract.domain.volumes import RemoteFileEntry
+from ._common import record_journal as _record_journal
 from app.utils.log import logger
 
 MAX_FLATTEN_DEPTH = 8
 MAX_LIST_PAGES = 30
 LIST_PAGE_SIZE = 100
-
-
-def _record_journal(
-    session: Session,
-    *,
-    task_id: int,
-    op_key: str,
-    op_type: str,
-    state: str,
-    remote_ref: str = "",
-    payload: Optional[dict[str, Any]] = None,
-) -> P115OperationJournal:
-    existing = session.query(P115OperationJournal).filter(P115OperationJournal.op_key == op_key).first()
-    if existing:
-        existing.state = state
-        if remote_ref:
-            existing.remote_ref = remote_ref
-        if payload is not None:
-            existing.payload_json = json.dumps(payload, ensure_ascii=False)
-        return existing
-    entry = P115OperationJournal(
-        task_id=task_id,
-        op_key=op_key,
-        op_type=op_type,
-        state=state,
-        remote_ref=remote_ref,
-        payload_json=json.dumps(payload or {}, ensure_ascii=False),
-    )
-    session.add(entry)
-    return entry
 
 
 def list_dir_bounded(

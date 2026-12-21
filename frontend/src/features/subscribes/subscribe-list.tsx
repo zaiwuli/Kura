@@ -3,7 +3,10 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Film, Loader2, SearchIcon, Sparkles, Users } from 'lucide-react'
 import type { Cast } from '@/api/cast.ts'
 import { type Movie } from '@/api/movie.ts'
-import { fetchCastSubscribesPage, fetchSubscribesPage } from '@/api/subscribe.ts'
+import {
+  fetchCastSubscribesPage,
+  fetchSubscribesPage,
+} from '@/api/subscribe.ts'
 import { useDebounce } from '@/hooks/use-debounce.tsx'
 import { useIsMobile } from '@/hooks/use-mobile.tsx'
 import { Input } from '@/components/ui/input.tsx'

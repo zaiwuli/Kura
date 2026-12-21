@@ -11,8 +11,8 @@ import {
   CardTitle,
 } from '@/components/ui/card.tsx'
 import { ConfirmButton } from '@/components/confirm-button.tsx'
-import { Loading } from '@/components/loading.tsx'
 import { EmptyState } from '@/components/empty.tsx'
+import { Loading } from '@/components/loading.tsx'
 
 export function TaskTableMobile({
   data,
@@ -57,27 +57,53 @@ export function TaskTableMobile({
             <CardContent>
               <dl className='space-y-3'>
                 <div className='flex justify-between'>
-                  <dt className='shrink-0 text-sm text-muted-foreground'>任务核心</dt>
-                  <dd className='min-w-0 break-all text-right text-sm'>{task.task_func}</dd>
+                  <dt className='shrink-0 text-sm text-muted-foreground'>
+                    任务核心
+                  </dt>
+                  <dd className='min-w-0 text-right text-sm break-all'>
+                    {task.task_func}
+                  </dd>
                 </div>
                 <div className='flex justify-between'>
-                  <dt className='shrink-0 text-sm text-muted-foreground'>任务参数</dt>
-                  <dd className='min-w-0 break-all text-right text-sm'>{task.task_args}</dd>
+                  <dt className='shrink-0 text-sm text-muted-foreground'>
+                    任务参数
+                  </dt>
+                  <dd className='min-w-0 text-right text-sm break-all'>
+                    {task.task_args}
+                  </dd>
                 </div>
                 <div className='flex justify-between'>
-                  <dt className='shrink-0 text-sm text-muted-foreground'>运行周期</dt>
-                  <dd className='min-w-0 break-all text-right text-sm'>{task.task_cron}</dd>
+                  <dt className='shrink-0 text-sm text-muted-foreground'>
+                    运行周期
+                  </dt>
+                  <dd className='min-w-0 text-right text-sm break-all'>
+                    {task.task_cron}
+                  </dd>
                 </div>
                 <div className='flex items-center justify-between'>
-                  <dt className='shrink-0 text-sm text-muted-foreground'>推送</dt>
+                  <dt className='shrink-0 text-sm text-muted-foreground'>
+                    推送
+                  </dt>
                   <dd className='min-w-0 text-right text-sm'>
                     <div className='flex flex-col items-end gap-1'>
-                      <Badge variant={task.push_enable ? 'default' : 'secondary'}>
+                      <Badge
+                        variant={task.push_enable ? 'default' : 'secondary'}
+                      >
                         {task.push_enable ? '开启' : '关闭'}
                       </Badge>
                       {task.push_enable && (
-                        <Badge variant={task.push_title_template || task.push_message_template ? 'outline' : 'secondary'}>
-                          {task.push_title_template || task.push_message_template ? '自定义模板' : '默认模板'}
+                        <Badge
+                          variant={
+                            task.push_title_template ||
+                            task.push_message_template
+                              ? 'outline'
+                              : 'secondary'
+                          }
+                        >
+                          {task.push_title_template ||
+                          task.push_message_template
+                            ? '自定义模板'
+                            : '默认模板'}
                         </Badge>
                       )}
                     </div>
@@ -90,16 +116,33 @@ export function TaskTableMobile({
               <ConfirmButton
                 variant='outline'
                 title='确认执行任务'
-                description={isRunning ? '任务正在后台执行，请等待当前执行完成。' : '任务将在后台执行，请勿频繁重复触发。'}
+                description={
+                  isRunning
+                    ? '任务正在后台执行，请等待当前执行完成。'
+                    : '任务将在后台执行，请勿频繁重复触发。'
+                }
                 confirmText='开始执行'
                 pendingText='执行中...'
-                triggerText={isRunning ? <LoaderCircle className='h-4 w-4 animate-spin' /> : <Play className='h-4 w-4' />}
-                className={cn('text-emerald-700', isRunning && 'text-amber-600')}
+                triggerText={
+                  isRunning ? (
+                    <LoaderCircle className='h-4 w-4 animate-spin' />
+                  ) : (
+                    <Play className='h-4 w-4' />
+                  )
+                }
+                className={cn(
+                  'text-emerald-700',
+                  isRunning && 'text-amber-600'
+                )}
                 disabled={isRunning}
                 confirmDisabled={isRunning}
                 onConfirm={() => onRun(task.id)}
               />
-              <Button variant='outline' size='icon' onClick={() => onEdit(task)}>
+              <Button
+                variant='outline'
+                size='icon'
+                onClick={() => onEdit(task)}
+              >
                 <Pencil className='h-4 w-4' />
               </Button>
               <ConfirmButton

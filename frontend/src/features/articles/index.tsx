@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { downloadData, uploadArticle } from '@/api/article.ts'
+import { useUIStore } from '@/stores/ui-store'
 import { useIsMobile } from '@/hooks/use-mobile.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { Switch } from '@/components/ui/switch'
@@ -21,7 +22,6 @@ import { Main } from '@/components/layout/main'
 import { Search } from '@/components/search'
 import { ServerLogDialog } from '@/components/server-log-dialog.tsx'
 import { ThemeSwitch } from '@/components/theme-switch'
-import { useUIStore } from '@/stores/ui-store'
 import { ArticlesDesktop } from '@/features/articles/components/articles-desktop.tsx'
 import { ArticlesMobile } from '@/features/articles/components/articles-mobile.tsx'
 import { ArticlesTable } from '@/features/articles/components/articles-table.tsx'
@@ -115,7 +115,11 @@ export function Articles() {
           >
             <Zap
               size={16}
-              className={quickPushMode ? 'text-[var(--nav-active-fg)]' : 'text-muted-foreground'}
+              className={
+                quickPushMode
+                  ? 'text-[var(--nav-active-fg)]'
+                  : 'text-muted-foreground'
+              }
             />
             <Switch
               checked={quickPushMode}

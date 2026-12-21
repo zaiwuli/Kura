@@ -46,7 +46,7 @@ import { FilterTableMobile } from '@/features/sub-config/filter/filter-table-mob
 // ── Constants ──────────────────────────────────────────────────────────────────
 const RESOLUTION_OPTIONS = ['1080p', '4K', '8K']
 const SUBTITLE_OPTIONS = ['中文']
-const MOSAIC_OPTIONS = ['有码', '无码流出', '新模型','无码破解']
+const MOSAIC_OPTIONS = ['有码', '无码流出', '新模型', '无码破解']
 
 // ── Schema ─────────────────────────────────────────────────────────────────────
 const formSchema = z.object({

@@ -1,7 +1,7 @@
 import { Pencil, Star, Trash2 } from 'lucide-react'
 import type { Priority } from '@/api/priority.ts'
-import { Button } from '@/components/ui/button.tsx'
 import { Badge } from '@/components/ui/badge.tsx'
+import { Button } from '@/components/ui/button.tsx'
 import {
   Table,
   TableBody,
@@ -13,11 +13,11 @@ import {
 import { ConfirmButton } from '@/components/confirm-button.tsx'
 
 export function PriorityTableDesktop({
-                                       data,
-                                       onEdit,
-                                       onDelete,
-                                       isLoading,
-                                     }: {
+  data,
+  onEdit,
+  onDelete,
+  isLoading,
+}: {
   data?: Priority[]
   onEdit: (priority: Priority) => void
   onDelete: (id: number) => void
@@ -56,31 +56,39 @@ export function PriorityTableDesktop({
           {data?.map((item) => (
             <TableRow key={item.id}>
               <TableCell>{item.id}</TableCell>
-              <TableCell className='font-medium'>{item.priority_name}</TableCell>
+              <TableCell className='font-medium'>
+                {item.priority_name}
+              </TableCell>
               <TableCell>
                 <div className='flex flex-wrap gap-1'>
                   {item.resolutions.length
-                    ? item.resolutions.map((r,i) => (
-                      <Badge key={r} variant='outline' className='text-xs'>{i + 1}.{r}</Badge>
-                    ))
+                    ? item.resolutions.map((r, i) => (
+                        <Badge key={r} variant='outline' className='text-xs'>
+                          {i + 1}.{r}
+                        </Badge>
+                      ))
                     : '—'}
                 </div>
               </TableCell>
               <TableCell>
                 <div className='flex flex-wrap gap-1'>
                   {item.subtitles.length
-                    ? item.subtitles.map((s,i) => (
-                      <Badge key={s} variant='outline' className='text-xs'>{i + 1}.{s}</Badge>
-                    ))
+                    ? item.subtitles.map((s, i) => (
+                        <Badge key={s} variant='outline' className='text-xs'>
+                          {i + 1}.{s}
+                        </Badge>
+                      ))
                     : '—'}
                 </div>
               </TableCell>
               <TableCell>
                 <div className='flex flex-wrap gap-1'>
                   {item.mosaic.length
-                    ? item.mosaic.map((m,i) => (
-                      <Badge key={m} variant='outline' className='text-xs'>{i + 1}.{m}</Badge>
-                    ))
+                    ? item.mosaic.map((m, i) => (
+                        <Badge key={m} variant='outline' className='text-xs'>
+                          {i + 1}.{m}
+                        </Badge>
+                      ))
                     : '—'}
                 </div>
               </TableCell>
@@ -88,10 +96,10 @@ export function PriorityTableDesktop({
                 <div className='flex flex-wrap gap-1'>
                   {item.priority_sort.length
                     ? item.priority_sort.map((s, i) => (
-                      <Badge key={s} variant='outline' className='text-xs'>
-                        {i + 1}. {s}
-                      </Badge>
-                    ))
+                        <Badge key={s} variant='outline' className='text-xs'>
+                          {i + 1}. {s}
+                        </Badge>
+                      ))
                     : '—'}
                 </div>
               </TableCell>

@@ -11,6 +11,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
+try:
+    import p115_sqlite_compat  # noqa: F401
+except ModuleNotFoundError:  # pragma: no cover - tests.* 导入方式
+    from tests import p115_sqlite_compat  # noqa: F401
+
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 

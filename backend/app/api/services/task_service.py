@@ -2,7 +2,6 @@ import asyncio
 import copy
 import json
 import os
-import re
 import string
 import threading
 from pathlib import Path
@@ -168,9 +167,6 @@ def _validate_task_form(task_form: TaskForm) -> str | None:
         return report_error
 
     return None
-
-CRON_BASIC = re.compile(r'^(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)$')
-
 
 def validate_cron_min_interval(
         cron_expr: str,

@@ -2,9 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from '@tanstack/react-router'
 import { MoreHorizontal, X } from 'lucide-react'
 import { useUIStore } from '@/stores/ui-store.ts'
-import {
-  useBottomNavData,
-} from '@/components/layout/data/bottom-nav-data.ts'
+import { useBottomNavData } from '@/components/layout/data/bottom-nav-data.ts'
 
 export default function AppBottomNav() {
   const [showMore, setShowMore] = useState(false)

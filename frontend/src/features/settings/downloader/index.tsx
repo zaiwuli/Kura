@@ -13,7 +13,7 @@ export function SettingsDownloader() {
       desc={
         isSimple
           ? '配置下载器类型和保存路径。'
-          : '布设下载器与归藏路径，使资源各归其位。'
+          : '布设下载器与藏经路径，使资源各归其位。'
       }
       icon={<Download className='h-5 w-5 text-primary' />}
     >

@@ -1,12 +1,8 @@
-﻿import { request } from '@/api/request.ts'
-import { type Cast } from '@/api/cast.ts'
+﻿import { type Cast } from '@/api/cast.ts'
+import { request } from '@/api/request.ts'
 
 export type SubscribeStatus =
-  | 'active'
-  | 'paused'
-  | 'completed'
-  | 'released'
-  | 'canceled'
+  'active' | 'paused' | 'completed' | 'released' | 'canceled'
 
 export interface Movie {
   id: number

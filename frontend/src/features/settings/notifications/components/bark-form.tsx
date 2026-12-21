@@ -5,7 +5,6 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Save, RotateCcw } from 'lucide-react'
 import { toast } from 'sonner'
-
 import { getConfig, postConfig } from '@/api/config.ts'
 import { Button } from '@/components/ui/button.tsx'
 import {
@@ -138,7 +137,8 @@ function TemplateHeader({
 
 export function BarkNotificationForm() {
   const queryClient = useQueryClient()
-  const [activeTemplateDoc, setActiveTemplateDoc] = useState<NotificationTemplateEventName | null>(null)
+  const [activeTemplateDoc, setActiveTemplateDoc] =
+    useState<NotificationTemplateEventName | null>(null)
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -170,7 +170,7 @@ export function BarkNotificationForm() {
 
   const handleResetTemplate = (
     fieldName: keyof typeof DEFAULT_TEMPLATES,
-    label: string,
+    label: string
   ) => {
     form.setValue(fieldName, DEFAULT_TEMPLATES[fieldName], {
       shouldDirty: true,
@@ -193,7 +193,10 @@ export function BarkNotificationForm() {
               <FormItem className='flex items-center justify-between'>
                 <FormLabel>启用Bark通知</FormLabel>
                 <FormControl>
-                  <Switch checked={field.value} onCheckedChange={field.onChange} />
+                  <Switch
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                  />
                 </FormControl>
               </FormItem>
             )}
@@ -206,7 +209,10 @@ export function BarkNotificationForm() {
               <FormItem className='flex items-center justify-between'>
                 <FormLabel>保存历史记录</FormLabel>
                 <FormControl>
-                  <Switch checked={field.value} onCheckedChange={field.onChange} />
+                  <Switch
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                  />
                 </FormControl>
               </FormItem>
             )}
@@ -221,7 +227,8 @@ export function BarkNotificationForm() {
               <FormItem>
                 <FormLabel>服务器地址</FormLabel>
                 <div className='text-sm text-muted-foreground'>
-                  默认使用官方地址 https://api.day.app；如自建 Bark 服务端请填写完整地址。
+                  默认使用官方地址 https://api.day.app；如自建 Bark
+                  服务端请填写完整地址。
                 </div>
                 <FormControl>
                   <Input placeholder='https://api.day.app' {...field} />
@@ -237,7 +244,8 @@ export function BarkNotificationForm() {
               <FormItem>
                 <FormLabel>Device Key（必填）</FormLabel>
                 <div className='text-sm text-muted-foreground'>
-                  填写 Bark App 中的设备 Key，也支持直接粘贴完整推送链接（如 https://api.day.app/你的Key）。
+                  填写 Bark App 中的设备 Key，也支持直接粘贴完整推送链接（如
+                  https://api.day.app/你的Key）。
                 </div>
                 <FormControl>
                   <Input placeholder='请输入 Bark Device Key' {...field} />
@@ -279,7 +287,10 @@ export function BarkNotificationForm() {
               <FormItem>
                 <FormLabel>图标 URL（可选）</FormLabel>
                 <FormControl>
-                  <Input placeholder='https://example.com/icon.png' {...field} />
+                  <Input
+                    placeholder='https://example.com/icon.png'
+                    {...field}
+                  />
                 </FormControl>
               </FormItem>
             )}
@@ -298,7 +309,9 @@ export function BarkNotificationForm() {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value='active'>默认（active）</SelectItem>
-                      <SelectItem value='timeSensitive'>时效性（timeSensitive）</SelectItem>
+                      <SelectItem value='timeSensitive'>
+                        时效性（timeSensitive）
+                      </SelectItem>
                       <SelectItem value='passive'>静默（passive）</SelectItem>
                     </SelectContent>
                   </Select>
@@ -323,7 +336,10 @@ export function BarkNotificationForm() {
                 <FormItem className='flex items-center justify-between'>
                   <FormLabel>启用下载推送</FormLabel>
                   <FormControl>
-                    <Switch checked={field.value} onCheckedChange={field.onChange} />
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
                   </FormControl>
                 </FormItem>
               )}
@@ -339,7 +355,9 @@ export function BarkNotificationForm() {
                       type='button'
                       variant='outline'
                       size='sm'
-                      onClick={() => handleResetTemplate('template', '下载开始模板')}
+                      onClick={() =>
+                        handleResetTemplate('template', '下载开始模板')
+                      }
                     >
                       <RotateCcw className='h-4 w-4' />
                       重置默认模板
@@ -369,7 +387,10 @@ export function BarkNotificationForm() {
                 <FormItem className='flex items-center justify-between'>
                   <FormLabel>启用影片订阅推送</FormLabel>
                   <FormControl>
-                    <Switch checked={field.value} onCheckedChange={field.onChange} />
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
                   </FormControl>
                 </FormItem>
               )}
@@ -386,7 +407,10 @@ export function BarkNotificationForm() {
                       variant='outline'
                       size='sm'
                       onClick={() =>
-                        handleResetTemplate('movie_subscribe_template', '影片订阅模板')
+                        handleResetTemplate(
+                          'movie_subscribe_template',
+                          '影片订阅模板'
+                        )
                       }
                     >
                       <RotateCcw className='h-4 w-4' />
@@ -417,7 +441,10 @@ export function BarkNotificationForm() {
                 <FormItem className='flex items-center justify-between'>
                   <FormLabel>启用订阅完成推送</FormLabel>
                   <FormControl>
-                    <Switch checked={field.value} onCheckedChange={field.onChange} />
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
                   </FormControl>
                 </FormItem>
               )}
@@ -436,7 +463,7 @@ export function BarkNotificationForm() {
                       onClick={() =>
                         handleResetTemplate(
                           'subscribe_completed_template',
-                          '订阅完成模板',
+                          '订阅完成模板'
                         )
                       }
                     >
@@ -468,7 +495,10 @@ export function BarkNotificationForm() {
                 <FormItem className='flex items-center justify-between'>
                   <FormLabel>启用演员订阅推送</FormLabel>
                   <FormControl>
-                    <Switch checked={field.value} onCheckedChange={field.onChange} />
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
                   </FormControl>
                 </FormItem>
               )}
@@ -485,7 +515,10 @@ export function BarkNotificationForm() {
                       variant='outline'
                       size='sm'
                       onClick={() =>
-                        handleResetTemplate('cast_subscribe_template', '演员订阅模板')
+                        handleResetTemplate(
+                          'cast_subscribe_template',
+                          '演员订阅模板'
+                        )
                       }
                     >
                       <RotateCcw className='h-4 w-4' />
@@ -506,7 +539,7 @@ export function BarkNotificationForm() {
           </Button>
         </div>
 
-        <div className='hidden lg:block lg:sticky lg:top-4 lg:h-[calc(100vh-5rem)] lg:overflow-hidden'>
+        <div className='hidden lg:sticky lg:top-4 lg:block lg:h-[calc(100vh-5rem)] lg:overflow-hidden'>
           <NotificationTemplateDocsPanel eventName={activeTemplateDoc} />
         </div>
       </form>

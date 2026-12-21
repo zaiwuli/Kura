@@ -4,6 +4,7 @@ import { Mountain } from 'lucide-react'
 import { flattenSectionTotals, getCategories } from '@/api/article.ts'
 import { getConfig } from '@/api/config.ts'
 import { getDownloadState } from '@/api/download-log.ts'
+import { useUIStore } from '@/stores/ui-store'
 import { Card, CardContent } from '@/components/ui/card.tsx'
 import { ConfigDrawer } from '@/components/config-drawer'
 import { ContentTitle } from '@/components/content-title.tsx'
@@ -13,7 +14,6 @@ import { Main } from '@/components/layout/main'
 import { Search } from '@/components/search'
 import { ServerLogDialog } from '@/components/server-log-dialog.tsx'
 import { ThemeSwitch } from '@/components/theme-switch'
-import { useUIStore } from '@/stores/ui-store'
 import { CategoryCards } from '@/features/dashboard/components/category-cards.tsx'
 import { DashboardConfigSheet } from '@/features/dashboard/components/dashboard-config-sheet.tsx'
 import { DownloadDashboard } from '@/features/dashboard/components/download-state.tsx'
@@ -70,7 +70,10 @@ export function Dashboard() {
     enabled: showSummaryCards || showCategoryCards,
   })
 
-  const data = useMemo(() => flattenSectionTotals(categoryTree ?? []), [categoryTree])
+  const data = useMemo(
+    () => flattenSectionTotals(categoryTree ?? []),
+    [categoryTree]
+  )
 
   const { data: state } = useQuery({
     queryKey: ['downloadState'],

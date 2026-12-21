@@ -1,5 +1,6 @@
 import { Outlet } from '@tanstack/react-router'
 import { ArrowDown01, Heart, ListFilterPlus, Star } from 'lucide-react'
+import { useUIStore } from '@/stores/ui-store'
 import { ConfigDrawer } from '@/components/config-drawer.tsx'
 import { ContentTitle } from '@/components/content-title.tsx'
 import { ImageModeSwitch } from '@/components/image-mode-switch.tsx'
@@ -9,7 +10,6 @@ import { Search } from '@/components/search.tsx'
 import { ServerLogDialog } from '@/components/server-log-dialog.tsx'
 import { ThemeSwitch } from '@/components/theme-switch.tsx'
 import { TopNav } from '@/features/settings/components/top-nav.tsx'
-import { useUIStore } from '@/stores/ui-store'
 
 const fantasyNavItems = [
   {
@@ -49,7 +49,8 @@ const simpleNavItems = [
 
 export function SubConfig() {
   const routeNamingMode = useUIStore((state) => state.routeNamingMode)
-  const navItems = routeNamingMode === 'simple' ? simpleNavItems : fantasyNavItems
+  const navItems =
+    routeNamingMode === 'simple' ? simpleNavItems : fantasyNavItems
 
   return (
     <>

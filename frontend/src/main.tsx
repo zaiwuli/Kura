@@ -8,9 +8,10 @@ import {
 } from '@tanstack/react-query'
 import { RouterProvider, createRouter } from '@tanstack/react-router'
 import { toast } from 'sonner'
-
 import { useAuthStore } from '@/stores/auth-store'
 import { handleServerError } from '@/lib/handle-server-error'
+import { ImageModeProvider } from '@/context/image-mode-provider.tsx'
+import { PwaUpdatePrompt } from '@/components/pwa-update-prompt.tsx'
 import { DirectionProvider } from './context/direction-provider'
 import { FontProvider } from './context/font-provider'
 import { ThemeProvider } from './context/theme-provider'
@@ -18,8 +19,6 @@ import { ThemeProvider } from './context/theme-provider'
 import { routeTree } from './routeTree.gen'
 // Styles
 import './styles/index.css'
-import { ImageModeProvider } from '@/context/image-mode-provider.tsx'
-import { PwaUpdatePrompt } from '@/components/pwa-update-prompt.tsx'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -82,14 +81,12 @@ const router = createRouter({
   defaultPreloadStaleTime: 0,
 })
 
-
 // Register the router instance for type safety
 declare module '@tanstack/react-router' {
   interface Register {
     router: typeof router
   }
 }
-
 
 // Render the app
 const rootElement = document.getElementById('root')!

@@ -1,6 +1,6 @@
 import { useNavigate, useRouter } from '@tanstack/react-router'
-import { Button } from '@/components/ui/button'
 import { useUIStore } from '@/stores/ui-store'
+import { Button } from '@/components/ui/button'
 
 export function UnauthorisedError() {
   const navigate = useNavigate()

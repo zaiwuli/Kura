@@ -11,23 +11,18 @@
 
 from __future__ import annotations
 
-import json
 import os
 import shutil
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Optional
 
 import requests
-from sqlalchemy.orm import Session
 
 from app.core.database import session_scope
-from app.core.secret_box import decrypt_secret, is_encrypted_secret
 from app.enums import StorageEnum
-from app.models.config import Config
 from app.models.p115_extract_task import P115ExtractTask
 from app.models.p115_operation_journal import P115OperationJournal
-from app.modules.notification.manager import pushManager
 from app.modules.p115_extract.adapter.client import P115RemoteError
 from app.modules.p115_extract.adapter.gateway import P115Gateway, P115Priority, p115Gateway
 from app.modules.p115_extract.adapter.governor import P115BudgetExceededError, P115CircuitOpenError
@@ -44,90 +39,23 @@ from app.modules.p115_extract.engine.router import (
     DEFAULT_MAX_CLOUD_SIZE_GB,
     ROUTE_LOCAL_7ZZ,
 )
+from ._common import (
+    PASSWORDS_CONFIG_KEY,
+    SETTINGS_CONFIG_KEY,
+    load_passwords as _load_passwords,
+    notify as _notify,
+    read_config_json as _read_config_json,
+    record_journal as _record_journal,
+    utcnow as _utcnow,
+)
 from app.modules.p115_extract.services.cloud_flatten import flatten_output_root
 from app.modules.p115_extract.services.handoff import DEFAULT_HANDOFF_DIR, write_handoff_manifest
 from app.modules.p115_extract.services.output_cleanup import cleanup_output_dir
 from app.modules.p115_extract.services.retention import DEFAULT_DELETE_DELAY_HOURS, apply_source_retention
 from app.utils.log import logger
 
-SETTINGS_CONFIG_KEY = "P115Extract.settings"
-PASSWORDS_CONFIG_KEY = "P115Extract.passwords"
 DEFAULT_LOCAL_TEMP_DIR = "/tmp/kura-p115-extract"
 _GIB = 1024 * 1024 * 1024
-
-
-def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
-
-
-def _read_config_json(session: Session, key: str, default: Any = None) -> Any:
-    row = session.query(Config).filter(Config.key == key).first()
-    if not row or not row.content:
-        return default
-    try:
-        return json.loads(str(row.content))
-    except Exception:
-        return default
-
-
-def _load_passwords(session: Session) -> list[str]:
-    raw = _read_config_json(session, PASSWORDS_CONFIG_KEY, default={})
-    if isinstance(raw, list):
-        items = raw
-    elif isinstance(raw, dict):
-        items = raw.get("items") or []
-    else:
-        items = []
-    result: list[str] = []
-    for item in items:
-        text = str(item or "").strip()
-        if not text:
-            continue
-        if is_encrypted_secret(text):
-            try:
-                text = decrypt_secret(text)
-            except Exception:
-                continue
-        if text:
-            result.append(text)
-    return result
-
-
-def _record_journal(
-    session: Session,
-    *,
-    task_id: int,
-    op_key: str,
-    op_type: str,
-    state: str,
-    remote_ref: str = "",
-    payload: Optional[dict[str, Any]] = None,
-) -> P115OperationJournal:
-    existing = session.query(P115OperationJournal).filter(P115OperationJournal.op_key == op_key).first()
-    if existing:
-        existing.state = state
-        if remote_ref:
-            existing.remote_ref = remote_ref
-        if payload is not None:
-            existing.payload_json = json.dumps(payload, ensure_ascii=False)
-        return existing
-    entry = P115OperationJournal(
-        task_id=task_id,
-        op_key=op_key,
-        op_type=op_type,
-        state=state,
-        remote_ref=remote_ref,
-        payload_json=json.dumps(payload or {}, ensure_ascii=False),
-    )
-    session.add(entry)
-    return entry
-
-
-def _notify(title: str, message: str) -> None:
-    try:
-        pushManager.send(message=message, title=title)
-    except Exception as exc:
-        logger.warning(f"115 云解压通知发送失败 | title={title}, error={exc}")
 
 
 def stream_download_file(url: str, target_path: Path, *, timeout: int = 1800) -> int:

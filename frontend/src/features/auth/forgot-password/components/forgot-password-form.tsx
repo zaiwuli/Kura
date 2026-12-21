@@ -85,7 +85,11 @@ export function ForgotPasswordForm({
               </div>
 
               <FormControl>
-                <Input className={authFieldClassName} placeholder='输入或生成口令' {...field} />
+                <Input
+                  className={authFieldClassName}
+                  placeholder='输入或生成口令'
+                  {...field}
+                />
               </FormControl>
               <FormMessage className='text-xs' />
             </FormItem>

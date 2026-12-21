@@ -1,6 +1,6 @@
 import { Layers } from 'lucide-react'
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import type { Section } from '@/api/article.ts'
+import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 
 const COLOR_THEMES = [
   'from-blue-500/10 to-blue-500/30',
@@ -20,26 +20,22 @@ const COLOR_THEMES = [
 
 export function CategoryCards({ data }: { data: Section[] }) {
   return (
-    <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 2xl:grid-cols-8">
+    <div className='grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 2xl:grid-cols-8'>
       {data.map((cat, index) => {
         const color = COLOR_THEMES[index % COLOR_THEMES.length]
 
         return (
           <Card
             key={cat.name}
-            className={`
-              backdrop-blur-2xl
-              bg-gradient-to-br ${color}
-              transition hover:shadow-lg
-            `}
+            className={`bg-gradient-to-br backdrop-blur-2xl ${color} transition hover:shadow-lg`}
           >
-            <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle className="text-sm">{cat.name}</CardTitle>
-              <Layers className="h-4 w-4 text-muted-foreground" />
+            <CardHeader className='flex flex-row items-center justify-between'>
+              <CardTitle className='text-sm'>{cat.name}</CardTitle>
+              <Layers className='h-4 w-4 text-muted-foreground' />
             </CardHeader>
 
             <CardContent>
-              <div className="text-2xl font-semibold tabular-nums">
+              <div className='text-2xl font-semibold tabular-nums'>
                 {cat.count.toLocaleString()}
               </div>
             </CardContent>

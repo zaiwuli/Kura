@@ -6,13 +6,15 @@ from typing import Any
 from sqlalchemy import any_, exists, func, or_
 from sqlalchemy.orm import Session
 
+from app.api.services.common import _build_cast_map
 from app.enums import SubscribeStatus
 from app.models import Article, Cast, CastSubscribe, Filter, GeneralSubscribe, Movie, Priority, Subscribe
 from app.utils.movie_number import extract_movie_numbers
 from app.modules.mediaserver import mediaServerManager
 from app.modules.notification.manager import pushManager
 from app.api.services.subscribe_preference_service import get_subscribe_preference_config
-from app.schemas.response import success
+from app.schemas.response import paginated, success
+from app.utils import format_date as _format_date, format_datetime as _format_datetime
 from app.utils.db_lock import acquire_subscribe_write_lock
 from app.utils.log import logger
 from app.schemas.subscribe import (
@@ -31,18 +33,6 @@ from app.schemas.subscribe import (
 
 def _value_or_none(value: Any) -> Any:
     return None if value is None else value
-
-
-def _format_date(value):
-    if hasattr(value, 'strftime'):
-        return value.strftime('%Y-%m-%d')
-    return ''
-
-
-def _format_datetime(value):
-    if hasattr(value, 'strftime'):
-        return value.strftime('%Y-%m-%d %H:%M:%S')
-    return ''
 
 
 def _join_values(values):
@@ -1013,7 +1003,7 @@ def _build_movie_items(result, db: Session):
         data.pop('_sa_instance_state', None)
         data['subscribe_id'] = sub.id
         data['status'] = sub.status
-        data['subscribe_time'] = sub.create_time.strftime('%Y-%m-%d %H:%M:%S') if sub.create_time else ''
+        data['subscribe_time'] = _format_datetime(sub.create_time)
         data['filter_id'] = sub.filter_id
         data['priority_id'] = sub.priority_id
         data['pre_download_enabled'] = bool(sub.pre_download_enabled)
@@ -1022,47 +1012,7 @@ def _build_movie_items(result, db: Session):
             cast_ids.update(movie.casts)
         items.append(data)
 
-    cast_map = {}
-    if cast_ids:
-        casts = db.query(Cast).filter(Cast.id.in_(cast_ids)).all()
-        cast_subscribes = (
-            db.query(CastSubscribe)
-            .filter(CastSubscribe.cast_id.in_(cast_ids), CastSubscribe.status.in_(['active', 'paused']))
-            .order_by(CastSubscribe.id.desc())
-            .all()
-        )
-        subscribe_map = {}
-        for subscribe in cast_subscribes:
-            subscribe_map.setdefault(
-                subscribe.cast_id,
-                {
-                    'id': subscribe.id,
-                    'cast_id': subscribe.cast_id,
-                    'status': subscribe.status,
-                    'max_coactors': subscribe.max_coactors,
-                    'max_page': subscribe.max_page,
-                    'replace_max_page': subscribe.replace_max_page,
-                    'is_single': bool(subscribe.is_single),
-                    'earliest_release_date': subscribe.earliest_release_date.isoformat() if subscribe.earliest_release_date else None,
-                    'exclude_vr': bool(subscribe.exclude_vr),
-                    'filter_id': subscribe.filter_id,
-                    'priority_id': subscribe.priority_id,
-                    'create_time': subscribe.create_time.strftime('%Y-%m-%d %H:%M:%S') if subscribe.create_time else '',
-                },
-            )
-
-        cast_map = {
-            c.id: {
-                'id': c.id,
-                'name': c.name,
-                'cn_name': c.cn_name,
-                'avatar': c.avatar,
-                'photo': c.photo,
-                'former_name': c.former_name or [],
-                'subscribe': subscribe_map.get(c.id),
-            }
-            for c in casts
-        }
+    cast_map = _build_cast_map(db, cast_ids)
 
     for movie in items:
         movie['casts'] = [cast_map[cid] for cid in (movie.get('casts') or []) if cid in cast_map]
@@ -1312,13 +1262,7 @@ def list_subscribe(param: SubscribePageParam, db: Session):
     result = query.offset(offset).limit(param.page_size).all()
     items = _build_movie_items(result, db)
 
-    return success({
-        'page': param.page,
-        'pageSize': param.page_size,
-        'total': total,
-        'items': items,
-        'hasMore': offset + len(result) < total,
-    })
+    return paginated(items, total, param.page, param.page_size)
 
 
 def list_general_subscribe(param: GeneralSubscribePageParam, db: Session):
@@ -1358,17 +1302,10 @@ def list_general_subscribe(param: GeneralSubscribePageParam, db: Session):
             'filter_id': general_subscribe.filter_id,
             'priority_id': general_subscribe.priority_id,
             'status': general_subscribe.status,
-            'create_time': general_subscribe.create_time.strftime(
-                '%Y-%m-%d %H:%M:%S') if general_subscribe.create_time else '',
+            'create_time': _format_datetime(general_subscribe.create_time),
         })
 
-    return success({
-        'page': param.page,
-        'pageSize': param.page_size,
-        'total': total,
-        'items': items,
-        'hasMore': offset + len(rows) < total,
-    })
+    return paginated(items, total, param.page, param.page_size)
 
 
 def list_cast_subscribe(param: CastSubscribePageParam, db: Session):
@@ -1406,15 +1343,8 @@ def list_cast_subscribe(param: CastSubscribePageParam, db: Session):
                 'exclude_vr': bool(cast_subscribe.exclude_vr),
                 'filter_id': cast_subscribe.filter_id,
                 'priority_id': cast_subscribe.priority_id,
-                'create_time': cast_subscribe.create_time.strftime(
-                    '%Y-%m-%d %H:%M:%S') if cast_subscribe.create_time else '',
+                'create_time': _format_datetime(cast_subscribe.create_time),
             },
         })
 
-    return success({
-        'page': param.page,
-        'pageSize': param.page_size,
-        'total': total,
-        'items': items,
-        'hasMore': offset + len(rows) < total,
-    })
+    return paginated(items, total, param.page, param.page_size)

@@ -60,7 +60,7 @@ function DialogContent({
       <DialogOverlay />
       <div
         className={cn(
-          'fixed inset-0 z-50 flex items-center justify-center pointer-events-none',
+          'pointer-events-none fixed inset-0 z-50 flex items-center justify-center',
           fullScreen
             ? 'p-0'
             : 'px-2 pt-[calc(env(safe-area-inset-top,0px)+4.5rem)] pb-[calc(var(--mobile-bottom-nav-offset,0px)+0.75rem)] sm:px-4 sm:py-4'

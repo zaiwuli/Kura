@@ -5,7 +5,8 @@ export interface ArgRule {
   key: string
   required?: boolean
   require?: boolean
-  type: 'string' | 'number' | 'select' | 'multi-select' | 'boolean' | 'directory'
+  type:
+    'string' | 'number' | 'select' | 'multi-select' | 'boolean' | 'directory'
   options?: { label: string; value: string }[]
   description?: string
   placeholder?: string
@@ -96,7 +97,10 @@ export function deleteTask(task_id: number) {
 }
 
 export function runTask(task_id: number) {
-  return request<{ running: boolean; task_id: number }>({ url: `/tasks/run/${task_id}`, method: 'get' })
+  return request<{ running: boolean; task_id: number }>({
+    url: `/tasks/run/${task_id}`,
+    method: 'get',
+  })
 }
 
 export function getRunningTasks() {

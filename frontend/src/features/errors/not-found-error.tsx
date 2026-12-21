@@ -1,6 +1,6 @@
 import { useNavigate, useRouter } from '@tanstack/react-router'
-import { Button } from '@/components/ui/button'
 import { useUIStore } from '@/stores/ui-store'
+import { Button } from '@/components/ui/button'
 
 export function NotFoundError() {
   const navigate = useNavigate()
@@ -17,9 +17,7 @@ export function NotFoundError() {
         </span>
         <p className='text-center text-muted-foreground'>
           {isSimple ? (
-            <>
-              您访问的页面不存在或已被移除。
-            </>
+            <>您访问的页面不存在或已被移除。</>
           ) : (
             <>
               你所寻之处，或已湮灭于时空裂隙。

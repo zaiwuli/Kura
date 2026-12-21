@@ -1,5 +1,9 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import { Loader2, ArrowUp } from 'lucide-react'
 import { toast } from 'sonner'
 import {
@@ -10,14 +14,15 @@ import {
   getArticles,
   getCategories,
 } from '@/api/article.ts'
-import { getCookie } from '@/lib/cookies.ts'
 import { useUIStore } from '@/stores/ui-store'
+import { getCookie } from '@/lib/cookies.ts'
 import { useSearch } from '@/context/search-provider.tsx'
 import { useDebounce } from '@/hooks/use-debounce.tsx'
 import { ImagePreview } from '@/components/image-preview.tsx'
 import { ArticleCard } from '@/features/articles/components/article-card.tsx'
 import { DownloaderDialog } from '@/features/articles/components/downloader-dialog.tsx'
 import { FilterBar } from '@/features/articles/components/filter-bar.tsx'
+import { filterValidArticleImages } from '@/features/articles/lib/image-url.ts'
 import {
   DOWNLOAD_PREF_KEY,
   evaluateQuickPushFallback,
@@ -25,7 +30,6 @@ import {
   releasePushLock,
   tryAcquirePushLock,
 } from '@/features/articles/lib/quick-push.ts'
-import { filterValidArticleImages } from '@/features/articles/lib/image-url.ts'
 import { parseSearchTerms } from '@/features/articles/lib/search-utils.ts'
 
 export function ArticlesMobile() {
@@ -39,7 +43,9 @@ export function ArticlesMobile() {
   const [previewImages, setPreviewImages] = useState<string[]>([])
   const [imgPreviewOpen, setImgPreviewOpen] = useState(false)
   const [alt, setAlt] = useState('')
-  const [previewArticleIndex, setPreviewArticleIndex] = useState<number | null>(null)
+  const [previewArticleIndex, setPreviewArticleIndex] = useState<number | null>(
+    null
+  )
   const [pendingPreviewNextFetch, setPendingPreviewNextFetch] = useState(false)
   const [showBackToTop, setShowBackToTop] = useState(false)
   const debouncedKeyword = useDebounce(keyword, 300)
@@ -99,7 +105,10 @@ export function ArticlesMobile() {
     staleTime: 5 * 60 * 1000,
   })
 
-  const categories = useMemo(() => flattenSectionsByWebsite(categoryTree ?? []), [categoryTree])
+  const categories = useMemo(
+    () => flattenSectionsByWebsite(categoryTree ?? []),
+    [categoryTree]
+  )
 
   // 监听滚动显示/隐藏回到顶部按钮
   useEffect(() => {
@@ -192,7 +201,12 @@ export function ArticlesMobile() {
   }
 
   const openPreview = (article: Article, index: number) => {
-    setPreviewImages(filterValidArticleImages(article.img_list, import.meta.env.VITE_API_BASE_URL))
+    setPreviewImages(
+      filterValidArticleImages(
+        article.img_list,
+        import.meta.env.VITE_API_BASE_URL
+      )
+    )
     setAlt(article.title)
     setPreviewArticleIndex(index)
     setImgPreviewOpen(true)
@@ -206,19 +220,27 @@ export function ArticlesMobile() {
     setPendingPreviewNextFetch(false)
   }
 
-  const switchPreviewArticle = useCallback((nextIndex: number) => {
-    const article = articles[nextIndex]
-    if (!article) {
-      return
-    }
-    setPreviewImages(filterValidArticleImages(article.img_list, import.meta.env.VITE_API_BASE_URL))
-    setAlt(article.title)
-    setPreviewArticleIndex(nextIndex)
-    const card = cardRefs.current[nextIndex]
-    if (card) {
-      card.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
-    }
-  }, [articles])
+  const switchPreviewArticle = useCallback(
+    (nextIndex: number) => {
+      const article = articles[nextIndex]
+      if (!article) {
+        return
+      }
+      setPreviewImages(
+        filterValidArticleImages(
+          article.img_list,
+          import.meta.env.VITE_API_BASE_URL
+        )
+      )
+      setAlt(article.title)
+      setPreviewArticleIndex(nextIndex)
+      const card = cardRefs.current[nextIndex]
+      if (card) {
+        card.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+      }
+    },
+    [articles]
+  )
 
   useEffect(() => {
     if (!pendingPreviewNextFetch || isFetchingNextPage) {
@@ -236,7 +258,13 @@ export function ArticlesMobile() {
     }
 
     setPendingPreviewNextFetch(false)
-  }, [articles, isFetchingNextPage, pendingPreviewNextFetch, previewArticleIndex, switchPreviewArticle])
+  }, [
+    articles,
+    isFetchingNextPage,
+    pendingPreviewNextFetch,
+    previewArticleIndex,
+    switchPreviewArticle,
+  ])
 
   const goToPrevPreviewArticle = () => {
     if (previewArticleIndex === null || previewArticleIndex <= 0) {
@@ -263,14 +291,18 @@ export function ArticlesMobile() {
     await fetchNextPage()
   }
 
-  const hasPrevPreviewArticle = previewArticleIndex !== null && previewArticleIndex > 0
+  const hasPrevPreviewArticle =
+    previewArticleIndex !== null && previewArticleIndex > 0
   const hasNextPreviewArticle =
     previewArticleIndex !== null &&
-    (previewArticleIndex < articles.length - 1 || hasNextPage || pendingPreviewNextFetch)
-  const isSwitchingPreviewArticle = isFetchingNextPage && pendingPreviewNextFetch
+    (previewArticleIndex < articles.length - 1 ||
+      hasNextPage ||
+      pendingPreviewNextFetch)
+  const isSwitchingPreviewArticle =
+    isFetchingNextPage && pendingPreviewNextFetch
 
   return (
-    <div className='flex flex-col overflow-hidden -mx-4  md:mx-0 md:w-full'>
+    <div className='-mx-4 flex flex-col overflow-hidden md:mx-0 md:w-full'>
       <div className='shrink-0'>
         <FilterBar
           value={filter}
@@ -278,10 +310,19 @@ export function ArticlesMobile() {
           onChange={(v) => setFilter(v)}
         />
       </div>
-      <div ref={scrollContainerRef} className='flex-1 overflow-auto scrollbar-hide' data-main-scroll-container>
+      <div
+        ref={scrollContainerRef}
+        className='scrollbar-hide flex-1 overflow-auto'
+        data-main-scroll-container
+      >
         <div className='grid gap-2'>
           {articles.map((article, index) => (
-            <div key={article.id} ref={(el) => { cardRefs.current[index] = el }}>
+            <div
+              key={article.id}
+              ref={(el) => {
+                cardRefs.current[index] = el
+              }}
+            >
               <ArticleCard
                 article={article}
                 quickPushMode={quickPushMode}
@@ -339,7 +380,7 @@ export function ArticlesMobile() {
 
       {/* 回到顶部按钮 */}
       <button
-        className={`fixed bottom-[calc(90px+env(safe-area-inset-bottom))] right-4 z-40 flex h-11 w-11 items-center justify-center rounded-full bg-linear-to-br from-primary/90 to-primary shadow-lg backdrop-blur-sm transition-all duration-300 hover:scale-110 hover:shadow-xl active:scale-95 ${
+        className={`fixed right-4 bottom-[calc(90px+env(safe-area-inset-bottom))] z-40 flex h-11 w-11 items-center justify-center rounded-full bg-linear-to-br from-primary/90 to-primary shadow-lg backdrop-blur-sm transition-all duration-300 hover:scale-110 hover:shadow-xl active:scale-95 ${
           showBackToTop
             ? 'translate-y-0 opacity-100'
             : 'pointer-events-none translate-y-16 opacity-0'

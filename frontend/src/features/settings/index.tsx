@@ -9,6 +9,7 @@ import {
   Settings2,
   UserPen,
 } from 'lucide-react'
+import { useUIStore } from '@/stores/ui-store'
 import { ConfigDrawer } from '@/components/config-drawer'
 import { ContentTitle } from '@/components/content-title.tsx'
 import { ImageModeSwitch } from '@/components/image-mode-switch.tsx'
@@ -18,7 +19,6 @@ import { Search } from '@/components/search'
 import { ServerLogDialog } from '@/components/server-log-dialog.tsx'
 import { ThemeSwitch } from '@/components/theme-switch'
 import { TopNav } from '@/features/settings/components/top-nav.tsx'
-import { useUIStore } from '@/stores/ui-store'
 
 const fantasyNavItems = [
   {
@@ -98,7 +98,8 @@ const simpleNavItems = [
 
 export function Settings() {
   const routeNamingMode = useUIStore((state) => state.routeNamingMode)
-  const navItems = routeNamingMode === 'simple' ? simpleNavItems : fantasyNavItems
+  const navItems =
+    routeNamingMode === 'simple' ? simpleNavItems : fantasyNavItems
 
   return (
     <>

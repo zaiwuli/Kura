@@ -4,7 +4,6 @@ type User = {
   name: string
 }
 
-
 type BaseNavItem = {
   title: string
   badge?: string

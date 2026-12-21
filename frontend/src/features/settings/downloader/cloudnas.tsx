@@ -31,7 +31,7 @@ const cloudNasSchema = z.object({
 })
 
 type downloadValues = z.infer<typeof cloudNasSchema>
-const defaultValues= {
+const defaultValues = {
   url: '',
   token: '',
   save_paths: [],
@@ -133,7 +133,7 @@ export function CloudNas({ downloaderId }: { downloaderId: string }) {
             保存配置
           </Button>
           <ConfirmButton
-            title="确认删除该配置"
+            title='确认删除该配置'
             variant='destructive'
             triggerText={<Trash2 className='h-4 w-4' />}
             onConfirm={handleDeleteConfig}

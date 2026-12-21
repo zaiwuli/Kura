@@ -32,10 +32,30 @@ export function IconMobileSidebar(props: SVGProps<SVGSVGElement>) {
       />
       <g stroke='#fff' strokeLinecap='round' strokeMiterlimit={10}>
         <circle cx={14.2} cy={13.2} r={1.85} fill='#fff' opacity={0.88} />
-        <path fill='none' opacity={0.84} strokeWidth='1.8px' d='M18.3 12.2L25 12.2' />
-        <path fill='none' opacity={0.66} strokeWidth='1.8px' d='M13.1 19.6L24.9 19.6' />
-        <path fill='none' opacity={0.52} strokeWidth='1.8px' d='M13.1 24.4L22.9 24.4' />
-        <path fill='none' opacity={0.58} strokeWidth='1.8px' d='M13.1 29.1L21.5 29.1' />
+        <path
+          fill='none'
+          opacity={0.84}
+          strokeWidth='1.8px'
+          d='M18.3 12.2L25 12.2'
+        />
+        <path
+          fill='none'
+          opacity={0.66}
+          strokeWidth='1.8px'
+          d='M13.1 19.6L24.9 19.6'
+        />
+        <path
+          fill='none'
+          opacity={0.52}
+          strokeWidth='1.8px'
+          d='M13.1 24.4L22.9 24.4'
+        />
+        <path
+          fill='none'
+          opacity={0.58}
+          strokeWidth='1.8px'
+          d='M13.1 29.1L21.5 29.1'
+        />
       </g>
       <path
         d='M37.2 14.4h20.3c.74 0 1.34.6 1.34 1.34s-.6 1.34-1.34 1.34H37.2c-.74 0-1.34-.6-1.34-1.34s.6-1.34 1.34-1.34z'

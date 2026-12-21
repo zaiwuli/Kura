@@ -1,7 +1,6 @@
 import React from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { ArrowRight, ChevronRight, Palette } from 'lucide-react'
-import { KURA_THEMES } from '@/lib/kura-themes'
+import { ArrowRight, ChevronRight, Laptop, Moon, Sun } from 'lucide-react'
 import { useSearch } from '@/context/search-provider'
 import { useTheme } from '@/context/theme-provider'
 import {
@@ -81,16 +80,18 @@ export function CommandMenu() {
             </CommandGroup>
           ))}
           <CommandSeparator />
-          <CommandGroup heading='国风主题'>
-            {KURA_THEMES.map((item) => (
-              <CommandItem
-                key={item.id}
-                onSelect={() => runCommand(() => setTheme(item.id))}
-              >
-                <Palette className='size-4' />
-                <span>{item.name}</span>
-              </CommandItem>
-            ))}
+          <CommandGroup heading='Theme'>
+            <CommandItem onSelect={() => runCommand(() => setTheme('light'))}>
+              <Sun /> <span>Light</span>
+            </CommandItem>
+            <CommandItem onSelect={() => runCommand(() => setTheme('dark'))}>
+              <Moon className='scale-90' />
+              <span>Dark</span>
+            </CommandItem>
+            <CommandItem onSelect={() => runCommand(() => setTheme('system'))}>
+              <Laptop />
+              <span>System</span>
+            </CommandItem>
           </CommandGroup>
         </ScrollArea>
       </CommandList>

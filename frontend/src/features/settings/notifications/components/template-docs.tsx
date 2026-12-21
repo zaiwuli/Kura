@@ -9,10 +9,7 @@ import {
 } from '@/components/ui/card.tsx'
 
 export type NotificationTemplateEventName =
-  | 'download'
-  | 'movie_subscribe'
-  | 'subscribe_completed'
-  | 'cast_subscribe'
+  'download' | 'movie_subscribe' | 'subscribe_completed' | 'cast_subscribe'
 
 export const downloadTemplate = `🚀 下载开始
 

@@ -5,6 +5,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import { AuthLayout } from '../auth-layout'
 import {
   authCardClassName,
   authCardContentClassName,
@@ -12,7 +13,6 @@ import {
   authCardHeaderClassName,
   authCardTitleClassName,
 } from '../auth-ui'
-import { AuthLayout } from '../auth-layout'
 import { SignUpForm } from './components/sign-up-form'
 
 export function SignUp() {

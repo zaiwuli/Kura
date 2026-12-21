@@ -1,7 +1,4 @@
-import {
-  ChevronsUpDown,
-  LogOut,
-} from 'lucide-react'
+import { ChevronsUpDown, LogOut } from 'lucide-react'
 import useDialogState from '@/hooks/use-dialog-state'
 import {
   DropdownMenu,
@@ -54,7 +51,7 @@ export function NavUser({ user }: NavUserProps) {
                 onClick={() => setOpen(true)}
               >
                 <LogOut />
-               登出
+                登出
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

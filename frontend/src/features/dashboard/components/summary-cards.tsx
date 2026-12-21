@@ -1,6 +1,6 @@
 import { Database, Layers, Sparkles } from 'lucide-react'
-import { Card, CardContent } from '@/components/ui/card.tsx'
 import type { Section } from '@/api/article.ts'
+import { Card, CardContent } from '@/components/ui/card.tsx'
 
 /** 修炼等级阈值定义（累计资源） */
 const REALM_LEVELS = [
@@ -33,17 +33,17 @@ export function SummaryCards({ data }: { data: Section[] }) {
   const realm = getRealm(total)
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div className='grid grid-cols-1 gap-6 lg:grid-cols-3'>
       {/* 分类数 */}
-      <Card className="relative overflow-hidden bg-gradient-to-br from-primary/10 via-background to-background border-primary/20">
-        <div className="absolute -right-8 -top-8 h-32 w-32 rounded-full bg-primary/10 blur-2xl" />
-        <CardContent className="flex items-center gap-4 p-6">
-          <div className="rounded-xl bg-primary/15 p-3">
-            <Layers className="h-6 w-6 text-primary" />
+      <Card className='relative overflow-hidden border-primary/20 bg-gradient-to-br from-primary/10 via-background to-background'>
+        <div className='absolute -top-8 -right-8 h-32 w-32 rounded-full bg-primary/10 blur-2xl' />
+        <CardContent className='flex items-center gap-4 p-6'>
+          <div className='rounded-xl bg-primary/15 p-3'>
+            <Layers className='h-6 w-6 text-primary' />
           </div>
           <div>
-            <div className="text-sm text-muted-foreground">天地属性</div>
-            <div className="text-3xl font-bold tracking-tight">
+            <div className='text-sm text-muted-foreground'>天地属性</div>
+            <div className='text-3xl font-bold tracking-tight'>
               {data.length}
             </div>
           </div>
@@ -51,15 +51,15 @@ export function SummaryCards({ data }: { data: Section[] }) {
       </Card>
 
       {/* 总资源数 */}
-      <Card className="relative overflow-hidden bg-gradient-to-br from-emerald-500/10 via-background to-background border-emerald-500/20">
-        <div className="absolute -right-8 -top-8 h-32 w-32 rounded-full bg-emerald-500/10 blur-2xl" />
-        <CardContent className="flex items-center gap-4 p-6">
-          <div className="rounded-xl bg-emerald-500/15 p-3">
-            <Database className="h-6 w-6 text-emerald-500" />
+      <Card className='relative overflow-hidden border-emerald-500/20 bg-gradient-to-br from-emerald-500/10 via-background to-background'>
+        <div className='absolute -top-8 -right-8 h-32 w-32 rounded-full bg-emerald-500/10 blur-2xl' />
+        <CardContent className='flex items-center gap-4 p-6'>
+          <div className='rounded-xl bg-emerald-500/15 p-3'>
+            <Database className='h-6 w-6 text-emerald-500' />
           </div>
           <div>
-            <div className="text-sm text-muted-foreground">灵力总数</div>
-            <div className="text-3xl font-bold tracking-tight tabular-nums">
+            <div className='text-sm text-muted-foreground'>灵力总数</div>
+            <div className='text-3xl font-bold tracking-tight tabular-nums'>
               {total.toLocaleString()}
             </div>
           </div>
@@ -67,26 +67,25 @@ export function SummaryCards({ data }: { data: Section[] }) {
       </Card>
 
       {/* 当前修炼等级 */}
-      <Card className="relative overflow-hidden bg-gradient-to-br from-purple-500/10 via-background to-background border-purple-500/20">
-        <div className="absolute -right-8 -top-8 h-32 w-32 rounded-full bg-purple-500/10 blur-2xl" />
-        <CardContent className="flex items-center gap-4 p-6">
-          <div className="rounded-xl bg-purple-500/15 p-3">
-            <Sparkles className="h-6 w-6 text-purple-500" />
+      <Card className='relative overflow-hidden border-purple-500/20 bg-gradient-to-br from-purple-500/10 via-background to-background'>
+        <div className='absolute -top-8 -right-8 h-32 w-32 rounded-full bg-purple-500/10 blur-2xl' />
+        <CardContent className='flex items-center gap-4 p-6'>
+          <div className='rounded-xl bg-purple-500/15 p-3'>
+            <Sparkles className='h-6 w-6 text-purple-500' />
           </div>
           <div>
-            <div className="text-sm text-muted-foreground">
-              此方天地
-            </div>
-            <div className="text-2xl font-bold tracking-tight">
+            <div className='text-sm text-muted-foreground'>此方天地</div>
+            <div className='text-2xl font-bold tracking-tight'>
               {realm.current.name}
             </div>
 
             {realm.next && (
-              <div className="mt-1 text-xs text-muted-foreground">
+              <div className='mt-1 text-xs text-muted-foreground'>
                 距离 {realm.next.name} 还需{' '}
-                <span className="tabular-nums">
+                <span className='tabular-nums'>
                   {(realm.next.threshold - total).toLocaleString()}
-                </span> 灵力
+                </span>{' '}
+                灵力
               </div>
             )}
           </div>

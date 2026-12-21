@@ -90,10 +90,17 @@ export function UserAuthForm({
             <FormItem className='relative gap-2.5'>
               <FormLabel className={authLabelClassName}>用户名</FormLabel>
               <FormControl>
-                <Input className={authFieldClassName} placeholder='请输入用户名' {...field} />
+                <Input
+                  className={authFieldClassName}
+                  placeholder='请输入用户名'
+                  {...field}
+                />
               </FormControl>
               <FormMessage className='text-xs' />
-              <Link to='/sign-up' className={cn(authLinkClassName, 'absolute end-0 top-0')}>
+              <Link
+                to='/sign-up'
+                className={cn(authLinkClassName, 'absolute end-0 top-0')}
+              >
                 首次登录?
               </Link>
             </FormItem>
@@ -106,10 +113,17 @@ export function UserAuthForm({
             <FormItem className='relative gap-2.5'>
               <FormLabel className={authLabelClassName}>密码</FormLabel>
               <FormControl>
-                <PasswordInput className={authPasswordFieldClassName} placeholder='********' {...field} />
+                <PasswordInput
+                  className={authPasswordFieldClassName}
+                  placeholder='********'
+                  {...field}
+                />
               </FormControl>
               <FormMessage className='text-xs' />
-              <Link to='/forgot-password' className={cn(authLinkClassName, 'absolute end-0 top-0')}>
+              <Link
+                to='/forgot-password'
+                className={cn(authLinkClassName, 'absolute end-0 top-0')}
+              >
                 忘记密码?
               </Link>
             </FormItem>

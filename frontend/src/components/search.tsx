@@ -13,12 +13,12 @@ export function Search({
   className = '',
   placeholder = '关键字',
 }: SearchProps) {
-  const { setOpen,keyword  } = useSearch()
+  const { setOpen, keyword } = useSearch()
   return (
     <Button
       variant='outline'
       className={cn(
-        'group relative h-8 w-full flex-1 justify-start rounded-md bg-muted/25 text-sm font-normal text-muted-foreground shadow-none hover:bg-accent md:w-40 md:pe-12 md:flex-none lg:w-52 xl:w-64',
+        'group relative h-8 w-full flex-1 justify-start rounded-md bg-muted/25 text-sm font-normal text-muted-foreground shadow-none hover:bg-accent md:w-40 md:flex-none md:pe-12 lg:w-52 xl:w-64',
         className
       )}
       onClick={() => {

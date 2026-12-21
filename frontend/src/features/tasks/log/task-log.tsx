@@ -52,7 +52,7 @@ export function TaskLogTable() {
     staleTime: 5 * 60 * 1000,
   })
   return (
-    <div className='flex h-full flex-col overflow-hidden space-y-2'>
+    <div className='flex h-full flex-col space-y-2 overflow-hidden'>
       <div className='shrink-0'>
         <Select
           value={filter.task_func}
@@ -77,7 +77,7 @@ export function TaskLogTable() {
       </div>
       <div className='flex-1 overflow-auto border' data-main-scroll-container>
         <Table>
-          <TableHeader >
+          <TableHeader>
             <TableRow>
               <TableHead>阵法名称</TableHead>
               <TableHead>阵法核心</TableHead>
@@ -120,7 +120,7 @@ export function TaskLogTable() {
                     </PopoverTrigger>
                     <PopoverContent
                       className='max-h-[400px] max-w-[600px] overflow-auto bg-background/20 backdrop-blur-lg'
-                      align="start"
+                      align='start'
                     >
                       <pre className='text-xs whitespace-pre-wrap'>
                         {JSON.stringify(
@@ -151,7 +151,8 @@ export function TaskLogTable() {
                       </span>
                     </PopoverTrigger>
                     <PopoverContent
-                      className='max-h-[400px] max-w-[600px] overflow-auto bg-background/20 backdrop-blur-lg' align="start"
+                      className='max-h-[400px] max-w-[600px] overflow-auto bg-background/20 backdrop-blur-lg'
+                      align='start'
                     >
                       <pre className='text-xs whitespace-pre-wrap'>
                         {log.error}

@@ -2,17 +2,15 @@
 import { useQuery } from '@tanstack/react-query'
 import { BarChart3, SearchIcon, UserPen, UserPlus } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, Cell, XAxis, YAxis } from 'recharts'
-import {
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent,
-} from '@/components/ui/chart.tsx'
+import type { Cast } from '@/api/cast.ts'
 import {
   getMovieFrequencyStats,
   type MovieFrequencyStatItem,
 } from '@/api/movie.ts'
-import type { Cast } from '@/api/cast.ts'
-import { LazyImage } from '@/components/lazy-image.tsx'
+import { cn } from '@/lib/utils.ts'
+import { useImageMode } from '@/context/image-mode-provider.tsx'
+import { useSearch } from '@/context/search-provider.tsx'
+import { useIsMobile } from '@/hooks/use-mobile.tsx'
 import {
   Card,
   CardContent,
@@ -20,17 +18,19 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card.tsx'
-import { Loading } from '@/components/loading.tsx'
-import { useImageMode } from '@/context/image-mode-provider.tsx'
-import { useIsMobile } from '@/hooks/use-mobile.tsx'
-import { cn } from '@/lib/utils.ts'
-import { useSearch } from '@/context/search-provider.tsx'
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+} from '@/components/ui/chart.tsx'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.tsx'
+import { LazyImage } from '@/components/lazy-image.tsx'
+import { Loading } from '@/components/loading.tsx'
 import { CastSubscribeDialog } from '@/features/rank/cast/subscribe-dialog.tsx'
 
 const BAR_COLORS = ['#f97316', '#fb7185', '#38bdf8', '#34d399', '#a78bfa']
@@ -82,7 +82,7 @@ function FrequencyList({
               <div className='min-w-0 flex-1 truncate text-sm font-medium'>
                 {item.name}
               </div>
-              <div className='shrink-0 text-sm font-semibold tabular-nums text-foreground'>
+              <div className='shrink-0 text-sm font-semibold text-foreground tabular-nums'>
                 {item.count}
               </div>
             </div>
@@ -168,7 +168,13 @@ function buildCastFromStat(item: MovieFrequencyStatItem): Cast {
   }
 }
 
-function ActorAvatar({ item, isMobile }: { item: MovieFrequencyStatItem; isMobile: boolean }) {
+function ActorAvatar({
+  item,
+  isMobile,
+}: {
+  item: MovieFrequencyStatItem
+  isMobile: boolean
+}) {
   const { mode } = useImageMode()
   const [imageError, setImageError] = useState(false)
   const canShowImage = mode !== 'hide' && item.avatar && !imageError
@@ -213,22 +219,27 @@ function ActorActionMenu({
 }) {
   const { handleSearch } = useSearch()
   const cast = buildCastFromStat(item)
-  const subscribeItem = cast.subscribe
-    ? { ...cast.subscribe, cast }
-    : null
+  const subscribeItem = cast.subscribe ? { ...cast.subscribe, cast } : null
 
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
-      <DropdownMenuContent align='start' className='w-52 bg-background/20 backdrop-blur-md'>
+      <DropdownMenuContent
+        align='start'
+        className='w-52 bg-background/20 backdrop-blur-md'
+      >
         <div className='px-2 py-1.5 text-xs font-medium text-muted-foreground'>
           {item.name}
         </div>
-        <DropdownMenuItem onClick={() => handleSearch(item.name, { target: 'articles' })}>
+        <DropdownMenuItem
+          onClick={() => handleSearch(item.name, { target: 'articles' })}
+        >
           <SearchIcon className='mr-2 h-4 w-4' />
           搜索资源库
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => handleSearch(item.name, { target: 'movie-search' })}>
+        <DropdownMenuItem
+          onClick={() => handleSearch(item.name, { target: 'movie-search' })}
+        >
           <SearchIcon className='mr-2 h-4 w-4' />
           搜索影片库
         </DropdownMenuItem>
@@ -319,7 +330,10 @@ function ActorFrequencyChart({
                               setCastDialogOpen(true)
                             }}
                           >
-                            <button type='button' className='min-w-0 max-w-full text-left'>
+                            <button
+                              type='button'
+                              className='max-w-full min-w-0 text-left'
+                            >
                               <div className='truncate text-sm font-medium hover:text-primary'>
                                 {item.subscribe ? `🎭 ${item.name}` : item.name}
                               </div>
@@ -329,7 +343,7 @@ function ActorFrequencyChart({
                             第 {index + 1} 位
                           </div>
                         </div>
-                        <div className='shrink-0 text-sm font-semibold tabular-nums text-foreground'>
+                        <div className='shrink-0 text-sm font-semibold text-foreground tabular-nums'>
                           {item.count}
                         </div>
                       </div>

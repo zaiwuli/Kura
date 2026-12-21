@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
+  filterValidArticleImages,
+  resolveArticleImageUrl,
+} from './image-url.ts'
+import {
   evaluateQuickPushFallback,
   readLastDownloadPref,
   releasePushLock,
   tryAcquirePushLock,
 } from './quick-push.ts'
-import { filterValidArticleImages, resolveArticleImageUrl } from './image-url.ts'
 import { parseSearchTerms, splitHighlightSegments } from './search-utils.ts'
 
 describe('parseSearchTerms', () => {
@@ -24,7 +27,10 @@ describe('parseSearchTerms', () => {
 
 describe('splitHighlightSegments', () => {
   it('按命中词切分文本（大小写不敏感）', () => {
-    const segs = splitHighlightSegments('SSIS-001 东京 热 经典', ['ssis-001', '东京'])
+    const segs = splitHighlightSegments('SSIS-001 东京 热 经典', [
+      'ssis-001',
+      '东京',
+    ])
     assert.deepEqual(
       segs.filter((s) => s.matched).map((s) => s.text),
       ['SSIS-001', '东京']
@@ -40,11 +46,17 @@ describe('splitHighlightSegments', () => {
 
 describe('quick-push', () => {
   it('读取上次下载偏好并校验完整性', () => {
-    assert.deepEqual(readLastDownloadPref('{"downloader":"auto","savePath":"auto"}'), {
-      downloader: 'auto',
-      savePath: 'auto',
-    })
-    assert.equal(readLastDownloadPref('{"downloader":"qb","savePath":""}'), null)
+    assert.deepEqual(
+      readLastDownloadPref('{"downloader":"auto","savePath":"auto"}'),
+      {
+        downloader: 'auto',
+        savePath: 'auto',
+      }
+    )
+    assert.equal(
+      readLastDownloadPref('{"downloader":"qb","savePath":""}'),
+      null
+    )
     assert.equal(readLastDownloadPref('invalid-json'), null)
   })
 
@@ -57,7 +69,10 @@ describe('quick-push', () => {
       true
     )
     assert.equal(
-      evaluateQuickPushFallback({ id: 1, magnet: ['magnet:?xt=urn:btih:abc'] }, null).fallback,
+      evaluateQuickPushFallback(
+        { id: 1, magnet: ['magnet:?xt=urn:btih:abc'] },
+        null
+      ).fallback,
       true
     )
     assert.equal(
@@ -81,9 +96,21 @@ describe('quick-push', () => {
 
 describe('image-url', () => {
   it('过滤 telegram 本地代理路径并补全无协议地址', () => {
-    assert.equal(resolveArticleImageUrl('/api/v1/img-proxy/telegram/abc.jpg', 'http://127.0.0.1:8001/api/v1'), null)
-    assert.equal(resolveArticleImageUrl('//cdn.example.com/a.jpg', ''), 'https://cdn.example.com/a.jpg')
-    assert.equal(resolveArticleImageUrl('   ', 'http://127.0.0.1:8001/api/v1'), null)
+    assert.equal(
+      resolveArticleImageUrl(
+        '/api/v1/img-proxy/telegram/abc.jpg',
+        'http://127.0.0.1:8001/api/v1'
+      ),
+      null
+    )
+    assert.equal(
+      resolveArticleImageUrl('//cdn.example.com/a.jpg', ''),
+      'https://cdn.example.com/a.jpg'
+    )
+    assert.equal(
+      resolveArticleImageUrl('   ', 'http://127.0.0.1:8001/api/v1'),
+      null
+    )
   })
 
   it('按 VITE_API_BASE_URL 解析绝对/同源相对代理路径', () => {

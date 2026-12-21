@@ -133,15 +133,15 @@ export function P115FolderPickerDialog({
 
         <div className='space-y-3'>
           {/* 面包屑导航 */}
-          <div className='bg-muted/50 flex flex-wrap items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs'>
+          <div className='flex flex-wrap items-center gap-1 rounded-md border bg-muted/50 px-2.5 py-1.5 text-xs'>
             {breadcrumbs.map((crumb, index) => (
               <div key={`${crumb.cid}-${index}`} className='flex items-center'>
                 {index > 0 && (
-                  <ChevronRight className='text-muted-foreground mx-0.5 h-3.5 w-3.5' />
+                  <ChevronRight className='mx-0.5 h-3.5 w-3.5 text-muted-foreground' />
                 )}
                 <button
                   type='button'
-                  className='hover:text-primary rounded px-1 py-0.5 transition-colors'
+                  className='rounded px-1 py-0.5 transition-colors hover:text-primary'
                   onClick={() => void loadFolder(crumb.cid)}
                 >
                   {crumb.name}
@@ -163,7 +163,7 @@ export function P115FolderPickerDialog({
               上级
             </Button>
             <div className='relative flex-1'>
-              <Search className='text-muted-foreground pointer-events-none absolute top-2.5 left-2.5 h-4 w-4' />
+              <Search className='pointer-events-none absolute top-2.5 left-2.5 h-4 w-4 text-muted-foreground' />
               <Input
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
@@ -180,23 +180,25 @@ export function P115FolderPickerDialog({
               onClick={() => void loadFolder(currentCid)}
               title='刷新目录'
             >
-              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+              <RefreshCw
+                className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`}
+              />
             </Button>
           </div>
 
           {/* 目录列表 */}
           <div className='max-h-72 min-h-44 overflow-y-auto rounded-md border'>
             {loading ? (
-              <div className='text-muted-foreground flex h-44 items-center justify-center gap-2 text-sm'>
+              <div className='flex h-44 items-center justify-center gap-2 text-sm text-muted-foreground'>
                 <Loader2 className='h-4 w-4 animate-spin' />
                 正在加载目录...
               </div>
             ) : errorText ? (
-              <div className='text-destructive flex h-44 items-center justify-center px-4 text-center text-sm'>
+              <div className='flex h-44 items-center justify-center px-4 text-center text-sm text-destructive'>
                 {errorText}
               </div>
             ) : filteredFolders.length === 0 ? (
-              <div className='text-muted-foreground flex h-44 items-center justify-center text-sm'>
+              <div className='flex h-44 items-center justify-center text-sm text-muted-foreground'>
                 当前目录下无匹配子目录
               </div>
             ) : (
@@ -206,11 +208,11 @@ export function P115FolderPickerDialog({
                     key={folder.fid}
                     type='button'
                     onClick={() => void loadFolder(folder.fid)}
-                    className='hover:bg-accent hover:text-accent-foreground flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors'
+                    className='flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground'
                   >
-                    <Folder className='text-primary h-4 w-4 shrink-0' />
+                    <Folder className='h-4 w-4 shrink-0 text-primary' />
                     <span className='flex-1 truncate'>{folder.name}</span>
-                    <span className='text-muted-foreground font-mono text-xs'>
+                    <span className='font-mono text-xs text-muted-foreground'>
                       {folder.fid}
                     </span>
                   </button>
@@ -221,7 +223,11 @@ export function P115FolderPickerDialog({
         </div>
 
         <DialogFooter>
-          <Button type='button' variant='outline' onClick={() => onOpenChange(false)}>
+          <Button
+            type='button'
+            variant='outline'
+            onClick={() => onOpenChange(false)}
+          >
             取消
           </Button>
           <Button type='button' onClick={handleConfirm}>

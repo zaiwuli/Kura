@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Check, ChevronUp, FolderTree, LoaderCircle, RotateCcw } from 'lucide-react'
+import {
+  Check,
+  ChevronUp,
+  FolderTree,
+  LoaderCircle,
+  RotateCcw,
+} from 'lucide-react'
 import { browseTaskDirectories } from '@/api/task.ts'
 import { Button } from '@/components/ui/button.tsx'
 import {
@@ -74,7 +80,11 @@ export function DirectoryPicker({
                 placeholder='输入目录后点击跳转'
                 className='font-mono text-xs'
               />
-              <Button type='button' variant='outline' onClick={() => setBrowsePath(draftPath.trim())}>
+              <Button
+                type='button'
+                variant='outline'
+                onClick={() => setBrowsePath(draftPath.trim())}
+              >
                 跳转
               </Button>
               <Button
@@ -105,7 +115,7 @@ export function DirectoryPicker({
 
             <div className='rounded-md border bg-muted/20 p-3'>
               <p className='text-xs text-muted-foreground'>当前目录</p>
-              <p className='break-all font-mono text-xs'>
+              <p className='font-mono text-xs break-all'>
                 {currentPath || '请选择磁盘或输入目录路径'}
               </p>
             </div>
@@ -119,27 +129,34 @@ export function DirectoryPicker({
               )}
 
               {!isFetching && data?.items.length === 0 && (
-                <div className='py-6 text-center text-sm text-muted-foreground'>当前目录下没有可进入的子目录</div>
+                <div className='py-6 text-center text-sm text-muted-foreground'>
+                  当前目录下没有可进入的子目录
+                </div>
               )}
 
-              {!isFetching && data?.items.map((item) => (
-                <button
-                  key={item.path}
-                  type='button'
-                  className='flex w-full items-center justify-between rounded-md border px-3 py-2 text-left text-sm transition-colors hover:bg-muted/40'
-                  onClick={() => {
-                    setBrowsePath(item.path)
-                    setDraftPath(item.path)
-                  }}
-                >
-                  <span className='truncate'>{item.name}</span>
-                  <span className='text-xs text-muted-foreground'>进入</span>
-                </button>
-              ))}
+              {!isFetching &&
+                data?.items.map((item) => (
+                  <button
+                    key={item.path}
+                    type='button'
+                    className='flex w-full items-center justify-between rounded-md border px-3 py-2 text-left text-sm transition-colors hover:bg-muted/40'
+                    onClick={() => {
+                      setBrowsePath(item.path)
+                      setDraftPath(item.path)
+                    }}
+                  >
+                    <span className='truncate'>{item.name}</span>
+                    <span className='text-xs text-muted-foreground'>进入</span>
+                  </button>
+                ))}
             </div>
 
             <div className='flex justify-end gap-2'>
-              <Button type='button' variant='ghost' onClick={() => setOpen(false)}>
+              <Button
+                type='button'
+                variant='ghost'
+                onClick={() => setOpen(false)}
+              >
                 取消
               </Button>
               <Button

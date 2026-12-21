@@ -19,6 +19,7 @@ import {
   type Rule,
   updateRule,
 } from '@/api/rule.ts'
+import { useIsMobile } from '@/hooks/use-mobile.tsx'
 import { Badge } from '@/components/ui/badge.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import {
@@ -47,7 +48,6 @@ import {
 } from '@/components/ui/select.tsx'
 import { RuleTableDesktop } from '@/features/settings/rule/rule-table-desktop.tsx'
 import { RuleTableMobile } from '@/features/settings/rule/rule-table-mobile.tsx'
-import { useIsMobile } from '@/hooks/use-mobile.tsx'
 
 const ALL_VALUE = 'ALL'
 
@@ -181,13 +181,14 @@ function MultiSelectField({
         ) : (
           filteredOptions.map((option) => {
             const checked = value.includes(option.value)
-            const toggleOption = () => onChange(normalizeSelection(value, option.value))
+            const toggleOption = () =>
+              onChange(normalizeSelection(value, option.value))
             return (
               <button
                 key={option.value}
                 type='button'
                 onClick={toggleOption}
-                className='hover:bg-accent hover:text-accent-foreground flex w-full min-w-0 items-center gap-2 overflow-hidden rounded-sm px-2 py-1.5 text-left text-sm'
+                className='flex w-full min-w-0 items-center gap-2 overflow-hidden rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground'
               >
                 <Check
                   className={`h-4 w-4 shrink-0 ${checked ? 'opacity-100' : 'opacity-0'}`}
@@ -221,7 +222,11 @@ function MultiSelectField({
             <div className='flex min-w-0 flex-wrap gap-1'>
               {selectedLabels.length > 0 ? (
                 selectedLabels.map((item) => (
-                  <Badge key={item} variant='secondary' className='max-w-full truncate'>
+                  <Badge
+                    key={item}
+                    variant='secondary'
+                    className='max-w-full truncate'
+                  >
                     {item}
                   </Badge>
                 ))

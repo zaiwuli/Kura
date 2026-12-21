@@ -23,10 +23,7 @@ import {
 import { authFormClassName, authPrimaryButtonClassName } from '../../auth-ui'
 
 const formSchema = z.object({
-  otp: z
-    .string()
-    .min(6, '请输入 6 位验证码。')
-    .max(6, '请输入 6 位验证码。'),
+  otp: z.string().min(6, '请输入 6 位验证码。').max(6, '请输入 6 位验证码。'),
 })
 
 type OtpFormProps = React.HTMLAttributes<HTMLFormElement>
@@ -67,7 +64,9 @@ export function OtpForm({ className, ...props }: OtpFormProps) {
           name='otp'
           render={({ field }) => (
             <FormItem className='gap-3'>
-              <FormLabel className='text-[13px] font-semibold tracking-[0.08em] text-stone-700'>验证码</FormLabel>
+              <FormLabel className='text-[13px] font-semibold tracking-[0.08em] text-stone-700'>
+                验证码
+              </FormLabel>
               <FormControl>
                 <InputOTP
                   maxLength={6}
@@ -94,7 +93,10 @@ export function OtpForm({ className, ...props }: OtpFormProps) {
             </FormItem>
           )}
         />
-        <Button className={authPrimaryButtonClassName} disabled={otp.length < 6 || isLoading}>
+        <Button
+          className={authPrimaryButtonClassName}
+          disabled={otp.length < 6 || isLoading}
+        >
           验证并进入
         </Button>
       </form>

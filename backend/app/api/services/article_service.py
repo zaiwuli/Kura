@@ -118,10 +118,6 @@ def _extract_article_match_number(title: str | None) -> str | None:
     return extract_primary_movie_number(title)
 
 
-def _hydrate_article_match_number(article: Article) -> None:
-    article.match_number = _extract_article_match_number(article.title)
-
-
 def _hydrate_article_match_number_row(row: dict) -> dict:
     row['match_number'] = _extract_article_match_number(row.get('title'))
     return row
@@ -827,17 +823,6 @@ async def import_excel(file, db: Session):
         "inserted": total_inserted,
         "skipped": total_skipped,
     })
-
-
-def row_to_safe_list(row):
-    safe_row = []
-    for value in row:
-        if isinstance(value, (list, dict)):
-            # ARRAY 或 JSON 序列化成 JSON 字符串
-            safe_row.append(json.dumps(value, ensure_ascii=False))
-        else:
-            safe_row.append(value)
-    return safe_row
 
 
 def generate_csv():

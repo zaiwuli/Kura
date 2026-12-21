@@ -4,4 +4,3 @@ import { SubConfig } from '@/features/sub-config'
 export const Route = createFileRoute('/_authenticated/sub-config')({
   component: SubConfig,
 })
-

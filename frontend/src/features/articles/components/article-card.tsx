@@ -12,18 +12,18 @@ import {
 import { toast } from 'sonner'
 import type { Article } from '@/api/article.ts'
 import { useImageMode } from '@/context/image-mode-provider.tsx'
-import { filterValidArticleImages } from '@/features/articles/lib/image-url.ts'
-import { splitHighlightSegments } from '@/features/articles/lib/search-utils.ts'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { LazyImage } from '@/components/lazy-image'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { LazyImage } from '@/components/lazy-image'
+import { filterValidArticleImages } from '@/features/articles/lib/image-url.ts'
+import { splitHighlightSegments } from '@/features/articles/lib/search-utils.ts'
 
 export function ArticleCard({
   article,
@@ -42,7 +42,11 @@ export function ArticleCard({
 }) {
   const { mode } = useImageMode()
   const images = useMemo(
-    () => filterValidArticleImages(article.img_list, import.meta.env.VITE_API_BASE_URL),
+    () =>
+      filterValidArticleImages(
+        article.img_list,
+        import.meta.env.VITE_API_BASE_URL
+      ),
     [article.img_list]
   )
   const [activeImageIndex, setActiveImageIndex] = useState(0)
@@ -102,7 +106,7 @@ export function ArticleCard({
   }
 
   return (
-    <Card className='group glass-card border-0 shadow-none ring-0 relative flex w-full max-w-full flex-col gap-2 overflow-hidden rounded-none md:rounded-2xl py-0 transition-all duration-300'>
+    <Card className='group glass-card relative flex w-full max-w-full flex-col gap-2 overflow-hidden rounded-none border-0 py-0 shadow-none ring-0 transition-all duration-300 md:rounded-2xl'>
       {/* 图片预览 */}
       {images.length > 0 && mode !== 'hide' && (
         <div
@@ -143,7 +147,7 @@ export function ArticleCard({
       )}
 
       {/* 内容区 */}
-      <div className='relative min-w-0 flex-1 flex-col gap-3 py-2 px-4'>
+      <div className='relative min-w-0 flex-1 flex-col gap-3 px-4 py-2'>
         <div className='absolute top-2 right-2 z-10'>
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
@@ -161,13 +165,13 @@ export function ArticleCard({
               align='end'
               className='w-40 bg-background/20 backdrop-blur-md'
             >
-              {article.magnet?.length>0 && (
+              {article.magnet?.length > 0 && (
                 <DropdownMenuItem onClick={handleCopyMagnet}>
                   <Copy className='mr-2 h-4 w-4' />
                   复制磁力
                 </DropdownMenuItem>
               )}
-              {article.edk?.length>0 && (
+              {article.edk?.length > 0 && (
                 <DropdownMenuItem onClick={handleCopyEd2k}>
                   <Copy className='mr-2 h-4 w-4' />
                   复制Ed2k

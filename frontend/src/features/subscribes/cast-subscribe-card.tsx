@@ -11,6 +11,7 @@ import {
   SearchIcon,
   StepForward,
 } from 'lucide-react'
+import { toast } from 'sonner'
 import type { Cast } from '@/api/cast.ts'
 import {
   cancelCastSub,
@@ -18,6 +19,8 @@ import {
   resumeCastSubscribe,
   type CastSubscribeItem,
 } from '@/api/subscribe.ts'
+import { CAST_SUBSCRIPTION_QUERY_KEYS } from '@/lib/subscription-query-keys.ts'
+import { cn } from '@/lib/utils.ts'
 import { useImageMode } from '@/context/image-mode-provider.tsx'
 import { useSearch } from '@/context/search-provider.tsx'
 import { Badge } from '@/components/ui/badge.tsx'
@@ -28,12 +31,12 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.tsx'
-import { cn } from '@/lib/utils.ts'
-import { toast } from 'sonner'
 import { LazyImage } from '@/components/lazy-image'
-import { CAST_SUBSCRIPTION_QUERY_KEYS } from '@/lib/subscription-query-keys.ts'
 
-const STATUS_MAP: Record<CastSubscribeItem['status'], { label: string; className: string }> = {
+const STATUS_MAP: Record<
+  CastSubscribeItem['status'],
+  { label: string; className: string }
+> = {
   active: {
     label: '订阅中',
     className: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-600',
@@ -81,8 +84,12 @@ export function CastCard({
     : null
 
   const displayName = cast.cn_name || cast.name
-  const aliases = (cast.former_name || []).filter((name) => name && name !== displayName)
-  const status = resolvedSubscribeItem ? STATUS_MAP[resolvedSubscribeItem.status] : null
+  const aliases = (cast.former_name || []).filter(
+    (name) => name && name !== displayName
+  )
+  const status = resolvedSubscribeItem
+    ? STATUS_MAP[resolvedSubscribeItem.status]
+    : null
   const imageUrl = cast.photo || cast.avatar
   const showImage = mode !== 'hide'
 
@@ -155,7 +162,8 @@ export function CastCard({
               <div
                 className={cn(
                   'absolute top-2 left-2 inline-flex min-w-10 items-center justify-center rounded-full bg-linear-to-r px-2.5 py-1 text-xs font-semibold shadow-sm',
-                  RANK_STYLE[rank] || 'from-primary/80 to-primary text-primary-foreground'
+                  RANK_STYLE[rank] ||
+                    'from-primary/80 to-primary text-primary-foreground'
                 )}
               >
                 #{rank}
@@ -168,7 +176,9 @@ export function CastCard({
           <div className='flex items-start justify-between gap-3'>
             <div className='min-w-0 space-y-1'>
               <div className='flex flex-wrap items-center gap-2'>
-                <div className='line-clamp-1 text-base font-semibold'>{displayName}</div>
+                <div className='line-clamp-1 text-base font-semibold'>
+                  {displayName}
+                </div>
                 {!showImage && rank ? (
                   <Badge variant='secondary' className='text-xs'>
                     #{rank}
@@ -176,7 +186,9 @@ export function CastCard({
                 ) : null}
               </div>
               {cast.cn_name && cast.cn_name !== cast.name && (
-                <div className='line-clamp-1 text-sm text-muted-foreground'>{cast.name}</div>
+                <div className='line-clamp-1 text-sm text-muted-foreground'>
+                  {cast.name}
+                </div>
               )}
             </div>
 
@@ -196,22 +208,37 @@ export function CastCard({
                   </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align='end'>
-                  <DropdownMenuItem onClick={() => handleSearch(cast.name || displayName, { target: 'articles' })}>
+                  <DropdownMenuItem
+                    onClick={() =>
+                      handleSearch(cast.name || displayName, {
+                        target: 'articles',
+                      })
+                    }
+                  >
                     <SearchIcon className='mr-2 h-4 w-4' />
                     搜索资源库
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => handleSearch(cast.name || displayName, { target: 'cast-search' })}>
+                  <DropdownMenuItem
+                    onClick={() =>
+                      handleSearch(cast.name || displayName, {
+                        target: 'cast-search',
+                      })
+                    }
+                  >
                     <Clapperboard className='mr-2 h-4 w-4' />
                     搜索影片库
                   </DropdownMenuItem>
-                  {(!resolvedSubscribeItem || resolvedSubscribeItem.status === 'canceled') &&
+                  {(!resolvedSubscribeItem ||
+                    resolvedSubscribeItem.status === 'canceled') &&
                   onCreate ? (
                     <DropdownMenuItem onClick={() => onCreate(cast)}>
                       <Heart className='mr-2 h-4 w-4' />
                       订阅演员
                     </DropdownMenuItem>
                   ) : null}
-                  {resolvedSubscribeItem && resolvedSubscribeItem.status !== 'canceled' && onEdit ? (
+                  {resolvedSubscribeItem &&
+                  resolvedSubscribeItem.status !== 'canceled' &&
+                  onEdit ? (
                     <DropdownMenuItem onClick={() => onEdit(cast)}>
                       <Pencil className='mr-2 h-4 w-4' />
                       编辑订阅
@@ -230,7 +257,8 @@ export function CastCard({
                       恢复订阅
                     </DropdownMenuItem>
                   ) : null}
-                  {resolvedSubscribeItem && resolvedSubscribeItem.status !== 'canceled' ? (
+                  {resolvedSubscribeItem &&
+                  resolvedSubscribeItem.status !== 'canceled' ? (
                     <DropdownMenuItem
                       className='text-destructive focus:text-destructive'
                       onClick={() => cancelMutation.mutate()}
@@ -247,21 +275,40 @@ export function CastCard({
           {resolvedSubscribeItem ? (
             <div className='flex flex-wrap gap-2 text-xs text-muted-foreground'>
               {showCreatedTime ? (
-                <span className='rounded-full bg-muted px-2 py-1'>创建时间：{resolvedSubscribeItem.create_time || '-'}</span>
+                <span className='rounded-full bg-muted px-2 py-1'>
+                  创建时间：{resolvedSubscribeItem.create_time || '-'}
+                </span>
               ) : null}
-              <span className='rounded-full bg-muted px-2 py-1'>最大共演人数：{resolvedSubscribeItem.max_coactors ?? '不限'}</span>
-              <span className='rounded-full bg-muted px-2 py-1'>最大页数：{resolvedSubscribeItem.max_page ?? '不限'}</span>
-              <span className='rounded-full bg-muted px-2 py-1'>替换最大页数：{resolvedSubscribeItem.replace_max_page ?? '否'}</span>
-              <span className='rounded-full bg-muted px-2 py-1'>仅单体：{resolvedSubscribeItem.is_single ? '是' : '否'}</span>
-              <span className='rounded-full bg-muted px-2 py-1'>最早发布日期：{resolvedSubscribeItem.earliest_release_date || '不限'}</span>
-              <span className='rounded-full bg-muted px-2 py-1'>排除 VR：{resolvedSubscribeItem.exclude_vr ? '是' : '否'}</span>
+              <span className='rounded-full bg-muted px-2 py-1'>
+                最大共演人数：{resolvedSubscribeItem.max_coactors ?? '不限'}
+              </span>
+              <span className='rounded-full bg-muted px-2 py-1'>
+                最大页数：{resolvedSubscribeItem.max_page ?? '不限'}
+              </span>
+              <span className='rounded-full bg-muted px-2 py-1'>
+                替换最大页数：{resolvedSubscribeItem.replace_max_page ?? '否'}
+              </span>
+              <span className='rounded-full bg-muted px-2 py-1'>
+                仅单体：{resolvedSubscribeItem.is_single ? '是' : '否'}
+              </span>
+              <span className='rounded-full bg-muted px-2 py-1'>
+                最早发布日期：
+                {resolvedSubscribeItem.earliest_release_date || '不限'}
+              </span>
+              <span className='rounded-full bg-muted px-2 py-1'>
+                排除 VR：{resolvedSubscribeItem.exclude_vr ? '是' : '否'}
+              </span>
             </div>
           ) : (
-            <div className='text-xs text-muted-foreground'>可从此处直接创建演员订阅</div>
+            <div className='text-xs text-muted-foreground'>
+              可从此处直接创建演员订阅
+            </div>
           )}
 
           {aliases.length > 0 ? (
-            <div className='text-sm text-muted-foreground'>曾用名：{aliases.join(' / ')}</div>
+            <div className='text-sm text-muted-foreground'>
+              曾用名：{aliases.join(' / ')}
+            </div>
           ) : null}
         </div>
       </div>

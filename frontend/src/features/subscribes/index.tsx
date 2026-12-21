@@ -1,4 +1,5 @@
 import { Heart } from 'lucide-react'
+import { useUIStore } from '@/stores/ui-store'
 import { ConfigDrawer } from '@/components/config-drawer'
 import { ContentTitle } from '@/components/content-title.tsx'
 import { ImageModeSwitch } from '@/components/image-mode-switch.tsx'
@@ -7,7 +8,6 @@ import { Main } from '@/components/layout/main'
 import { Search } from '@/components/search.tsx'
 import { ServerLogDialog } from '@/components/server-log-dialog.tsx'
 import { ThemeSwitch } from '@/components/theme-switch'
-import { useUIStore } from '@/stores/ui-store'
 import { SubscribeList } from '@/features/subscribes/subscribe-list.tsx'
 
 export function Subscribes() {

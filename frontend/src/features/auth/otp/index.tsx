@@ -7,6 +7,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import { AuthLayout } from '../auth-layout'
 import {
   authCardClassName,
   authCardContentClassName,
@@ -17,7 +18,6 @@ import {
   authFooterTextClassName,
   authLinkClassName,
 } from '../auth-ui'
-import { AuthLayout } from '../auth-layout'
 import { OtpForm } from './components/otp-form'
 
 export function Otp() {

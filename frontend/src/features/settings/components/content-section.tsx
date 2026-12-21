@@ -21,13 +21,11 @@ export function ContentSection({
   icon,
 }: ContentSectionProps) {
   return (
-    <Card className='space-y-4 mt-4 gap-2'>
+    <Card className='mt-4 gap-2 space-y-4'>
       <CardHeader>
         <div className='flex items-center justify-between'>
           <div className='flex items-center gap-2'>
-            <div className='rounded-lg bg-primary/10 p-2'>
-              {icon}
-            </div>
+            <div className='rounded-lg bg-primary/10 p-2'>{icon}</div>
             <div>
               <CardTitle>{title}</CardTitle>
               <CardDescription>{desc}</CardDescription>

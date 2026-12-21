@@ -61,8 +61,18 @@ export function IconMobileBottomNav(props: SVGProps<SVGSVGElement>) {
       />
       <g stroke='#fff' strokeLinecap='round' strokeMiterlimit={10}>
         <circle cx={23.2} cy={41.9} r={1.45} fill='#fff' opacity={0.9} />
-        <path fill='none' opacity={0.82} strokeWidth='1.8px' d='M36.5 41.9L43.8 41.9' />
-        <path fill='none' opacity={0.72} strokeWidth='1.8px' d='M50.4 41.9L56.2 41.9' />
+        <path
+          fill='none'
+          opacity={0.82}
+          strokeWidth='1.8px'
+          d='M36.5 41.9L43.8 41.9'
+        />
+        <path
+          fill='none'
+          opacity={0.72}
+          strokeWidth='1.8px'
+          d='M50.4 41.9L56.2 41.9'
+        />
       </g>
     </svg>
   )

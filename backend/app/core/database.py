@@ -16,7 +16,7 @@ postgres_password = config_manager.get().POSTGRES_PASSWORD
 postgres_database = config_manager.get().POSTGRES_DB
 
 
-database_url = config_manager.get().DATABASE_URL or f"postgresql://{postgres_user}:{postgres_password}@{postgres_host}:{postgres_port}/{postgres_database}"
+database_url = config_manager.get().DATABASE_URL or f"postgresql://{postgres_user}:{postgres_password}@{postgres_host or "localhost"}:{postgres_port or "5432"}/{postgres_database}"
 engine = create_engine(database_url)
 SessionLocal = sessionmaker(
     autocommit=False,

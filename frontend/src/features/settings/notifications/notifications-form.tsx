@@ -1,3 +1,4 @@
+import { Separator } from '@/components/ui/separator.tsx'
 import {
   Tabs,
   TabsContent,
@@ -8,7 +9,6 @@ import { BarkNotificationForm } from '@/features/settings/notifications/componen
 import { DiscordNotificationForm } from '@/features/settings/notifications/components/discord-form.tsx'
 import { TelegramNotificationForm } from '@/features/settings/notifications/components/telegram-form.tsx'
 import { WechatNotificationForm } from '@/features/settings/notifications/components/wechat-form.tsx'
-import { Separator } from '@/components/ui/separator.tsx'
 
 export function NotificationsForm() {
   return (

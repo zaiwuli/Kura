@@ -1,9 +1,4 @@
-import {
-  type ImgHTMLAttributes,
-  useEffect,
-  useRef,
-  useState,
-} from 'react'
+import { type ImgHTMLAttributes, useEffect, useRef, useState } from 'react'
 
 type LazyImageProps = ImgHTMLAttributes<HTMLImageElement> & {
   rootMargin?: string
