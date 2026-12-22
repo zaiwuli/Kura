@@ -5,6 +5,7 @@ from app.core.database import session_scope
 from app.models import Movie, RankMovie, Cast, RankCast
 from app.modules.crawler.avbase import av_base
 from app.modules.crawler.javdb import javdb
+from app.modules.crawler import javdb_web
 from app.modules.crawler.library import library
 from app.scheduler.crawler_scheduler import create_session, destroy_session
 from app.schemas.movie import MovieSearchParam
@@ -201,6 +202,9 @@ def sync_library_top_cast():
         destroy_session('library_cast_session')
 
 
+LIBRARY_EMPTY_PAGE_BREAK = 2
+
+
 @task_monitor
 def sync_library_top_movie(rank_type_list, max_page):
     create_session('library_session')
@@ -210,10 +214,22 @@ def sync_library_top_movie(rank_type_list, max_page):
             logger.info(f"图书馆榜单同步开始 rank={rank_type} pages={max_page}")
             top_movie = []
             expected_count = int(max_page) * 20
+            empty_pages = 0
             for page in range(1, int(max_page) + 1):
                 top = library.get_top_movie(rank_type, page, 'library_session')
                 if top:
+                    empty_pages = 0
                     top_movie.extend(top)
+                else:
+                    empty_pages += 1
+                    logger.warning(
+                        f"图书馆榜单抓取为空 rank={rank_type} page={page} consecutive_empty={empty_pages}/{LIBRARY_EMPTY_PAGE_BREAK}"
+                    )
+                    if empty_pages >= LIBRARY_EMPTY_PAGE_BREAK:
+                        logger.warning(
+                            f"图书馆榜单连续 {empty_pages} 页为空，提前终止 rank={rank_type}"
+                        )
+                        break
             if top_movie:
                 rank_name = f'library-{rank_type}'
                 if len(top_movie) != expected_count:
@@ -262,6 +278,9 @@ def sync_javdb_top_movie(rank_type_list):
         period = type_arr[1]
         logger.info(f"JavDB榜单同步开始 rank={rank_type} section={section_type} period={period}")
         top_movies = javdb.get_top_movie(section_type, period)
+        if not top_movies:
+            logger.info(f"JavDB API榜单为空，尝试匿名网页榜单兜底 rank={rank_type}")
+            top_movies = javdb_web.fetch_ranking_movies(section_type, period)
         if top_movies:
             rank_name = f'javdb-{rank_type}'
             save_result = save_top_movie(top_movies, rank_name)

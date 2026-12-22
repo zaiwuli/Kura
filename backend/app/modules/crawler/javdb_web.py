@@ -312,15 +312,17 @@ def cool_down(reason: str = '') -> int:
 
 def _is_region_blocked(resp) -> bool:
     text = getattr(resp, 'text', '') or ''
+    lowered = text.lower()
+    if 'movie-list' in lowered:
+        return False
     markers = (
         'region_blocked',
+        '由於版權限制',
+        '由于版权限制',
         '版權限制',
         '版权限制',
-        '所在地區',
-        '所在地区',
         'not available in your country',
     )
-    lowered = text.lower()
     return any(m.lower() in lowered for m in markers)
 
 
@@ -340,6 +342,100 @@ def check_blocked(resp, label: str = '', throttle_retry: bool = False) -> bool:
         raise JavDBBlockedError(f'JavDB 频率限制 HTTP {status_code} | {label}')
 
     return True
+
+
+_RANKING_SECTION_MAP = {
+    '0': 'censored',
+    '1': 'uncensored',
+    '3': 'fc2',
+}
+
+
+def _parse_ranking_movies(html_text: str) -> list[dict]:
+    """从匿名榜单 HTML 的 `.movie-list .item` 提取影片字典列表。"""
+    import html as html_lib
+
+    text = html_text or ''
+    start = text.find('movie-list')
+    if start == -1:
+        return []
+    section = text[start:]
+
+    item_pattern = re.compile(
+        r'<div[^>]+class=["\'][^"\']*\bitem\b[^"\']*["\'][^>]*>(.*?)(?=<div[^>]+class=["\'][^"\']*\bitem\b[^"\']*["\']|$)',
+        re.S | re.I,
+    )
+    movies: list[dict] = []
+    for match in item_pattern.finditer(section):
+        block = match.group(1)
+
+        title_match = re.search(
+            r'<div[^>]+class=["\'][^"\']*\bvideo-title\b[^"\']*["\'][^>]*>(.*?)</div>',
+            block,
+            re.S | re.I,
+        )
+        if not title_match:
+            continue
+        title_html = title_match.group(1)
+
+        strong_match = re.search(r'<strong[^>]*>(.*?)</strong>', title_html, re.S | re.I)
+        if not strong_match:
+            continue
+        number = html_lib.unescape(re.sub(r'<[^>]+>', '', strong_match.group(1))).strip()
+        if not number:
+            continue
+
+        full_title = html_lib.unescape(re.sub(r'<[^>]+>', ' ', title_html))
+        full_title = re.sub(r'\s+', ' ', full_title).strip()
+        title = full_title[len(number):].strip() if full_title.startswith(number) else full_title
+
+        img_match = re.search(r'<img[^>]+>', block, re.I)
+        cover = None
+        if img_match:
+            img_tag = img_match.group(0)
+            src_match = re.search(r'data-src=["\']([^"\']+)["\']', img_tag, re.I) or re.search(
+                r'src=["\']([^"\']+)["\']', img_tag, re.I
+            )
+            if src_match:
+                cover = html_lib.unescape(src_match.group(1)).strip() or None
+
+        meta_match = re.search(
+            r'<div[^>]+class=["\'][^"\']*\bmeta\b[^"\']*["\'][^>]*>(.*?)</div>',
+            block,
+            re.S | re.I,
+        )
+        release_date = None
+        if meta_match:
+            meta_text = html_lib.unescape(re.sub(r'<[^>]+>', ' ', meta_match.group(1)))
+            date_match = re.search(r'\d{4}-\d{2}-\d{2}', meta_text)
+            release_date = date_match.group(0) if date_match else None
+
+        movies.append({
+            'number': number,
+            'title': title or number,
+            'banner': cover,
+            'poster': cover,
+            'release_date': release_date,
+        })
+    return movies
+
+
+def fetch_ranking_movies(section_type: str, period: str) -> list[dict]:
+    """匿名抓取 JavDB 网页端榜单。"""
+    t = _RANKING_SECTION_MAP.get(str(section_type))
+    if not t:
+        logger.warning(f'JavDB 网页榜单不支持的分区类型 | section_type={section_type}')
+        return []
+
+    url = f'{BASE_URL}/rankings/movies?p={period}&t={t}'
+    session = _new_session()
+    resp = session.get(url, proxies=_proxies(), timeout=20)
+    if not check_blocked(resp, label=f'ranking {t} {period}', throttle_retry=True):
+        return []
+    if getattr(resp, 'status_code', 200) != 200:
+        logger.warning(f'JavDB 网页榜单请求失败 | url={url} status={getattr(resp, "status_code", None)}')
+        return []
+    return _parse_ranking_movies(getattr(resp, 'text', '') or '')
 
 
 def _parse_favorite_numbers(html: str) -> list[str]:

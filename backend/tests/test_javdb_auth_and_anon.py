@@ -96,6 +96,49 @@ class TestJavDBWebAuthAndAnon(unittest.TestCase):
                 throttle_retry=True,
             )
 
+    def test_age_confirm_modal_not_region_blocked(self):
+        html = (
+            '<html><body>'
+            '<div class="modal">請確認您已滿18歲或您所在地區的法定成年年齡</div>'
+            '<div class="movie-list"><div class="item">x</div></div>'
+            '</body></html>'
+        )
+        resp = _FakeResp(text=html, status_code=200)
+        self.assertFalse(javdb_web._is_region_blocked(resp))
+        self.assertTrue(javdb_web.check_blocked(resp, label='ranking', throttle_retry=True))
+
+    def test_parse_ranking_movies(self):
+        html = '''
+        <div class="movie-list h cols-4 vcols-8">
+          <div class="item">
+            <a class="box" href="/v/abc">
+              <div class="cover"><img src="https://c0.jdbstatic.com/covers/ab/ABC-001.jpg" /></div>
+              <div class="video-title"><strong>ABC-001</strong> 示例标题一</div>
+              <div class="meta">2026-12-01</div>
+            </a>
+          </div>
+          <div class="item">
+            <a class="box" href="/v/def">
+              <div class="cover"><img data-src="https://c0.jdbstatic.com/covers/de/DEF-002.jpg" /></div>
+              <div class="video-title"><strong>DEF-002</strong> 示例标题二</div>
+              <div class="meta">发布 2026-11-20</div>
+            </a>
+          </div>
+        </div>
+        '''
+        movies = javdb_web._parse_ranking_movies(html)
+        self.assertEqual(len(movies), 2)
+        self.assertEqual(movies[0], {
+            'number': 'ABC-001',
+            'title': '示例标题一',
+            'banner': 'https://c0.jdbstatic.com/covers/ab/ABC-001.jpg',
+            'poster': 'https://c0.jdbstatic.com/covers/ab/ABC-001.jpg',
+            'release_date': '2026-12-01',
+        })
+        self.assertEqual(movies[1]['number'], 'DEF-002')
+        self.assertEqual(movies[1]['release_date'], '2026-11-20')
+        self.assertEqual(movies[1]['banner'], 'https://c0.jdbstatic.com/covers/de/DEF-002.jpg')
+
     def test_cooldown_ladder_and_no_repeat_escalation(self):
         w1 = javdb_web.cool_down('403')
         self.assertEqual(w1, 120)
