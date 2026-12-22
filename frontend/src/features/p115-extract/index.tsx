@@ -9,8 +9,6 @@ import {
   Package,
   ChevronLeft,
   ChevronRight,
-  Eye,
-  FileJson,
   FolderOpen,
   HardDrive,
   KeyRound,
@@ -60,13 +58,7 @@ import { formatDateTime } from '@/lib/utils.ts'
 import { useIsMobile } from '@/hooks/use-mobile.tsx'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
+import { Card, CardContent, CardFooter } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
@@ -148,22 +140,6 @@ function statusDotClass(status: string) {
   if (status === 'cloud_running' || status === 'local_running')
     return 'bg-blue-500'
   return 'bg-muted-foreground'
-}
-
-function statusBadgeVariant(
-  status: string
-): 'default' | 'secondary' | 'destructive' | 'outline' {
-  if (status === 'completed') return 'default'
-  if (
-    status === 'failed' ||
-    status === 'need_password' ||
-    status === 'awaiting_confirm'
-  ) {
-    return 'destructive'
-  }
-  if (status === 'cloud_running' || status === 'local_running')
-    return 'secondary'
-  return 'outline'
 }
 
 export function P115ExtractPage() {
@@ -1282,196 +1258,186 @@ export function P115ExtractPage() {
                     : '没有符合当前搜索 / 筛选条件的清单。'}
                 </div>
               ) : isMobile ? (
-                <div className='space-y-2'>
-                  {pagedManifests.map((item) => (
-                    <Card key={item.manifest_id} className='w-full'>
-                      <CardHeader>
-                        <CardTitle className='flex min-w-0 items-center gap-2'>
-                          <FileJson className='h-4 w-4 shrink-0 text-primary' />
-                          <span className='min-w-0 truncate text-base font-bold'>
-                            {item.file_name}
-                          </span>
-                        </CardTitle>
-                      </CardHeader>
-                      <CardContent>
-                        <dl className='space-y-3'>
-                          <div className='flex items-center justify-between gap-3'>
-                            <dt className='shrink-0 text-sm text-muted-foreground'>
-                              创建时间
-                            </dt>
-                            <dd className='min-w-0 text-right text-sm'>
-                              {formatDateTime(item.created_at)}
-                            </dd>
-                          </div>
-                          <div className='flex items-center justify-between gap-3'>
-                            <dt className='shrink-0 text-sm text-muted-foreground'>
-                              路线
-                            </dt>
-                            <dd>
-                              <Badge
-                                variant={
-                                  item.route_decision === 'local_7zz'
-                                    ? 'secondary'
-                                    : 'outline'
-                                }
-                              >
-                                {item.route_decision === 'local_7zz'
-                                  ? '本地 7zz'
-                                  : '云端'}
-                              </Badge>
-                            </dd>
-                          </div>
-                          <div className='flex items-center justify-between gap-3'>
-                            <dt className='shrink-0 text-sm text-muted-foreground'>
-                              文件数
-                            </dt>
-                            <dd className='text-sm'>{item.file_count}</dd>
-                          </div>
-                          <div className='flex items-center justify-between gap-3'>
-                            <dt className='shrink-0 text-sm text-muted-foreground'>
-                              重命名
-                            </dt>
-                            <dd>
-                              {item.renamed_count > 0 ? (
-                                <Badge variant='outline'>
-                                  {item.renamed_count} 项
-                                </Badge>
-                              ) : (
-                                <span className='text-sm text-muted-foreground'>
-                                  -
+                <div className='space-y-2 p-2'>
+                  {pagedManifests.map((item) => {
+                    const local = isLocalRoute(item.route_decision)
+                    const Icon = local ? Box : Download
+                    return (
+                      <Card key={item.manifest_id} className='w-full'>
+                        <CardContent className='space-y-3 pt-4'>
+                          <div className='flex min-w-0 items-start gap-2.5'>
+                            <Icon className='mt-0.5 h-5 w-5 shrink-0 text-muted-foreground' />
+                            <div className='min-w-0 flex-1 space-y-1'>
+                              <div className='flex flex-wrap items-center gap-1.5'>
+                                <span
+                                  className='min-w-0 truncate font-medium'
+                                  title={item.file_name}
+                                >
+                                  {item.file_name}
                                 </span>
-                              )}
-                            </dd>
+                                <Badge variant='outline' className='text-xs'>
+                                  {item.file_count} 个文件
+                                </Badge>
+                                {item.renamed_count > 0 && (
+                                  <Badge variant='outline' className='text-xs'>
+                                    重命名 {item.renamed_count} 项
+                                  </Badge>
+                                )}
+                              </div>
+                              <p
+                                className='truncate font-mono text-xs text-muted-foreground'
+                                title={item.manifest_id}
+                              >
+                                {item.manifest_id}
+                              </p>
+                              <p
+                                className='truncate text-xs text-muted-foreground'
+                                title={item.output_path}
+                              >
+                                {item.output_path}
+                              </p>
+                            </div>
                           </div>
-                          <div className='flex items-center justify-between gap-3'>
-                            <dt className='shrink-0 text-sm text-muted-foreground'>
-                              状态
-                            </dt>
-                            <dd>
-                              <Badge variant={statusBadgeVariant(item.status)}>
+                          <dl className='space-y-2 text-sm'>
+                            <div className='flex items-center justify-between gap-3'>
+                              <dt className='text-muted-foreground'>
+                                类型 / 阶段
+                              </dt>
+                              <dd className='text-right'>
+                                交接清单
+                                <span className='block text-xs text-muted-foreground'>
+                                  {local ? '本地 7zz 解压' : '云端解压'}
+                                </span>
+                              </dd>
+                            </div>
+                            <div className='flex items-center justify-between gap-3'>
+                              <dt className='text-muted-foreground'>状态</dt>
+                              <dd className='flex items-center gap-1.5'>
+                                <span
+                                  className={`h-2 w-2 shrink-0 rounded-full ${item.status === 'ready' ? 'bg-green-500' : statusDotClass(item.status)}`}
+                                />
                                 {STATUS_LABELS[item.status] || item.status}
-                              </Badge>
-                            </dd>
-                          </div>
-                          <div className='space-y-1'>
-                            <dt className='text-sm text-muted-foreground'>
-                              输出路径
-                            </dt>
-                            <dd className='truncate font-mono text-xs text-muted-foreground'>
-                              {item.output_path}
-                            </dd>
-                          </div>
-                          <div className='space-y-1'>
-                            <dt className='text-sm text-muted-foreground'>
-                              清单 ID
-                            </dt>
-                            <dd className='truncate font-mono text-xs text-muted-foreground'>
-                              {item.manifest_id}
-                            </dd>
-                          </div>
-                        </dl>
-                      </CardContent>
-                      <CardFooter className='flex justify-end gap-2'>
-                        <Button
-                          type='button'
-                          variant='outline'
-                          size='sm'
-                          onClick={() =>
-                            void handleOpenManifest(item.manifest_id)
-                          }
-                        >
-                          <Eye className='me-1 h-3.5 w-3.5' />
-                          详情
-                        </Button>
-                      </CardFooter>
-                    </Card>
-                  ))}
+                              </dd>
+                            </div>
+                            <div className='flex items-center justify-between gap-3'>
+                              <dt className='text-muted-foreground'>
+                                更新时间
+                              </dt>
+                              <dd>
+                                {item.created_at
+                                  ? formatDateTime(item.created_at)
+                                  : '-'}
+                              </dd>
+                            </div>
+                          </dl>
+                        </CardContent>
+                        <CardFooter className='flex flex-wrap items-center gap-1.5'>
+                          <Button
+                            type='button'
+                            size='sm'
+                            onClick={() =>
+                              void handleOpenManifest(item.manifest_id)
+                            }
+                          >
+                            详情
+                          </Button>
+                        </CardFooter>
+                      </Card>
+                    )
+                  })}
                 </div>
               ) : (
-                <div className='rounded-lg border'>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>创建时间</TableHead>
-                        <TableHead>文件名</TableHead>
-                        <TableHead>路线</TableHead>
-                        <TableHead>文件数</TableHead>
-                        <TableHead>重命名</TableHead>
-                        <TableHead>输出路径</TableHead>
-                        <TableHead>状态</TableHead>
-                        <TableHead className='sticky right-0 z-20 bg-background shadow-[-1px_0_0_0_hsl(var(--border))]'>
-                          操作
-                        </TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {pagedManifests.map((item) => (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>任务名称与详情</TableHead>
+                      <TableHead>类型 / 阶段</TableHead>
+                      <TableHead>状态</TableHead>
+                      <TableHead>更新时间</TableHead>
+                      <TableHead className='text-right'>操作</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {pagedManifests.map((item) => {
+                      const local = isLocalRoute(item.route_decision)
+                      const Icon = local ? Package : Download
+                      return (
                         <TableRow key={item.manifest_id}>
-                          <TableCell className='text-sm whitespace-nowrap text-muted-foreground'>
-                            {formatDateTime(item.created_at)}
+                          <TableCell className='max-w-md'>
+                            <div className='flex min-w-0 items-start gap-2.5'>
+                              <Icon className='mt-0.5 h-5 w-5 shrink-0 text-muted-foreground' />
+                              <div className='min-w-0 space-y-1'>
+                                <div className='flex flex-wrap items-center gap-1.5'>
+                                  <span
+                                    className='min-w-0 truncate font-medium'
+                                    title={item.file_name}
+                                  >
+                                    {item.file_name}
+                                  </span>
+                                  <Badge variant='outline' className='text-xs'>
+                                    {item.file_count} 个文件
+                                  </Badge>
+                                  {item.renamed_count > 0 && (
+                                    <Badge
+                                      variant='outline'
+                                      className='text-xs'
+                                    >
+                                      重命名 {item.renamed_count} 项
+                                    </Badge>
+                                  )}
+                                </div>
+                                <p
+                                  className='truncate font-mono text-xs text-muted-foreground'
+                                  title={item.manifest_id}
+                                >
+                                  {item.manifest_id}
+                                </p>
+                                <p
+                                  className='truncate text-xs text-muted-foreground'
+                                  title={item.output_path}
+                                >
+                                  {item.output_path}
+                                </p>
+                              </div>
+                            </div>
                           </TableCell>
-                          <TableCell className='max-w-64'>
-                            <span
-                              className='block truncate font-medium'
-                              title={item.file_name}
-                            >
-                              {item.file_name}
+                          <TableCell className='whitespace-nowrap'>
+                            交接清单
+                            <span className='block text-xs text-muted-foreground'>
+                              {local ? '本地 7zz 解压' : '云端解压'}
                             </span>
                           </TableCell>
-                          <TableCell>
-                            <Badge
-                              variant={
-                                item.route_decision === 'local_7zz'
-                                  ? 'secondary'
-                                  : 'outline'
-                              }
-                            >
-                              {item.route_decision === 'local_7zz'
-                                ? '本地 7zz'
-                                : '云端'}
-                            </Badge>
-                          </TableCell>
-                          <TableCell>{item.file_count}</TableCell>
-                          <TableCell>
-                            {item.renamed_count > 0 ? (
-                              <Badge variant='outline'>
-                                {item.renamed_count} 项
-                              </Badge>
-                            ) : (
-                              <span className='text-muted-foreground'>-</span>
-                            )}
-                          </TableCell>
-                          <TableCell className='max-w-72'>
-                            <span
-                              className='block truncate font-mono text-xs text-muted-foreground'
-                              title={item.output_path}
-                            >
-                              {item.output_path}
-                            </span>
-                          </TableCell>
-                          <TableCell>
-                            <Badge variant={statusBadgeVariant(item.status)}>
+                          <TableCell className='whitespace-nowrap'>
+                            <span className='flex items-center gap-1.5'>
+                              <span
+                                className={`h-2 w-2 shrink-0 rounded-full ${item.status === 'ready' ? 'bg-green-500' : statusDotClass(item.status)}`}
+                              />
                               {STATUS_LABELS[item.status] || item.status}
-                            </Badge>
+                            </span>
                           </TableCell>
-                          <TableCell className='sticky right-0 z-10 bg-background shadow-[-1px_0_0_0_hsl(var(--border))]'>
-                            <Button
-                              type='button'
-                              variant='outline'
-                              size='sm'
-                              onClick={() =>
-                                void handleOpenManifest(item.manifest_id)
-                              }
-                            >
-                              <Eye className='me-1 h-3.5 w-3.5' />
-                              详情
-                            </Button>
+                          <TableCell className='text-sm whitespace-nowrap text-muted-foreground'>
+                            {item.created_at
+                              ? formatDateTime(item.created_at)
+                              : '-'}
+                          </TableCell>
+                          <TableCell>
+                            <div className='flex items-center justify-end gap-1.5'>
+                              <Button
+                                type='button'
+                                size='sm'
+                                onClick={() =>
+                                  void handleOpenManifest(item.manifest_id)
+                                }
+                              >
+                                详情
+                              </Button>
+                            </div>
                           </TableCell>
                         </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
+                      )
+                    })}
+                  </TableBody>
+                </Table>
               )}
             </div>
             {!loadingManifests && filteredManifests.length > 0 && (
