@@ -50,7 +50,6 @@ from ._common import (
 )
 from app.modules.p115_extract.services.cloud_flatten import flatten_output_root
 from app.modules.p115_extract.services.handoff import DEFAULT_HANDOFF_DIR, write_handoff_manifest
-from app.modules.p115_extract.services.output_cleanup import cleanup_output_dir
 from app.modules.p115_extract.services.retention import DEFAULT_DELETE_DELAY_HOURS, apply_source_retention
 from app.utils.log import logger
 
@@ -100,7 +99,6 @@ def run_post_process_pipeline(
         storage_cfg = _read_config_json(session, StorageEnum.P115.value, default={}) or {}
 
     flatten_enabled = bool(settings_cfg.get("flatten_enabled", True))
-    cleanup_exts = settings_cfg.get("cleanup_extensions") or []
     source_policy = str(settings_cfg.get("source_policy") or "archive").strip()
     archive_dir = storage_cfg.get("default_archive_dir") or {}
     archive_cid = str(archive_dir.get("cid") or "0").strip()
@@ -113,7 +111,6 @@ def run_post_process_pipeline(
 
     summary: dict[str, Any] = {
         "flatten": None,
-        "cleanup": None,
         "retention": None,
         "manifest_id": "",
     }
@@ -133,20 +130,6 @@ def run_post_process_pipeline(
             logger.warning(f"云端套娃拍平失败（不阻断任务完成）| task_id={task_id}, error={exc}")
             summary["flatten"] = {"ok": False, "error": str(exc)}
 
-    if cleanup_exts and output_cid and output_cid != "0":
-        try:
-            summary["cleanup"] = cleanup_output_dir(
-                gateway=gateway,
-                task_id=task_id,
-                identity=identity,
-                output_cid=output_cid,
-                extensions=list(cleanup_exts),
-                session_provider=session_provider,
-                priority=priority,
-            )
-        except Exception as exc:
-            logger.warning(f"垃圾后缀清理失败（不阻断任务完成）| task_id={task_id}, error={exc}")
-            summary["cleanup"] = {"ok": False, "error": str(exc)}
 
     try:
         summary["retention"] = apply_source_retention(

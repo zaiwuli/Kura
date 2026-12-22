@@ -1,4 +1,4 @@
-﻿import posixpath
+import posixpath
 
 import grpc
 
@@ -119,13 +119,6 @@ class CloudNas(BaseDownloader):
                 save_path=save_path,
             )
             if response.success:
-                # 站内轻量联动：向 115 解压 Bark 聚合窗口投递路径信号（异常完全隔离，不影响 CD2 正常返回）
-                try:
-                    from app.modules.p115_extract.services.bark_window import ingest_cd2_signal
-
-                    ingest_cd2_signal(save_path)
-                except Exception as hook_exc:
-                    logger.warning(self.build_log_context('p115_bark_hook', save_path=save_path, error=str(hook_exc)))
                 return True, None
             logger.error(self.build_log_context('add_offline_download', magnet=magnets, save_path=save_path, reason='rejected'))
             return False, 'CloudDrive 拒绝了离线下载请求'

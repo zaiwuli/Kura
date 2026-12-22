@@ -12,7 +12,6 @@ export interface P115ManagedSource {
   cid: string
   path: string
   cd2_path?: string
-  bark_prefix?: string
   origin?: string
 }
 
@@ -93,14 +92,9 @@ export interface P115ExtractSettings {
   max_dict_mb?: number
   max_staging_gb?: number
   flatten_enabled?: boolean
-  cleanup_extensions?: string[]
   delete_approved?: boolean
   delete_delay_hours?: number
-  bark_window_seconds?: number
-  bark_forward_url?: string
   handoff_retention_days?: number
-  bark_device_key?: string
-  bark_webhook_path?: string
 }
 
 export interface P115HandoffManifestSummary {
@@ -338,13 +332,6 @@ export function triggerP115Scan() {
     waiting_volumes: number
   }>({
     url: '/p115-extract/scan',
-    method: 'post',
-  })
-}
-
-export function rotateP115BarkKey() {
-  return request<{ bark_device_key: string; bark_webhook_path: string }>({
-    url: '/p115-extract/bark/rotate-key',
     method: 'post',
   })
 }

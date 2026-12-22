@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import {
   AlertTriangle,
   Archive,
-  BellRing,
   CheckCircle2,
-  Copy,
+  ChevronLeft,
+  ChevronRight,
   Eye,
   FileJson,
   FolderOpen,
@@ -17,6 +17,7 @@ import {
   RefreshCw,
   RotateCcw,
   ScanSearch,
+  Search as SearchIcon,
   Settings2,
   ShieldAlert,
   Trash2,
@@ -47,14 +48,22 @@ import {
   fetchP115Tasks,
   peekArchive,
   retryP115Task,
-  rotateP115BarkKey,
   triggerP115Scan,
   updateP115Settings,
 } from '@/api/p115-extract'
 import { useUIStore } from '@/stores/ui-store'
 import { formatBytes } from '@/lib/format.ts'
+import { formatDateTime } from '@/lib/utils.ts'
+import { useIsMobile } from '@/hooks/use-mobile.tsx'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import {
+  Card,
+  CardContent,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
@@ -73,6 +82,14 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ConfigDrawer } from '@/components/config-drawer'
 import { ContentTitle } from '@/components/content-title.tsx'
@@ -139,14 +156,47 @@ export function P115ExtractPage() {
   const [peekData, setPeekData] = useState<P115PeekResult | null>(null)
   const [peekError, setPeekError] = useState('')
   const [peekTitle, setPeekTitle] = useState('')
-  const [cleanupExtInput, setCleanupExtInput] = useState('')
-  const [rotatingBarkKey, setRotatingBarkKey] = useState(false)
   const [manifests, setManifests] = useState<P115HandoffManifestSummary[]>([])
   const [loadingManifests, setLoadingManifests] = useState(false)
   const [manifestOpen, setManifestOpen] = useState(false)
   const [manifestLoading, setManifestLoading] = useState(false)
   const [manifestDetail, setManifestDetail] =
     useState<P115HandoffManifestDetail | null>(null)
+  const [manifestSearch, setManifestSearch] = useState('')
+  const [manifestRouteFilter, setManifestRouteFilter] = useState('all')
+  const [manifestPage, setManifestPage] = useState(1)
+  const isMobile = useIsMobile()
+  const MANIFEST_PAGE_SIZE = 10
+
+  const filteredManifests = useMemo(() => {
+    const q = manifestSearch.trim().toLowerCase()
+    return manifests.filter((item) => {
+      if (
+        manifestRouteFilter === 'local_7zz' &&
+        item.route_decision !== 'local_7zz'
+      )
+        return false
+      if (
+        manifestRouteFilter === 'cloud' &&
+        item.route_decision === 'local_7zz'
+      )
+        return false
+      if (!q) return true
+      return (
+        item.file_name.toLowerCase().includes(q) ||
+        item.manifest_id.toLowerCase().includes(q)
+      )
+    })
+  }, [manifests, manifestSearch, manifestRouteFilter])
+  const manifestTotalPages = Math.max(
+    1,
+    Math.ceil(filteredManifests.length / MANIFEST_PAGE_SIZE)
+  )
+  const safeManifestPage = Math.min(manifestPage, manifestTotalPages)
+  const pagedManifests = filteredManifests.slice(
+    (safeManifestPage - 1) * MANIFEST_PAGE_SIZE,
+    safeManifestPage * MANIFEST_PAGE_SIZE
+  )
 
   const loadBase = useCallback(async () => {
     const [stRes, setRes, pwdRes] = await Promise.all([
@@ -157,7 +207,6 @@ export function P115ExtractPage() {
     if (stRes.code === 0 && stRes.data) setStorage(stRes.data)
     if (setRes.code === 0 && setRes.data) {
       setSettings(setRes.data)
-      setCleanupExtInput((setRes.data.cleanup_extensions || []).join(', '))
     }
     if (pwdRes.code === 0 && pwdRes.data) setPasswords(pwdRes.data)
   }, [])
@@ -309,53 +358,15 @@ export function P115ExtractPage() {
     if (!settings) return
     setSavingSettings(true)
     try {
-      const parsedExts = cleanupExtInput
-        .split(/[,，\s;；]+/)
-        .map((x) => x.trim())
-        .filter(Boolean)
-      const res = await updateP115Settings({
-        ...settings,
-        cleanup_extensions: parsedExts,
-      })
+      const res = await updateP115Settings({ ...settings })
       if (res.code === 0 && res.data) {
         setSettings(res.data)
-        setCleanupExtInput((res.data.cleanup_extensions || []).join(', '))
         toast.success('解压策略已保存')
       } else if (res.message) {
         toast.error(res.message)
       }
     } finally {
       setSavingSettings(false)
-    }
-  }
-
-  const handleCopyBarkWebhook = async () => {
-    const path = settings?.bark_webhook_path || ''
-    if (!path) return
-    const fullUrl =
-      typeof window !== 'undefined' ? `${window.location.origin}${path}` : path
-    try {
-      await navigator.clipboard.writeText(fullUrl)
-      toast.success('已复制 Bark 入站 Webhook URL')
-    } catch {
-      toast.error('复制失败，请手动选中复制')
-    }
-  }
-
-  const handleRotateBarkKey = async () => {
-    setRotatingBarkKey(true)
-    try {
-      const res = await rotateP115BarkKey()
-      if (res.code === 0 && res.data && settings) {
-        setSettings({
-          ...settings,
-          bark_device_key: res.data.bark_device_key,
-          bark_webhook_path: res.data.bark_webhook_path,
-        })
-        toast.success('已轮换 Bark 入站密钥，请更新推送端地址')
-      }
-    } finally {
-      setRotatingBarkKey(false)
     }
   }
 
@@ -710,9 +721,6 @@ export function P115ExtractPage() {
                                 </Label>
                                 <div className='font-mono text-xs text-muted-foreground'>
                                   {src.path} (CID: {src.cid || '未绑定'})
-                                  {src.bark_prefix
-                                    ? ` · Bark前缀: ${src.bark_prefix}`
-                                    : ''}
                                 </div>
                                 {override && (
                                   <div className='text-xs text-primary'>
@@ -911,150 +919,48 @@ export function P115ExtractPage() {
                       }
                     />
                   </div>
-                  <div className='grid gap-4 sm:grid-cols-2'>
+                  <div className='grid grid-cols-2 gap-3'>
                     <div className='space-y-1.5'>
-                      <Label htmlFor='cleanup-extensions'>
-                        垃圾后缀清理白名单（逗号分隔）
+                      <Label htmlFor='delete-delay-hours'>
+                        删除延迟（小时）
                       </Label>
                       <Input
-                        id='cleanup-extensions'
-                        value={cleanupExtInput}
-                        onChange={(e) => setCleanupExtInput(e.target.value)}
-                        placeholder='例如：.txt, .url, .nfo, .html'
-                        className='font-mono text-xs'
+                        id='delete-delay-hours'
+                        type='number'
+                        min={0}
+                        max={720}
+                        value={settings.delete_delay_hours ?? 24}
+                        onChange={(e) =>
+                          setSettings({
+                            ...settings,
+                            delete_delay_hours: Math.max(
+                              0,
+                              Math.min(720, Number(e.target.value) || 0)
+                            ),
+                          })
+                        }
                       />
                     </div>
-                    <div className='grid grid-cols-2 gap-3'>
-                      <div className='space-y-1.5'>
-                        <Label htmlFor='delete-delay-hours'>
-                          删除延迟（小时）
-                        </Label>
-                        <Input
-                          id='delete-delay-hours'
-                          type='number'
-                          min={0}
-                          max={720}
-                          value={settings.delete_delay_hours ?? 24}
-                          onChange={(e) =>
-                            setSettings({
-                              ...settings,
-                              delete_delay_hours: Math.max(
-                                0,
-                                Math.min(720, Number(e.target.value) || 0)
-                              ),
-                            })
-                          }
-                        />
-                      </div>
-                      <div className='space-y-1.5'>
-                        <Label htmlFor='handoff-retention-days'>
-                          清单保留（天）
-                        </Label>
-                        <Input
-                          id='handoff-retention-days'
-                          type='number'
-                          min={7}
-                          max={90}
-                          value={settings.handoff_retention_days ?? 30}
-                          onChange={(e) =>
-                            setSettings({
-                              ...settings,
-                              handoff_retention_days: Math.max(
-                                7,
-                                Math.min(90, Number(e.target.value) || 30)
-                              ),
-                            })
-                          }
-                        />
-                      </div>
-                    </div>
-                  </div>
-                  {/* Bark 入站聚合触发器 */}
-                  <div className='space-y-3 rounded-md border bg-muted/30 p-3.5'>
-                    <div className='flex items-center gap-2'>
-                      <BellRing className='h-4 w-4 text-primary' />
-                      <h4 className='text-sm font-medium'>
-                        Bark 入站聚合触发器（最长前缀匹配，未命中零 API 调用）
-                      </h4>
-                    </div>
                     <div className='space-y-1.5'>
-                      <Label>入站 Webhook URL</Label>
-                      <div className='flex flex-wrap items-center gap-2'>
-                        <Input
-                          readOnly
-                          value={
-                            settings.bark_webhook_path
-                              ? typeof window !== 'undefined'
-                                ? `${window.location.origin}${settings.bark_webhook_path}`
-                                : settings.bark_webhook_path
-                              : '加载中...'
-                          }
-                          className='flex-1 bg-background font-mono text-xs'
-                        />
-                        <Button
-                          type='button'
-                          variant='outline'
-                          size='sm'
-                          onClick={() => void handleCopyBarkWebhook()}
-                        >
-                          <Copy className='me-1 h-3.5 w-3.5' />
-                          复制
-                        </Button>
-                        <Button
-                          type='button'
-                          variant='outline'
-                          size='sm'
-                          disabled={rotatingBarkKey}
-                          onClick={() => void handleRotateBarkKey()}
-                        >
-                          {rotatingBarkKey ? (
-                            <Loader2 className='me-1 h-3.5 w-3.5 animate-spin' />
-                          ) : (
-                            <RotateCcw className='me-1 h-3.5 w-3.5' />
-                          )}
-                          轮换密钥
-                        </Button>
-                      </div>
-                    </div>
-                    <div className='grid gap-3 sm:grid-cols-2'>
-                      <div className='space-y-1.5'>
-                        <Label htmlFor='bark-window-seconds'>
-                          聚合窗口（秒，10~600）
-                        </Label>
-                        <Input
-                          id='bark-window-seconds'
-                          type='number'
-                          min={10}
-                          max={600}
-                          value={settings.bark_window_seconds ?? 90}
-                          onChange={(e) =>
-                            setSettings({
-                              ...settings,
-                              bark_window_seconds: Math.max(
-                                10,
-                                Math.min(600, Number(e.target.value) || 90)
-                              ),
-                            })
-                          }
-                        />
-                      </div>
-                      <div className='space-y-1.5'>
-                        <Label htmlFor='bark-forward-url'>
-                          异步转发 URL（可选，禁用重定向）
-                        </Label>
-                        <Input
-                          id='bark-forward-url'
-                          value={settings.bark_forward_url || ''}
-                          onChange={(e) =>
-                            setSettings({
-                              ...settings,
-                              bark_forward_url: e.target.value,
-                            })
-                          }
-                          placeholder='https://...'
-                          className='font-mono text-xs'
-                        />
-                      </div>
+                      <Label htmlFor='handoff-retention-days'>
+                        清单保留（天）
+                      </Label>
+                      <Input
+                        id='handoff-retention-days'
+                        type='number'
+                        min={7}
+                        max={90}
+                        value={settings.handoff_retention_days ?? 30}
+                        onChange={(e) =>
+                          setSettings({
+                            ...settings,
+                            handoff_retention_days: Math.max(
+                              7,
+                              Math.min(90, Number(e.target.value) || 30)
+                            ),
+                          })
+                        }
+                      />
                     </div>
                   </div>
                   <div className='flex justify-end'>
@@ -1129,10 +1035,39 @@ export function P115ExtractPage() {
             value='handoff'
             className='mt-3 flex min-h-0 flex-1 flex-col gap-3 overflow-hidden'
           >
-            <div className='flex items-center justify-between gap-2'>
-              <div className='text-xs text-muted-foreground'>
-                记录每次解压完成收口生成的 `kura.handoff/v1`
-                原子清单（路径已脱敏为 `cloud:/` 与 `work:/`）。
+            <div className='flex flex-wrap items-center justify-between gap-2'>
+              <div className='flex flex-wrap items-center gap-2'>
+                <div className='relative'>
+                  <SearchIcon className='pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground' />
+                  <Input
+                    value={manifestSearch}
+                    onChange={(e) => {
+                      setManifestSearch(e.target.value)
+                      setManifestPage(1)
+                    }}
+                    placeholder='按文件名 / 清单 ID 搜索'
+                    className='h-9 w-64 ps-8'
+                  />
+                </div>
+                <Select
+                  value={manifestRouteFilter}
+                  onValueChange={(v) => {
+                    setManifestRouteFilter(v)
+                    setManifestPage(1)
+                  }}
+                >
+                  <SelectTrigger className='h-9 w-32'>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value='all'>全部路线</SelectItem>
+                    <SelectItem value='cloud'>云端</SelectItem>
+                    <SelectItem value='local_7zz'>本地 7zz</SelectItem>
+                  </SelectContent>
+                </Select>
+                <span className='text-xs text-muted-foreground'>
+                  共 {filteredManifests.length} 条清单
+                </span>
               </div>
               <Button
                 type='button'
@@ -1147,66 +1082,249 @@ export function P115ExtractPage() {
                 刷新清单
               </Button>
             </div>
-            <div className='scrollbar-hide min-h-0 flex-1 overflow-auto rounded-lg border'>
+            <p className='text-xs text-muted-foreground'>
+              记录每次解压完成收口生成的 `kura.handoff/v1`
+              原子清单（路径已脱敏为 `cloud:/` 与 `work:/`）。
+            </p>
+            <div className='scrollbar-hide min-h-0 flex-1 overflow-auto'>
               {loadingManifests ? (
                 <div className='flex h-40 items-center justify-center gap-2 text-sm text-muted-foreground'>
                   <Loader2 className='h-4 w-4 animate-spin' />
                   正在加载交接清单...
                 </div>
-              ) : manifests.length === 0 ? (
-                <div className='flex h-40 items-center justify-center text-sm text-muted-foreground'>
-                  暂无交接清单记录。任务完成收口后会自动原子落盘生成。
+              ) : pagedManifests.length === 0 ? (
+                <div className='flex h-40 items-center justify-center rounded-lg border text-sm text-muted-foreground'>
+                  {manifests.length === 0
+                    ? '暂无交接清单记录。任务完成收口后会自动原子落盘生成。'
+                    : '没有符合当前搜索 / 筛选条件的清单。'}
                 </div>
-              ) : (
-                <div className='divide-y'>
-                  {manifests.map((item) => (
-                    <div
-                      key={item.manifest_id}
-                      className='flex flex-col gap-2 p-3.5 sm:flex-row sm:items-center sm:justify-between'
-                    >
-                      <div className='min-w-0 flex-1 space-y-1'>
-                        <div className='flex flex-wrap items-center gap-2'>
+              ) : isMobile ? (
+                <div className='space-y-2'>
+                  {pagedManifests.map((item) => (
+                    <Card key={item.manifest_id} className='w-full'>
+                      <CardHeader>
+                        <CardTitle className='flex min-w-0 items-center gap-2'>
                           <FileJson className='h-4 w-4 shrink-0 text-primary' />
-                          <span className='truncate font-medium'>
+                          <span className='min-w-0 truncate text-base font-bold'>
                             {item.file_name}
                           </span>
-                          <Badge variant='outline' className='text-xs'>
-                            {item.route_decision === 'local_7zz'
-                              ? '本地 7zz'
-                              : '云端'}
-                          </Badge>
-                          <Badge
-                            variant='secondary'
-                            className='font-mono text-xs'
-                          >
-                            {item.file_count} 个文件
-                          </Badge>
-                          {item.renamed_count > 0 && (
-                            <Badge variant='outline' className='text-xs'>
-                              重命名 {item.renamed_count} 项
-                            </Badge>
-                          )}
-                        </div>
-                        <div className='truncate font-mono text-xs text-muted-foreground'>
-                          {item.manifest_id} · {item.output_path}
-                        </div>
-                      </div>
-                      <Button
-                        type='button'
-                        variant='outline'
-                        size='sm'
-                        onClick={() =>
-                          void handleOpenManifest(item.manifest_id)
-                        }
-                      >
-                        <Eye className='me-1 h-3.5 w-3.5' />
-                        详情
-                      </Button>
-                    </div>
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        <dl className='space-y-3'>
+                          <div className='flex items-center justify-between gap-3'>
+                            <dt className='shrink-0 text-sm text-muted-foreground'>
+                              创建时间
+                            </dt>
+                            <dd className='min-w-0 text-right text-sm'>
+                              {formatDateTime(item.created_at)}
+                            </dd>
+                          </div>
+                          <div className='flex items-center justify-between gap-3'>
+                            <dt className='shrink-0 text-sm text-muted-foreground'>
+                              路线
+                            </dt>
+                            <dd>
+                              <Badge
+                                variant={
+                                  item.route_decision === 'local_7zz'
+                                    ? 'secondary'
+                                    : 'outline'
+                                }
+                              >
+                                {item.route_decision === 'local_7zz'
+                                  ? '本地 7zz'
+                                  : '云端'}
+                              </Badge>
+                            </dd>
+                          </div>
+                          <div className='flex items-center justify-between gap-3'>
+                            <dt className='shrink-0 text-sm text-muted-foreground'>
+                              文件数
+                            </dt>
+                            <dd className='text-sm'>{item.file_count}</dd>
+                          </div>
+                          <div className='flex items-center justify-between gap-3'>
+                            <dt className='shrink-0 text-sm text-muted-foreground'>
+                              重命名
+                            </dt>
+                            <dd>
+                              {item.renamed_count > 0 ? (
+                                <Badge variant='outline'>
+                                  {item.renamed_count} 项
+                                </Badge>
+                              ) : (
+                                <span className='text-sm text-muted-foreground'>
+                                  -
+                                </span>
+                              )}
+                            </dd>
+                          </div>
+                          <div className='flex items-center justify-between gap-3'>
+                            <dt className='shrink-0 text-sm text-muted-foreground'>
+                              状态
+                            </dt>
+                            <dd>
+                              <Badge variant={statusBadgeVariant(item.status)}>
+                                {STATUS_LABELS[item.status] || item.status}
+                              </Badge>
+                            </dd>
+                          </div>
+                          <div className='space-y-1'>
+                            <dt className='text-sm text-muted-foreground'>
+                              输出路径
+                            </dt>
+                            <dd className='truncate font-mono text-xs text-muted-foreground'>
+                              {item.output_path}
+                            </dd>
+                          </div>
+                          <div className='space-y-1'>
+                            <dt className='text-sm text-muted-foreground'>
+                              清单 ID
+                            </dt>
+                            <dd className='truncate font-mono text-xs text-muted-foreground'>
+                              {item.manifest_id}
+                            </dd>
+                          </div>
+                        </dl>
+                      </CardContent>
+                      <CardFooter className='flex justify-end gap-2'>
+                        <Button
+                          type='button'
+                          variant='outline'
+                          size='sm'
+                          onClick={() =>
+                            void handleOpenManifest(item.manifest_id)
+                          }
+                        >
+                          <Eye className='me-1 h-3.5 w-3.5' />
+                          详情
+                        </Button>
+                      </CardFooter>
+                    </Card>
                   ))}
+                </div>
+              ) : (
+                <div className='rounded-lg border'>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>创建时间</TableHead>
+                        <TableHead>文件名</TableHead>
+                        <TableHead>路线</TableHead>
+                        <TableHead>文件数</TableHead>
+                        <TableHead>重命名</TableHead>
+                        <TableHead>输出路径</TableHead>
+                        <TableHead>状态</TableHead>
+                        <TableHead className='sticky right-0 z-20 bg-background shadow-[-1px_0_0_0_hsl(var(--border))]'>
+                          操作
+                        </TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {pagedManifests.map((item) => (
+                        <TableRow key={item.manifest_id}>
+                          <TableCell className='text-sm whitespace-nowrap text-muted-foreground'>
+                            {formatDateTime(item.created_at)}
+                          </TableCell>
+                          <TableCell className='max-w-64'>
+                            <span
+                              className='block truncate font-medium'
+                              title={item.file_name}
+                            >
+                              {item.file_name}
+                            </span>
+                          </TableCell>
+                          <TableCell>
+                            <Badge
+                              variant={
+                                item.route_decision === 'local_7zz'
+                                  ? 'secondary'
+                                  : 'outline'
+                              }
+                            >
+                              {item.route_decision === 'local_7zz'
+                                ? '本地 7zz'
+                                : '云端'}
+                            </Badge>
+                          </TableCell>
+                          <TableCell>{item.file_count}</TableCell>
+                          <TableCell>
+                            {item.renamed_count > 0 ? (
+                              <Badge variant='outline'>
+                                {item.renamed_count} 项
+                              </Badge>
+                            ) : (
+                              <span className='text-muted-foreground'>-</span>
+                            )}
+                          </TableCell>
+                          <TableCell className='max-w-72'>
+                            <span
+                              className='block truncate font-mono text-xs text-muted-foreground'
+                              title={item.output_path}
+                            >
+                              {item.output_path}
+                            </span>
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={statusBadgeVariant(item.status)}>
+                              {STATUS_LABELS[item.status] || item.status}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className='sticky right-0 z-10 bg-background shadow-[-1px_0_0_0_hsl(var(--border))]'>
+                            <Button
+                              type='button'
+                              variant='outline'
+                              size='sm'
+                              onClick={() =>
+                                void handleOpenManifest(item.manifest_id)
+                              }
+                            >
+                              <Eye className='me-1 h-3.5 w-3.5' />
+                              详情
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
                 </div>
               )}
             </div>
+            {!loadingManifests && filteredManifests.length > 0 && (
+              <div className='flex shrink-0 items-center justify-between gap-2'>
+                <span className='text-xs text-muted-foreground'>
+                  第 {safeManifestPage} / {manifestTotalPages} 页，共{' '}
+                  {filteredManifests.length} 条
+                </span>
+                <div className='flex items-center gap-1.5'>
+                  <Button
+                    type='button'
+                    variant='outline'
+                    size='sm'
+                    disabled={safeManifestPage <= 1}
+                    onClick={() => setManifestPage((p) => Math.max(1, p - 1))}
+                  >
+                    <ChevronLeft className='me-1 h-3.5 w-3.5' />
+                    上一页
+                  </Button>
+                  <Button
+                    type='button'
+                    variant='outline'
+                    size='sm'
+                    disabled={safeManifestPage >= manifestTotalPages}
+                    onClick={() =>
+                      setManifestPage((p) =>
+                        Math.min(manifestTotalPages, p + 1)
+                      )
+                    }
+                  >
+                    下一页
+                    <ChevronRight className='ms-1 h-3.5 w-3.5' />
+                  </Button>
+                </div>
+              </div>
+            )}
           </TabsContent>
         </Tabs>
       </Main>

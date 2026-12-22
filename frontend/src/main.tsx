@@ -56,8 +56,11 @@ const queryClient = new QueryClient({
         if (error.response?.status === 401) {
           toast.error('登录已过期')
           useAuthStore.getState().auth.reset()
-          const redirect = `${router.history.location.href}`
-          router.navigate({ to: '/sign-in', search: { redirect } })
+          // 已在登录页时不再跳转，避免 redirect 参数无限套娃
+          if (!router.history.location.href.includes('/sign-in')) {
+            const redirect = `${router.history.location.href}`
+            router.navigate({ to: '/sign-in', search: { redirect } })
+          }
         }
         if (error.response?.status === 500) {
           toast.error('服务器异常!')

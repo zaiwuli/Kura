@@ -1,7 +1,6 @@
 from typing import Any, Optional
 
-from fastapi import APIRouter, Depends, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -155,58 +154,6 @@ def peek_archive(
 @router.post("/scan")
 def scan_sources(user: User = Depends(get_current_user)):
     return p115_extract_service.scan_sources()
-
-
-@router.post("/bark/rotate-key")
-def rotate_bark_key(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    return p115_extract_service.rotate_bark_key(db)
-
-
-@router.post("/bark/{device_key}")
-async def bark_webhook_post(
-    device_key: str,
-    request: Request,
-    db: Session = Depends(get_db),
-):
-    """接收 Bark Webhook POST 请求（空 body 视为 `{}`；非法 JSON 返回 400 中文提示）。"""
-    raw_body = await request.body()
-    if not raw_body or not raw_body.strip():
-        payload: dict[str, Any] = {}
-    else:
-        try:
-            parsed = await request.json()
-        except Exception:
-            return JSONResponse(
-                status_code=400,
-                content={"code": 400, "message": "请求体必须为合法 JSON 对象"},
-            )
-        if not isinstance(parsed, dict):
-            return JSONResponse(
-                status_code=400,
-                content={"code": 400, "message": "请求体必须为 JSON 对象"},
-            )
-        payload = parsed
-    status_code, body = p115_extract_service.handle_bark_webhook(device_key, payload, db)
-    if status_code != 200:
-        return JSONResponse(status_code=status_code, content=body)
-    return body
-
-
-@router.get("/bark/{device_key}")
-def bark_webhook_get(
-    device_key: str,
-    title: str = Query(default=""),
-    body: str = Query(default=""),
-    path: str = Query(default=""),
-    db: Session = Depends(get_db),
-):
-    payload: dict[str, Any] = {"title": title, "body": body}
-    if path:
-        payload["path"] = path
-    status_code, resp = p115_extract_service.handle_bark_webhook(device_key, payload, db)
-    if status_code != 200:
-        return JSONResponse(status_code=status_code, content=resp)
-    return resp
 
 
 @router.get("/handoff/manifests")

@@ -21,24 +21,13 @@ from sqlalchemy.orm import sessionmaker
 
 from app.api.services import p115_extract_service
 from app.core.database import Base
-from app.core.secret_box import encrypt_secret
 from app.enums import StorageEnum
 from app.models.config import Config
 from app.models.p115_extract_task import P115ExtractTask
 from app.models.p115_operation_journal import P115OperationJournal
-from app.modules.downloadclient.cloudnas.cloudnas import CloudNas
 from app.modules.p115_extract.domain.state import ExtractTaskStatus
 from app.modules.p115_extract.domain.volumes import RemoteFileEntry
 from app.modules.p115_extract.engine.extract_worker import LocalExtractResult
-from app.modules.p115_extract.services.bark_window import (
-    BARK_KEY_FIELD,
-    MAX_WINDOW_TARGETS,
-    BarkWindowAggregator,
-    ingest_bark_signal,
-    ingest_cd2_signal,
-    mask_sensitive_text,
-    verify_bark_device_key,
-)
 from app.modules.p115_extract.services.cloud_flatten import flatten_output_root
 from app.modules.p115_extract.services.fallback_service import (
     SETTINGS_CONFIG_KEY,
@@ -50,10 +39,6 @@ from app.modules.p115_extract.services.handoff import (
     get_handoff_manifest,
     list_handoff_manifests,
     write_handoff_manifest,
-)
-from app.modules.p115_extract.services.output_cleanup import (
-    cleanup_output_dir,
-    validate_cleanup_extensions,
 )
 from app.modules.p115_extract.services.retention import (
     apply_source_retention,
@@ -167,126 +152,6 @@ class _BaseDBTestCase(unittest.TestCase):
         self.gateway = _FakeGateway(self.client)
 
 
-class TestBarkWindowAndCD2(_BaseDBTestCase):
-    def test_bark_webhook_auth_401_and_unmatched_zero_api_calls(self) -> None:
-        plain_key = "kura_0123456789abcdef01234567"
-        with self.session_scope() as session:
-            session.add(
-                Config(
-                    key=StorageEnum.P115.value,
-                    content=json.dumps(
-                        {
-                            "managed_sources": [
-                                {"id": "s1", "label": "下载", "cid": "100", "path": "/115/downloads", "bark_prefix": "/downloads"}
-                            ]
-                        }
-                    ),
-                )
-            )
-            session.add(
-                Config(
-                    key=SETTINGS_CONFIG_KEY,
-                    content=json.dumps(
-                        {
-                            "enabled_source_ids": ["s1"],
-                            "bark_window_seconds": 90,
-                            BARK_KEY_FIELD: encrypt_secret(plain_key),
-                        }
-                    ),
-                )
-            )
-
-        agg = BarkWindowAggregator()
-        self.assertTrue(verify_bark_device_key(plain_key, plain_key))
-        self.assertFalse(verify_bark_device_key(plain_key, "kura_wrong"))
-        self.assertNotIn(plain_key, mask_sensitive_text(f"Bearer {plain_key} url=/bark/{plain_key}"))
-
-        with self.session_scope() as session:
-            code, body = p115_extract_service.handle_bark_webhook("kura_wrong", {"title": "test", "body": "/downloads/a"}, session, aggregator=agg)
-            self.assertEqual(code, 401)
-            self.assertEqual(body["code"], 401)
-
-            # 未命中前缀 -> 零 115 API 调用
-            code_miss, body_miss = p115_extract_service.handle_bark_webhook(
-                plain_key,
-                {"title": "无关通知", "body": "/other/folder/file.zip"},
-                session,
-                aggregator=agg,
-            )
-            self.assertEqual(code_miss, 200)
-            self.assertFalse(body_miss["data"]["matched"])
-            self.assertFalse(body_miss["data"]["queued"])
-            self.assertEqual(self.gateway.calls, 0)
-
-            # 命中前缀 -> 进入 90s 窗口
-            code_hit, body_hit = p115_extract_service.handle_bark_webhook(
-                plain_key,
-                {"title": "完成", "body": "已保存到 /downloads/sub1/"},
-                session,
-                aggregator=agg,
-            )
-            self.assertEqual(code_hit, 200)
-            self.assertTrue(body_hit["data"]["matched"])
-            self.assertTrue(body_hit["data"]["queued"])
-            self.assertEqual(body_hit["data"]["pending_count"], 1)
-
-    def test_window_dedup_cap_15_and_flush(self) -> None:
-        sources = [
-            {"id": f"s{i}", "label": f"dir-{i}", "cid": str(100 + i), "path": f"/dl/d{i}"}
-            for i in range(20)
-        ]
-        enabled = {s["id"] for s in sources}
-        agg = BarkWindowAggregator()
-
-        # 重复命中同一目录应去重
-        ingest_bark_signal(body="/dl/d0/a", managed_sources=sources, enabled_source_ids=enabled, window_seconds=90, aggregator=agg, now=100.0)
-        ingest_bark_signal(body="/dl/d0/b", managed_sources=sources, enabled_source_ids=enabled, window_seconds=90, aggregator=agg, now=110.0)
-        self.assertEqual(agg.status(now=120.0)["pending_count"], 1)
-
-        # 继续投递到超过 15 个目标，上限必须锁死在 15
-        for i in range(1, 20):
-            ingest_bark_signal(body=f"/dl/d{i}/x", managed_sources=sources, enabled_source_ids=enabled, window_seconds=90, aggregator=agg, now=120.0)
-        self.assertEqual(agg.status(now=130.0)["pending_count"], MAX_WINDOW_TARGETS)
-
-        # 未到期不 flush
-        self.assertEqual(agg.flush_due(now=189.0), [])
-        # 到期后一次性 flush
-        flushed = agg.flush_due(now=190.0)
-        self.assertEqual(len(flushed), MAX_WINDOW_TARGETS)
-        self.assertEqual(agg.status(now=191.0)["pending_count"], 0)
-
-    def test_cd2_download_hook_enqueues_matched_and_ignores_unmatched(self) -> None:
-        with self.session_scope() as session:
-            session.add(
-                Config(
-                    key=StorageEnum.P115.value,
-                    content=json.dumps(
-                        {"managed_sources": [{"id": "s1", "label": "离线", "cid": "200", "path": "/115/offline"}]}
-                    ),
-                )
-            )
-            session.add(Config(key=SETTINGS_CONFIG_KEY, content=json.dumps({"enabled_source_ids": ["s1"]})))
-
-        agg = BarkWindowAggregator()
-        hit = ingest_cd2_signal("/115/offline/job1", session_provider=self.session_scope, aggregator=agg)
-        self.assertTrue(hit["matched"])
-        miss = ingest_cd2_signal("/unmanaged/foo", session_provider=self.session_scope, aggregator=agg)
-        self.assertFalse(miss["matched"])
-
-        # 验证 CloudNas.download 成功后会触发站内钩子且不影响 (True, None) 返回
-        nas = CloudNas.__new__(CloudNas)
-        nas.config = {"url": "http://localhost:19798"}
-        nas.jwt_token = "tok"
-        nas.stub = mock.MagicMock()
-        nas.stub.AddOfflineFiles.return_value = mock.MagicMock(success=True)
-        nas.create_folder = mock.MagicMock(return_value=True)
-        with mock.patch("app.modules.p115_extract.services.bark_window.ingest_cd2_signal") as hook_mock:
-            ok, err = nas.download("magnet:?xt=urn:btih:123", "/115/offline/movie")
-        self.assertTrue(ok)
-        self.assertIsNone(err)
-        hook_mock.assert_called_once_with("/115/offline/movie")
-
-
 class TestCloudFlatten(_BaseDBTestCase):
     def test_flatten_nested_collision_rename_shell(self) -> None:
         # 根目录下有同名壳目录 movie (fid=shell1)，内部包含同名文件 movie (fid=f1) 与 video.mkv (fid=f2)
@@ -334,36 +199,7 @@ class TestCloudFlatten(_BaseDBTestCase):
         self.assertEqual(self.client.deleted, [])
 
 
-class TestOutputCleanupAndRetention(_BaseDBTestCase):
-    def test_validate_cleanup_extensions_rules(self) -> None:
-        self.assertEqual(validate_cleanup_extensions([".TXT", ".nfo", ".txt"]), [".txt", ".nfo"])
-        with self.assertRaises(ValueError):
-            validate_cleanup_extensions(["txt"])  # 缺少点号
-        with self.assertRaises(ValueError):
-            validate_cleanup_extensions([f".e{i}" for i in range(51)])  # 超过 50 上限
-
-    def test_cleanup_output_dir_deletes_only_whitelisted(self) -> None:
-        self.client.dirs = {
-            "out": [
-                RemoteFileEntry(fid="1", cid="out", name="readme.txt", path="/readme.txt", size=10, is_dir=False),
-                RemoteFileEntry(fid="2", cid="out", name="movie.mkv", path="/movie.mkv", size=100, is_dir=False),
-                RemoteFileEntry(fid="3", cid="out", name="sub", path="/sub", is_dir=True),
-            ],
-            "3": [
-                RemoteFileEntry(fid="4", cid="3", name="promo.url", path="/sub/promo.url", size=5, is_dir=False),
-            ],
-        }
-        res = cleanup_output_dir(
-            gateway=self.gateway,
-            task_id=10,
-            identity="id-clean-1",
-            output_cid="out",
-            extensions=[".txt", ".url"],
-            session_provider=self.session_scope,
-        )
-        self.assertEqual(res["deleted"], 2)
-        self.assertEqual(self.client.deleted, [["1", "4"]])
-
+class TestRetention(_BaseDBTestCase):
     def test_retention_archive_and_delayed_delete_gate(self) -> None:
         # 归档模式同时移动多分卷兄弟卷
         self.client.files = {
