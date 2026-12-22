@@ -3,7 +3,10 @@ import { Link } from '@tanstack/react-router'
 import {
   AlertTriangle,
   Archive,
+  Box,
   CheckCircle2,
+  Download,
+  Package,
   ChevronLeft,
   ChevronRight,
   Eye,
@@ -116,6 +119,35 @@ const STATUS_LABELS: Record<string, string> = {
   completed: '已完成',
   failed: '已失败',
   cancelled: '已取消',
+}
+
+function isLocalRoute(routeDecision: string) {
+  return routeDecision === 'local_7zz' || routeDecision === 'local'
+}
+
+function taskStageLabel(task: P115ExtractTask) {
+  if (isLocalRoute(task.route_decision)) {
+    if (task.status === 'local_running') return '本地 7zz 解压中'
+    if (task.status === 'local_queued') return '本地 7zz 排队'
+    return '本地 7zz 解压'
+  }
+  if (task.status === 'cloud_running') return '云端解压中'
+  if (task.status === 'cloud_queued') return '云端排队'
+  if (task.status === 'cloud_retry_wait') return '云端重试等待'
+  return '云端解压'
+}
+
+function statusDotClass(status: string) {
+  if (status === 'completed') return 'bg-green-500'
+  if (
+    status === 'failed' ||
+    status === 'need_password' ||
+    status === 'awaiting_confirm'
+  )
+    return 'bg-red-500'
+  if (status === 'cloud_running' || status === 'local_running')
+    return 'bg-blue-500'
+  return 'bg-muted-foreground'
 }
 
 function statusBadgeVariant(
@@ -531,135 +563,286 @@ export function P115ExtractPage() {
                 <div className='flex h-40 items-center justify-center text-sm text-muted-foreground'>
                   暂无解压任务。请先在「解压策略与密码本」勾选受管目录后点击「立即扫描」。
                 </div>
-              ) : (
-                <div className='divide-y'>
-                  {tasks.map((task) => (
-                    <div
-                      key={task.id}
-                      className='flex flex-col gap-2 p-3.5 sm:flex-row sm:items-center sm:justify-between'
-                    >
-                      <div className='min-w-0 flex-1 space-y-1'>
-                        <div className='flex flex-wrap items-center gap-2'>
-                          <Badge variant={statusBadgeVariant(task.status)}>
-                            {STATUS_LABELS[task.status] || task.status}
-                          </Badge>
-                          <span className='truncate font-medium'>
-                            {task.file_name}
-                          </span>
-                          <span className='text-xs text-muted-foreground'>
-                            {formatBytes(task.size_bytes)}
-                          </span>
-                          <Badge
-                            variant={
-                              task.route_decision === 'local_7zz' ||
-                              task.route_decision === 'local'
-                                ? 'secondary'
-                                : 'outline'
-                            }
-                            className='text-xs'
-                          >
-                            {task.route_decision === 'local_7zz' ||
-                            task.route_decision === 'local'
-                              ? '本地 7zz'
-                              : '云端'}
-                          </Badge>
-                          {task.is_encrypted && (
-                            <Badge variant='outline' className='gap-1 text-xs'>
-                              <Lock className='h-3 w-3' />
-                              已加密
-                            </Badge>
-                          )}
-                          {task.non_utf8 && (
-                            <Badge
-                              variant='destructive'
-                              className='gap-1 text-xs'
-                            >
-                              <AlertTriangle className='h-3 w-3' />非 UTF-8
-                            </Badge>
-                          )}
-                        </div>
-                        <div className='truncate text-xs text-muted-foreground'>
-                          目标：{task.output_path || '/'}
-                          {task.password_attempts > 0
-                            ? ` · 密码尝试 ${task.password_attempts} 次`
-                            : ''}
-                          {task.cloud_retries > 0
-                            ? ` · 重试 ${task.cloud_retries} 次`
-                            : ''}
-                        </div>
-                        {task.route_reason && (
-                          <div className='text-xs text-muted-foreground'>
-                            路由依据：{task.route_reason}
-                          </div>
-                        )}
-                        {task.name_mapping &&
-                          Object.keys(task.name_mapping).length > 0 && (
-                            <div className='text-xs text-primary'>
-                              长文件名映射：已安全重命名{' '}
-                              {Object.keys(task.name_mapping).length} 项（UTF-8
-                              超过 240 字节）
+              ) : isMobile ? (
+                <div className='space-y-2 p-2'>
+                  {tasks.map((task) => {
+                    const local = isLocalRoute(task.route_decision)
+                    const Icon = local ? Box : Download
+                    return (
+                      <Card key={task.id} className='w-full'>
+                        <CardContent className='space-y-3 pt-4'>
+                          <div className='flex min-w-0 items-start gap-2.5'>
+                            <Icon className='mt-0.5 h-5 w-5 shrink-0 text-muted-foreground' />
+                            <div className='min-w-0 flex-1 space-y-1'>
+                              <div className='flex flex-wrap items-center gap-1.5'>
+                                <span
+                                  className='min-w-0 truncate font-medium'
+                                  title={task.file_name}
+                                >
+                                  {task.file_name}
+                                </span>
+                                {task.is_encrypted && (
+                                  <Badge
+                                    variant='outline'
+                                    className='gap-1 text-xs'
+                                  >
+                                    <Lock className='h-3 w-3' />
+                                    已加密
+                                  </Badge>
+                                )}
+                                {task.non_utf8 && (
+                                  <Badge
+                                    variant='destructive'
+                                    className='gap-1 text-xs'
+                                  >
+                                    <AlertTriangle className='h-3 w-3' />非
+                                    UTF-8
+                                  </Badge>
+                                )}
+                              </div>
+                              <p
+                                className={`truncate text-xs ${task.error_message ? 'text-destructive' : 'text-muted-foreground'}`}
+                                title={
+                                  task.error_message
+                                    ? `${task.error_code ? task.error_code + ': ' : ''}${task.error_message}`
+                                    : `目标：${task.output_path || '/'}`
+                                }
+                              >
+                                {task.error_message
+                                  ? `${task.error_code ? task.error_code + ': ' : ''}${task.error_message}`
+                                  : `目标：${task.output_path || '/'}`}
+                              </p>
                             </div>
-                          )}
-                        {task.error_message && (
-                          <div className='text-xs text-destructive'>
-                            {task.error_code ? `[${task.error_code}] ` : ''}
-                            {task.error_message}
                           </div>
-                        )}
-                      </div>
-
-                      <div className='flex shrink-0 flex-wrap items-center gap-1.5'>
-                        {task.status === 'awaiting_confirm' && (
+                          <dl className='space-y-2 text-sm'>
+                            <div className='flex items-center justify-between gap-3'>
+                              <dt className='text-muted-foreground'>
+                                类型 / 阶段
+                              </dt>
+                              <dd className='text-right'>
+                                解压任务
+                                <span className='block text-xs text-muted-foreground'>
+                                  {taskStageLabel(task)}
+                                </span>
+                              </dd>
+                            </div>
+                            <div className='flex items-center justify-between gap-3'>
+                              <dt className='text-muted-foreground'>状态</dt>
+                              <dd className='flex items-center gap-1.5'>
+                                <span
+                                  className={`h-2 w-2 shrink-0 rounded-full ${statusDotClass(task.status)}`}
+                                />
+                                {STATUS_LABELS[task.status] || task.status}
+                              </dd>
+                            </div>
+                            <div className='flex items-center justify-between gap-3'>
+                              <dt className='text-muted-foreground'>
+                                更新时间
+                              </dt>
+                              <dd>
+                                {task.update_time
+                                  ? formatDateTime(task.update_time)
+                                  : task.create_time
+                                    ? formatDateTime(task.create_time)
+                                    : '-'}
+                              </dd>
+                            </div>
+                          </dl>
+                        </CardContent>
+                        <CardFooter className='flex flex-wrap items-center gap-1.5'>
+                          {task.status === 'awaiting_confirm' && (
+                            <Button
+                              type='button'
+                              size='sm'
+                              onClick={() => void handleConfirmLocal(task.id)}
+                            >
+                              <HardDrive className='me-1 h-3.5 w-3.5' />
+                              确认切本地 7zz
+                            </Button>
+                          )}
                           <Button
                             type='button'
                             size='sm'
-                            onClick={() => void handleConfirmLocal(task.id)}
+                            disabled={!task.pickcode}
+                            onClick={() => void handlePeek(task)}
                           >
-                            <HardDrive className='me-1 h-3.5 w-3.5' />
-                            确认切本地 7zz
+                            详情
                           </Button>
-                        )}
-                        <Button
-                          type='button'
-                          variant='outline'
-                          size='sm'
-                          disabled={!task.pickcode}
-                          onClick={() => void handlePeek(task)}
-                        >
-                          <Eye className='me-1 h-3.5 w-3.5' />
-                          预览
-                        </Button>
-                        <Button
-                          type='button'
-                          variant='outline'
-                          size='sm'
-                          onClick={() => void handleRetry(task.id)}
-                        >
-                          <RotateCcw className='me-1 h-3.5 w-3.5' />
-                          重试
-                        </Button>
-                        <Button
-                          type='button'
-                          variant='outline'
-                          size='sm'
-                          onClick={() => void handleCancel(task.id)}
-                        >
-                          <XCircle className='me-1 h-3.5 w-3.5' />
-                          取消
-                        </Button>
-                        <Button
-                          type='button'
-                          variant='ghost'
-                          size='icon'
-                          title='删除并加入忽略表防复活'
-                          onClick={() => void handleDelete(task.id)}
-                        >
-                          <Trash2 className='h-4 w-4 text-destructive' />
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
+                          <Button
+                            type='button'
+                            variant='outline'
+                            size='sm'
+                            onClick={() => void handleRetry(task.id)}
+                          >
+                            <RotateCcw className='me-1 h-3.5 w-3.5' />
+                            重试
+                          </Button>
+                          <Button
+                            type='button'
+                            variant='outline'
+                            size='icon'
+                            title='取消'
+                            aria-label='取消'
+                            onClick={() => void handleCancel(task.id)}
+                          >
+                            <XCircle className='h-4 w-4' />
+                          </Button>
+                          <Button
+                            type='button'
+                            variant='ghost'
+                            size='icon'
+                            title='删除并加入忽略表防复活'
+                            aria-label='删除'
+                            onClick={() => void handleDelete(task.id)}
+                          >
+                            <Trash2 className='h-4 w-4 text-destructive' />
+                          </Button>
+                        </CardFooter>
+                      </Card>
+                    )
+                  })}
                 </div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>任务名称与详情</TableHead>
+                      <TableHead>类型 / 阶段</TableHead>
+                      <TableHead>状态</TableHead>
+                      <TableHead>更新时间</TableHead>
+                      <TableHead className='text-right'>操作</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {tasks.map((task) => {
+                      const local = isLocalRoute(task.route_decision)
+                      const Icon = local ? Package : Download
+                      return (
+                        <TableRow key={task.id}>
+                          <TableCell className='max-w-md'>
+                            <div className='flex min-w-0 items-start gap-2.5'>
+                              <Icon className='mt-0.5 h-5 w-5 shrink-0 text-muted-foreground' />
+                              <div className='min-w-0 space-y-1'>
+                                <div className='flex flex-wrap items-center gap-1.5'>
+                                  <span
+                                    className='min-w-0 truncate font-medium'
+                                    title={task.file_name}
+                                  >
+                                    {task.file_name}
+                                  </span>
+                                  {task.is_encrypted && (
+                                    <Badge
+                                      variant='outline'
+                                      className='gap-1 text-xs'
+                                    >
+                                      <Lock className='h-3 w-3' />
+                                      已加密
+                                    </Badge>
+                                  )}
+                                  {task.non_utf8 && (
+                                    <Badge
+                                      variant='destructive'
+                                      className='gap-1 text-xs'
+                                    >
+                                      <AlertTriangle className='h-3 w-3' />非
+                                      UTF-8
+                                    </Badge>
+                                  )}
+                                </div>
+                                <p
+                                  className={`truncate text-xs ${task.error_message ? 'text-destructive' : 'text-muted-foreground'}`}
+                                  title={
+                                    task.error_message
+                                      ? `${task.error_code ? task.error_code + ': ' : ''}${task.error_message}`
+                                      : `目标：${task.output_path || '/'}`
+                                  }
+                                >
+                                  {task.error_message
+                                    ? `${task.error_code ? task.error_code + ': ' : ''}${task.error_message}`
+                                    : `目标：${task.output_path || '/'}`}
+                                </p>
+                              </div>
+                            </div>
+                          </TableCell>
+                          <TableCell className='whitespace-nowrap'>
+                            解压任务
+                            <span className='block text-xs text-muted-foreground'>
+                              {taskStageLabel(task)}
+                            </span>
+                          </TableCell>
+                          <TableCell className='whitespace-nowrap'>
+                            <span className='flex items-center gap-1.5'>
+                              <span
+                                className={`h-2 w-2 shrink-0 rounded-full ${statusDotClass(task.status)}`}
+                              />
+                              {STATUS_LABELS[task.status] || task.status}
+                            </span>
+                          </TableCell>
+                          <TableCell className='text-sm whitespace-nowrap text-muted-foreground'>
+                            {task.update_time
+                              ? formatDateTime(task.update_time)
+                              : task.create_time
+                                ? formatDateTime(task.create_time)
+                                : '-'}
+                          </TableCell>
+                          <TableCell>
+                            <div className='flex items-center justify-end gap-1.5'>
+                              {task.status === 'awaiting_confirm' && (
+                                <Button
+                                  type='button'
+                                  size='sm'
+                                  onClick={() =>
+                                    void handleConfirmLocal(task.id)
+                                  }
+                                >
+                                  <HardDrive className='me-1 h-3.5 w-3.5' />
+                                  确认切本地 7zz
+                                </Button>
+                              )}
+                              <Button
+                                type='button'
+                                size='sm'
+                                disabled={!task.pickcode}
+                                onClick={() => void handlePeek(task)}
+                              >
+                                详情
+                              </Button>
+                              <Button
+                                type='button'
+                                variant='outline'
+                                size='sm'
+                                onClick={() => void handleRetry(task.id)}
+                              >
+                                <RotateCcw className='me-1 h-3.5 w-3.5' />
+                                重试
+                              </Button>
+                              <Button
+                                type='button'
+                                variant='outline'
+                                size='icon'
+                                title='取消'
+                                aria-label='取消'
+                                onClick={() => void handleCancel(task.id)}
+                              >
+                                <XCircle className='h-4 w-4' />
+                              </Button>
+                              <Button
+                                type='button'
+                                variant='ghost'
+                                size='icon'
+                                title='删除并加入忽略表防复活'
+                                aria-label='删除'
+                                onClick={() => void handleDelete(task.id)}
+                              >
+                                <Trash2 className='h-4 w-4 text-destructive' />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
+                  </TableBody>
+                </Table>
               )}
             </div>
           </TabsContent>
