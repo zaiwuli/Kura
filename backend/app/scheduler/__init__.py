@@ -14,6 +14,8 @@ from app.scheduler.download_scheduler import download_by_route, analyze_article_
 from app.scheduler.cleanup_scheduler import cleanup_small_files
 from app.scheduler.avbase_scheduler import sync_avbase_daily, sync_avbase_recent
 from app.scheduler.avdb_sync_scheduler import sync_avdb_library
+from app.scheduler.javdb_favorites_scheduler import sync_javdb_favorites
+from app.scheduler.javdb_subscribe_scheduler import sync_javdb_by_subscribe
 from app.scheduler.actor_mapping_scheduler import sync_actor_mapping
 from app.scheduler.r18_sync_scheduler import sync_r18_posters
 from app.scheduler.p115_extract_scheduler import p115_extract_poll, p115_cloud_scan, p115_retention_cleanup
@@ -329,6 +331,30 @@ FUNC_MAP = [
         'func_label': '115 解压留存与清单清理',
         'func': p115_retention_cleanup,
         'func_args_rule': []
+    },
+    {
+        'func_name': 'sync_javdb_favorites',
+        'func_label': 'JavDB 个人收藏同步',
+        'func': sync_javdb_favorites,
+        'func_args_rule': [
+            {'label': '最大页码(默认5)', 'key': 'max_page', 'require': False, 'type': 'number'},
+            {'label': '单次处理上限(默认20)', 'key': 'limit', 'require': False, 'type': 'number'},
+            {'label': '收藏类型', 'key': 'source', 'require': False, 'type': 'select',
+             'options': [
+                 {'label': '想看', 'value': 'want_watch'},
+                 {'label': '收藏', 'value': 'collection_codes'},
+             ]},
+        ]
+    },
+    {
+        'func_name': 'sync_javdb_by_subscribe',
+        'func_label': 'JavDB 订阅番号补抓',
+        'func': sync_javdb_by_subscribe,
+        'func_args_rule': [
+            {'label': '单次处理上限(默认100)', 'key': 'limit', 'require': False, 'type': 'number'},
+            {'label': '最小发行天数(默认0)', 'key': 'min_age_days', 'require': False, 'type': 'number'},
+            {'label': '基础间隔秒数(默认3)', 'key': 'sleep_sec', 'require': False, 'type': 'number'},
+        ]
     }
 
 ]
