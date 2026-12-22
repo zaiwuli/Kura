@@ -4,7 +4,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
-import { Loader2, ArrowUp } from 'lucide-react'
+import { Loader2, ArrowUp, Link2 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   type Article,
@@ -18,10 +18,12 @@ import { useUIStore } from '@/stores/ui-store'
 import { getCookie } from '@/lib/cookies.ts'
 import { useSearch } from '@/context/search-provider.tsx'
 import { useDebounce } from '@/hooks/use-debounce.tsx'
+import { Button } from '@/components/ui/button'
 import { ImagePreview } from '@/components/image-preview.tsx'
 import { ArticleCard } from '@/features/articles/components/article-card.tsx'
 import { DownloaderDialog } from '@/features/articles/components/downloader-dialog.tsx'
 import { FilterBar } from '@/features/articles/components/filter-bar.tsx'
+import { ManualLinkDialog } from '@/features/articles/components/manual-link-dialog.tsx'
 import { filterValidArticleImages } from '@/features/articles/lib/image-url.ts'
 import {
   DOWNLOAD_PREF_KEY,
@@ -37,6 +39,7 @@ export function ArticlesMobile() {
   const quickPushMode = useUIStore((s) => s.quickPushMode)
   const { keyword } = useSearch()
   const [open, setOpen] = useState(false)
+  const [manualLinkOpen, setManualLinkOpen] = useState(false)
   const [articleIdList, setArticleIdList] = useState<number[]>([])
   const [pushingIds, setPushingIds] = useState<Set<number>>(() => new Set())
   const pushingLockRef = useRef<Set<number>>(new Set())
@@ -306,12 +309,20 @@ export function ArticlesMobile() {
 
   return (
     <div className='-mx-4 flex flex-col overflow-hidden md:mx-0 md:w-full'>
-      <div className='shrink-0'>
+      <div className='shrink-0 space-y-2'>
         <FilterBar
           value={filter}
           categories={categories || []}
           onChange={(v) => setFilter(v)}
         />
+        <Button
+          variant='outline'
+          className='w-full'
+          onClick={() => setManualLinkOpen(true)}
+        >
+          <Link2 className='mr-2 h-4 w-4' />
+          手动输入链接
+        </Button>
       </div>
       <div
         ref={scrollContainerRef}
@@ -359,6 +370,10 @@ export function ArticlesMobile() {
           open={open}
           onOpenChange={setOpen}
         ></DownloaderDialog>
+        <ManualLinkDialog
+          open={manualLinkOpen}
+          onOpenChange={setManualLinkOpen}
+        />
 
         <div ref={loadMoreRef} className='py-4 text-center'>
           {isFetchingNextPage && (

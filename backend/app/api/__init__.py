@@ -222,6 +222,18 @@ def load_p115_gateway():
                 logger.exception('115 网关配置加载失败，已跳过')
 
 
+def _start_download_watch():
+    module = _safe_import('app.modules.downloadclient.download_watch')
+    if module is not None:
+        module.start_download_watch()
+
+
+def _stop_download_watch():
+    module = _safe_import('app.modules.downloadclient.download_watch')
+    if module is not None:
+        module.stop_download_watch()
+
+
 def include_routers(app: FastAPI):
     for module_path, prefix, tags in ROUTER_SPECS:
         module = _safe_import(module_path)
@@ -244,6 +256,7 @@ async def lifespan(app: FastAPI):
     _safe_call('load_pusher_manager', load_pusher_manager)
     _safe_call('load_media_server_manager', load_media_server_manager)
     _safe_call('load_p115_gateway', load_p115_gateway)
+    _safe_call('start_download_watch', _start_download_watch)
 
     scheduler_module = _safe_import('app.scheduler')
 
@@ -253,6 +266,7 @@ async def lifespan(app: FastAPI):
     logger.success('服务已启动 http://127.0.0.1:8000')
     yield
 
+    _safe_call('stop_download_watch', _stop_download_watch)
     if scheduler_module is not None:
         scheduler = getattr(scheduler_module, 'scheduler', None)
         if scheduler is not None and getattr(scheduler, 'running', False):

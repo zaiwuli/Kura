@@ -90,6 +90,8 @@ def _default_settings_config() -> dict[str, Any]:
         "delete_approved": False,
         "delete_delay_hours": DEFAULT_DELETE_DELAY_HOURS,
         "handoff_retention_days": DEFAULT_RETENTION_DAYS,
+        "auto_extract_downloader": [DownloadClientEnum.CLOUDDRIVE.value],
+        "manual_link_auto_extract": True,
     }
 
 
@@ -352,6 +354,10 @@ def save_settings(payload: dict[str, Any], db: Session):
         cfg["delete_delay_hours"] = max(0, min(720, int(payload["delete_delay_hours"])))
     if payload.get("handoff_retention_days") is not None:
         cfg["handoff_retention_days"] = clamp_retention_days(payload["handoff_retention_days"])
+    if "auto_extract_downloader" in payload and isinstance(payload["auto_extract_downloader"], list):
+        cfg["auto_extract_downloader"] = [str(x).strip() for x in payload["auto_extract_downloader"] if str(x).strip()]
+    if "manual_link_auto_extract" in payload:
+        cfg["manual_link_auto_extract"] = bool(payload["manual_link_auto_extract"])
 
     _write_json(db, SETTINGS_CONFIG_KEY, cfg)
     db.commit()

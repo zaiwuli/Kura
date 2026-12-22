@@ -30,6 +30,15 @@ def download_article(article_id: int, user: User = Depends(get_current_user)):
     return article_service.download_article(article_id)
 
 
+@router.post("/download/link")
+def download_link(payload: dict, user: User = Depends(get_current_user)):
+    return article_service.download_link(
+        payload.get('magnet') or payload.get('link'),
+        payload.get('downloader'),
+        payload.get('save_path') or payload.get('savePath'),
+    )
+
+
 @router.get("/download/manul")
 async def manul_download(article_id: int, downloader, save_path, user: User = Depends(get_current_user)):
     return article_service.manul_download(article_id, downloader, save_path)

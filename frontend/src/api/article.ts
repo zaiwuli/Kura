@@ -140,6 +140,18 @@ export function batchManulDownloadArticle(
   })
 }
 
+export function manualLinkDownload(
+  magnet: string,
+  downloader: string,
+  savePath: string
+) {
+  return request({
+    url: '/articles/download/link',
+    method: 'post',
+    data: { magnet, downloader, save_path: savePath },
+  })
+}
+
 export function uploadArticle(
   file: File,
   onProgress?: (percent: number) => void

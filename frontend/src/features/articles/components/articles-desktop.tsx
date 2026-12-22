@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link2 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   type Article,
@@ -14,6 +15,7 @@ import { useUIStore } from '@/stores/ui-store'
 import { getCookie } from '@/lib/cookies.ts'
 import { useSearch } from '@/context/search-provider.tsx'
 import { useDebounce } from '@/hooks/use-debounce.tsx'
+import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/empty.tsx'
 import { ImagePreview } from '@/components/image-preview.tsx'
 import { Loading } from '@/components/loading.tsx'
@@ -21,6 +23,7 @@ import { CommonPagination } from '@/components/pagination.tsx'
 import { ArticleCard } from '@/features/articles/components/article-card.tsx'
 import { DownloaderDialog } from '@/features/articles/components/downloader-dialog.tsx'
 import { FilterBar } from '@/features/articles/components/filter-bar.tsx'
+import { ManualLinkDialog } from '@/features/articles/components/manual-link-dialog.tsx'
 import { filterValidArticleImages } from '@/features/articles/lib/image-url.ts'
 import {
   DOWNLOAD_PREF_KEY,
@@ -41,6 +44,7 @@ export function ArticlesDesktop() {
     [debouncedKeyword]
   )
   const [open, setOpen] = useState(false)
+  const [manualLinkOpen, setManualLinkOpen] = useState(false)
   const [articleIdList, setArticleIdList] = useState<number[]>([])
   const [pushingIds, setPushingIds] = useState<Set<number>>(() => new Set())
   const pushingLockRef = useRef<Set<number>>(new Set())
@@ -272,12 +276,18 @@ export function ArticlesDesktop() {
   return (
     <div className='flex h-full flex-col space-y-2 overflow-hidden'>
       {/* 鈶?绛涢€夋爮 */}
-      <div className='shrink-0'>
-        <FilterBar
-          value={filter}
-          categories={categories || []}
-          onChange={(v) => setFilter(v)}
-        />
+      <div className='flex shrink-0 items-start gap-2'>
+        <div className='flex-1'>
+          <FilterBar
+            value={filter}
+            categories={categories || []}
+            onChange={(v) => setFilter(v)}
+          />
+        </div>
+        <Button variant='outline' onClick={() => setManualLinkOpen(true)}>
+          <Link2 className='mr-2 h-4 w-4' />
+          手动输入链接
+        </Button>
       </div>
 
       <div className='flex-1 overflow-auto'>
@@ -321,6 +331,10 @@ export function ArticlesDesktop() {
         open={open}
         onOpenChange={setOpen}
       ></DownloaderDialog>
+      <ManualLinkDialog
+        open={manualLinkOpen}
+        onOpenChange={setManualLinkOpen}
+      />
 
       <div className='shrink-0'>
         <CommonPagination

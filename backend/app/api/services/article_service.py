@@ -20,6 +20,7 @@ from app.enums import DownloadClientEnum, SubscribeStatus
 from app.models import DownloadLog, Rule, Filter, Movie, Subscribe
 from app.models.article import Article
 from app.utils.db_lock import acquire_subscribe_write_lock
+from app.modules.downloadclient.download_watch import register_watch
 from app.modules.downloadclient.manager import downloadManager
 from app.modules.mediaserver import mediaServerManager
 from app.modules.notification.manager import pushManager
@@ -519,11 +520,13 @@ def download_magnet(article: Article, downloader, save_path):
     save_path = convert_save_path(article, save_path)
     success_count = 0
     errors = []
+    succeeded_links = []
     if article.magnet:
         for magnet in article.magnet:
             is_success, err = downloadManager.download(f'Downloader.{downloader}', magnet, save_path)
             if is_success:
                 success_count += 1
+                succeeded_links.append(magnet)
             elif err:
                 errors.append(err)
     if article.edk and f'Downloader.{downloader}' in [DownloadClientEnum.THUNDER.value,
@@ -532,6 +535,7 @@ def download_magnet(article: Article, downloader, save_path):
             is_success, err = downloadManager.download(f'Downloader.{downloader}', edk, save_path)
             if is_success:
                 success_count += 1
+                succeeded_links.append(edk)
             elif err:
                 errors.append(err)
 
@@ -542,9 +546,29 @@ def download_magnet(article: Article, downloader, save_path):
             download_log.save_path = save_path
             download_log.downloader = downloader
             db.add(download_log)
+        for link in succeeded_links:
+            register_watch(link, save_path, downloader, article_id=article.id)
         return True, None
     error_msg = errors[0] if errors else '下载失败'
     return False, error_msg
+
+
+def download_link(magnet: str, downloader: str, save_path: str):
+    """手动输入链接下载（不关联文章）；成功后按 manual_link_auto_extract 登记监测。"""
+    magnet = (magnet or '').strip()
+    downloader = (downloader or '').strip()
+    save_path = (save_path or '').strip()
+    if not magnet:
+        return error('magnet 链接为空')
+    if not downloader:
+        return error('下载器为空')
+    if not save_path:
+        return error('保存路径为空')
+    is_success, err = downloadManager.download(f'Downloader.{downloader}', magnet, save_path)
+    if not is_success:
+        return error(err or '创建下载任务失败')
+    register_watch(magnet, save_path, downloader, article_id=None, manual=True)
+    return success(message='成功创建下载任务')
 
 
 def convert_message_data(article: Article, downloader: str, save_path: str):
