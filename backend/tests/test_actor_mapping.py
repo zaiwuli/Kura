@@ -3,9 +3,6 @@ import unittest
 from contextlib import contextmanager
 from unittest.mock import MagicMock, patch
 
-from app.api import PUSHER_SPECS
-from app.enums import PusherEnum
-from app.modules.notification.bark import BarkNotifier, parse_bark_server_and_key
 from app.scheduler.actor_mapping_scheduler import (
     _merge_former_names,
     parse_actor_mapping_xml,
@@ -95,59 +92,6 @@ class ActorMappingSchedulerTests(unittest.TestCase):
         self.assertIn("旧别名", existing.former_name)
         self.assertIn("鬼頭桃菜", existing.former_name)
         mock_write.assert_called_once()
-
-
-class BarkNotifierTests(unittest.TestCase):
-    def test_pusher_enum_and_specs_registered(self):
-        self.assertEqual(PusherEnum.BARK.value, "Notification.bark")
-        self.assertEqual(
-            PUSHER_SPECS.get(PusherEnum.BARK.value),
-            ("app.modules.notification.bark", "BarkNotifier"),
-        )
-
-    def test_parse_bark_server_and_key_compat(self):
-        server, key = parse_bark_server_and_key("https://api.day.app/abc123", "")
-        self.assertEqual(server, "https://api.day.app")
-        self.assertEqual(key, "abc123")
-
-        server2, key2 = parse_bark_server_and_key("", "https://bark.example.com/mykey/push")
-        self.assertEqual(server2, "https://bark.example.com")
-        self.assertEqual(key2, "mykey")
-
-    def test_bark_send_payload_and_disabled_skip(self):
-        disabled = BarkNotifier({"enable": False, "device_key": "abc"})
-        with patch("app.modules.notification.bark.requests.post") as mock_post:
-            disabled.send("测试消息")
-            mock_post.assert_not_called()
-
-        notifier = BarkNotifier(
-            {
-                "enable": True,
-                "server_url": "https://api.day.app/testkey",
-                "device_key": "",
-                "group": "KuraTest",
-                "sound": "bell",
-                "level": "timeSensitive",
-                "is_archive": True,
-            }
-        )
-        mock_resp = MagicMock()
-        mock_resp.status_code = 200
-        with patch("app.modules.notification.bark.requests.post", return_value=mock_resp) as mock_post:
-            notifier.send("正文内容", image_url="https://img.example.com/a.jpg", title="测试标题", url="https://example.com")
-            mock_post.assert_called_once()
-            args, kwargs = mock_post.call_args
-            self.assertEqual(args[0], "https://api.day.app/push")
-            payload = kwargs["json"]
-            self.assertEqual(payload["device_key"], "testkey")
-            self.assertEqual(payload["title"], "测试标题")
-            self.assertEqual(payload["group"], "KuraTest")
-            self.assertEqual(payload["sound"], "bell")
-            self.assertEqual(payload["level"], "timeSensitive")
-            self.assertEqual(payload["isArchive"], 1)
-            self.assertEqual(payload["icon"], "https://img.example.com/a.jpg")
-            self.assertEqual(payload["url"], "https://example.com")
-            self.assertIn("https://img.example.com/a.jpg", payload["body"])
 
 
 if __name__ == "__main__":
