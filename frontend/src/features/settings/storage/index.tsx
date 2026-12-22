@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
+  ArrowRight,
   CheckCircle2,
   FolderOpen,
   HardDrive,
@@ -139,7 +140,7 @@ export function SettingsStorage() {
           id: genId(),
           label: item.label,
           cid: '',
-          path: item.path,
+          path: '/',
           cd2_path: item.path,
           origin: 'cd2',
         })
@@ -153,7 +154,7 @@ export function SettingsStorage() {
         managed_sources: [...config.managed_sources, ...added],
       })
       toast.success(
-        `已导入 ${added.length} 个 CD2 路径，请绑定 115 目录 CID 后保存`
+        `已导入 ${added.length} 个 CD2 路径，请点选目录绑定 115 文件夹后保存`
       )
     } finally {
       setImportingCd2(false)
@@ -171,6 +172,7 @@ export function SettingsStorage() {
           label: '新受管目录',
           cid: '',
           path: '/',
+          cd2_path: '',
           origin: 'manual',
         },
       ],
@@ -444,62 +446,97 @@ export function SettingsStorage() {
                 </div>
               ) : (
                 <div className='space-y-2.5'>
-                  {config.managed_sources.map((src) => (
-                    <div
-                      key={src.id}
-                      className='flex flex-col gap-2 rounded-md border p-3 sm:flex-row sm:items-center'
-                    >
-                      <Input
-                        value={src.label}
-                        onChange={(e) =>
-                          handleUpdateSource(src.id, { label: e.target.value })
-                        }
-                        placeholder='目录别名'
-                        className='sm:w-36'
-                      />
-                      <Input
-                        value={src.path}
-                        onChange={(e) =>
-                          handleUpdateSource(src.id, { path: e.target.value })
-                        }
-                        placeholder='云端路径'
-                        className='flex-1'
-                      />
-                      <Input
-                        value={src.cid}
-                        onChange={(e) =>
-                          handleUpdateSource(src.id, { cid: e.target.value })
-                        }
-                        placeholder='115 CID'
-                        className='font-mono sm:w-36'
-                      />
-                      <div className='flex items-center gap-1.5'>
-                        <Button
-                          type='button'
-                          variant='outline'
-                          size='sm'
-                          onClick={() =>
-                            setPickerTarget({
-                              kind: 'managed_source',
-                              sourceId: src.id,
-                            })
-                          }
-                        >
-                          <FolderOpen className='me-1 h-3.5 w-3.5' />
-                          选目录
-                        </Button>
-                        <Button
-                          type='button'
-                          variant='ghost'
-                          size='icon'
-                          onClick={() => handleRemoveSource(src.id)}
-                          title='移除目录'
-                        >
-                          <Trash2 className='h-4 w-4 text-destructive' />
-                        </Button>
+                  {config.managed_sources.map((src) => {
+                    const unbound = !src.cid
+                    return (
+                      <div
+                        key={src.id}
+                        className={`space-y-2 rounded-md border p-3 ${
+                          unbound ? 'border-amber-500/70 bg-amber-500/5' : ''
+                        }`}
+                      >
+                        <div className='flex flex-wrap items-center gap-2'>
+                          <Input
+                            value={src.label}
+                            onChange={(e) =>
+                              handleUpdateSource(src.id, {
+                                label: e.target.value,
+                              })
+                            }
+                            placeholder='目录别名'
+                            className='sm:w-44'
+                          />
+                          {src.origin === 'cd2' && (
+                            <Badge variant='secondary'>CD2</Badge>
+                          )}
+                          {unbound && (
+                            <Badge className='border-amber-500/60 bg-amber-500/10 text-amber-600 dark:text-amber-400'>
+                              未绑定 115 目录
+                            </Badge>
+                          )}
+                          <Button
+                            type='button'
+                            variant='ghost'
+                            size='icon'
+                            className='ms-auto'
+                            onClick={() => handleRemoveSource(src.id)}
+                            title='移除目录'
+                          >
+                            <Trash2 className='h-4 w-4 text-destructive' />
+                          </Button>
+                        </div>
+                        <div className='flex flex-col gap-2 md:flex-row md:items-end'>
+                          <div className='min-w-0 flex-1 space-y-1.5'>
+                            <Label className='text-xs text-muted-foreground'>
+                              CD2 保存路径
+                            </Label>
+                            <div className='flex h-9 items-center rounded-md border bg-muted/40 px-3 font-mono text-xs break-all'>
+                              {src.cd2_path || '手动目录'}
+                            </div>
+                          </div>
+                          <ArrowRight className='hidden h-4 w-4 shrink-0 text-muted-foreground md:block' />
+                          <div className='flex-1 space-y-1.5'>
+                            <Label className='text-xs text-muted-foreground'>
+                              115 目录
+                            </Label>
+                            <div className='flex items-center gap-1.5'>
+                              <Input
+                                readOnly
+                                value={src.path || '/'}
+                                placeholder='选择 115 目录后显示路径'
+                                className='min-w-0 flex-1 bg-muted/40 font-mono text-xs'
+                              />
+                              <Input
+                                value={src.cid}
+                                onChange={(e) =>
+                                  handleUpdateSource(src.id, {
+                                    cid: e.target.value,
+                                  })
+                                }
+                                placeholder='115 CID'
+                                className='w-24 shrink-0 font-mono'
+                              />
+                              <Button
+                                type='button'
+                                variant='outline'
+                                size='sm'
+                                className='shrink-0'
+                                onClick={() =>
+                                  setPickerTarget({
+                                    kind: 'managed_source',
+                                    sourceId: src.id,
+                                  })
+                                }
+                              >
+                                <FolderOpen className='me-1 h-3.5 w-3.5' />
+                                选目录
+                              </Button>
+                            </div>
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    )
+                  })}
                 </div>
               )}
             </div>
