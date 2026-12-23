@@ -93,6 +93,47 @@ class ActorMappingSchedulerTests(unittest.TestCase):
         self.assertIn("鬼頭桃菜", existing.former_name)
         mock_write.assert_called_once()
 
+    def test_parse_nested_upstream_xml_with_zh_cn_and_zh_tw(self):
+        nested_xml = """<?xml version="1.0" encoding="UTF-8"?>
+<actor-mapping>
+  <actor>
+    <a zh_cn="阿部乃美久" zh_tw="阿部乃美久" jp="阿部乃みく" keyword="阿部乃美久,阿部乃みく,阿部美沙" />
+  </actor>
+  <actor-blacklist />
+</actor-mapping>
+""".encode("utf-8")
+        records = parse_actor_mapping_xml(nested_xml)
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["name"], "阿部乃みく")
+        self.assertEqual(records[0]["cn_name"], "阿部乃美久")
+        self.assertIn("阿部美沙", records[0]["aliases"])
+
+    def test_sync_actor_mapping_retries_when_previous_watermark_had_zero_records(self):
+        sha256 = hashlib.sha256(SAMPLE_XML).hexdigest()
+        session = MagicMock()
+        session.query.return_value.filter.return_value.all.return_value = []
+
+        @contextmanager
+        def fake_scope():
+            yield session
+
+        with (
+            patch(
+                "app.scheduler.actor_mapping_scheduler._fetch_actor_mapping_xml",
+                return_value=(SAMPLE_XML, "https://example.com/actor-mapping.xml"),
+            ),
+            patch(
+                "app.scheduler.actor_mapping_scheduler._read_watermark",
+                return_value={"sha256": sha256, "record_count": 0},
+            ),
+            patch("app.scheduler.actor_mapping_scheduler._write_watermark") as mock_write,
+            patch("app.scheduler.actor_mapping_scheduler.session_scope", side_effect=fake_scope),
+        ):
+            result = sync_actor_mapping.__wrapped__(force_refresh=False)
+
+        self.assertEqual(result["inserted"], 2)
+        mock_write.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()

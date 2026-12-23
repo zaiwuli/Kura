@@ -160,7 +160,8 @@ def parse_actor_mapping_xml(xml_bytes: bytes) -> list[dict[str, Any]]:
     root = ET.fromstring(xml_bytes)
     by_name: dict[str, dict[str, Any]] = {}
 
-    for elem in root:
+    nodes = root.findall(".//actor/a") or root.findall("./a") or list(root)
+    for elem in nodes:
         attrib = {str(k).lower(): str(v).strip() for k, v in (elem.attrib or {}).items() if v}
 
         def _get(key: str) -> str:
@@ -172,8 +173,8 @@ def parse_actor_mapping_xml(xml_bytes: bytes) -> list[dict[str, Any]]:
             return ""
 
         jp = _get("jp")
-        zh = _get("zh") or _get("cn_name")
-        tw = _get("tw")
+        zh = _get("zh_cn") or _get("zh") or _get("cn_name")
+        tw = _get("zh_tw") or _get("tw")
         en = _get("en")
         raw_name = _get("name") or jp or tw or zh or en
         name = _truncate(raw_name)
@@ -217,7 +218,11 @@ def sync_actor_mapping(
     sha256 = hashlib.sha256(xml_bytes).hexdigest()
 
     watermark = _read_watermark()
-    if not force_refresh and watermark.get("sha256") == sha256:
+    if (
+        not force_refresh
+        and watermark.get("sha256") == sha256
+        and int(watermark.get("record_count", 1) or 0) > 0
+    ):
         logger.info(f"演员映射表未变化，跳过同步 | sha256={sha256}")
         return {
             "saved_count": 0,
@@ -229,6 +234,16 @@ def sync_actor_mapping(
         }
 
     records = parse_actor_mapping_xml(xml_bytes)
+    if not records:
+        logger.warning(f"演员映射表解析结果为空，不写入水位 | sha256={sha256}, source={resolved_url}")
+        return {
+            "saved_count": 0,
+            "inserted": 0,
+            "updated": 0,
+            "skipped": 0,
+            "sha256": sha256,
+            "message": "演员映射表解析结果为空（0 条），未更新水位",
+        }
     inserted = 0
     updated = 0
     skipped = 0
