@@ -1,0 +1,17 @@
+services:
+  kura:
+    image: ghcr.io/zaiwuli/kura:latest
+    # 如需本地源码构建，取消下面注释并运行: docker compose up -d --build
+    # build: .
+    container_name: kura
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/data
+    environment:
+      - TZ=Asia/Shanghai
+      - DATABASE_URL=postgresql://<USER>:<PASSWORD>@<HOST>:<PORT>/<DB>
+      - JWT_SECRET_KEY=<CHANGE_ME_TO_A_RANDOM_SECRET>
+      # 如配置了 HTTP_PROXY/HTTPS_PROXY，请将内网地址加入 NO_PROXY
+      - NO_PROXY=localhost,127.0.0.1,<LAN_SERVICE_HOST>

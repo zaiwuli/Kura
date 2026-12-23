@@ -1,0 +1,45 @@
+# VCS / CI / docs
+.git
+.github
+.gitignore
+HANDOFF.md
+.DS_Store
+__MACOSX/
+
+# Python cache / virtualenvs / tests
+**/__pycache__
+**/*.pyc
+**/*.pyo
+**/*.pyd
+**/.pytest_cache
+**/.venv
+backend/tests
+backend/run_local.py
+
+# Local data / databases / secrets / env / logs
+backend/data
+backend/*.db
+backend/*.sqlite*
+backend/.env*
+backend/app.env
+backend/.immortal_version
+**/*.db
+**/*.sqlite*
+**/.env*
+**/.jwt_secret_key
+**/javdb_session.json
+*.log
+**/*.log
+
+# Frontend deps / build / env / tests / alternate lockfile
+frontend/node_modules
+frontend/dist
+frontend/.env*
+frontend/src/**/*.test.ts
+frontend/src/**/*.test.tsx
+frontend/src/**/*.test.*
+frontend/pnpm-lock.yaml
+
+# IDE
+.vscode
+.idea
