@@ -175,47 +175,24 @@ class ProcessPendingTests(unittest.TestCase):
 
 
 class WatchLoopFallbackTests(unittest.TestCase):
-    def test_is_unimplemented(self):
-        import grpc
-        class Err(Exception):
-            def code(self): return grpc.StatusCode.UNIMPLEMENTED
-            def details(self): return "not implemented"
-        self.assertTrue(dw._is_unimplemented(Err()))
-        self.assertFalse(dw._is_unimplemented(RuntimeError("boom")))
-
-    def test_unimplemented_falls_back_to_poll_and_retries_stream(self):
+    def test_watch_loop_polls_without_connecting_cd2_when_idle(self):
         import threading
-        calls = {"stream": 0, "poll": 0}
+        waits = {"n": 0}
         class FakeEvent(threading.Event):
             def wait(self, timeout=None):
-                # 第一个 wait(POLL) 后让 poll 触发一次，随后结束循环
-                if timeout == dw.POLL_INTERVAL_SECONDS:
-                    calls["poll"] += 1
-                    if calls["poll"] >= 2:
-                        self.set()
-                        return True
+                waits["n"] += 1
+                if waits["n"] >= 2:
+                    self.set()
+                    return True
                 return False
-        class UnimplStub:
-            def PushTaskChange(self, req, metadata=None):
-                calls["stream"] += 1
-                raise RuntimeError("UNIMPLEMENTED: not implemented")
-        from unittest.mock import MagicMock
         orig_event = dw._stop_event
-        channels = []
-        def make_client(_cfg):
-            ch = MagicMock()
-            channels.append(ch)
-            return ch, UnimplStub(), []
         try:
             dw._stop_event = FakeEvent()
-            with patch.object(dw, "_read_cd2_config", return_value={"url": "http://x:19798", "token": "t"}), \
-                 patch.object(dw, "_make_client", side_effect=make_client), \
+            with patch.object(dw, "_make_client") as mk, \
                  patch.object(dw, "process_pending", return_value=0) as pp:
                 dw._watch_loop()
-            self.assertGreaterEqual(calls["stream"], 2)  # 轮询后重试推送流
-            self.assertEqual(pp.call_count, 1)  # 首次兜底核对一次，第二次 wait 收到停止信号后退出
-            for ch in channels:
-                ch.close.assert_called_once()
+            mk.assert_not_called()
+            self.assertEqual(pp.call_count, 2)
         finally:
             dw._stop_event = orig_event
 

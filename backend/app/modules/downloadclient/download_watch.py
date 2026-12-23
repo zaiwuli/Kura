@@ -1,5 +1,6 @@
-"""CD2 下载完成监测：PushTaskChange 唤醒 -> ListAllOfflineFiles 核对 -> 判包 -> 115 云解压。
+"""CD2 下载完成监测：按需定时轮询本地待监测队列 -> ListAllOfflineFiles 核对 -> 判包 -> 115 云解压。
 
+无待监测任务时不发起任何 CD2 网络请求。
 纯函数（is_offline_finished / find_archive_names / normalize_downloader_key /
 should_watch / next_backoff）可独立单测；守护线程仅做编排。
 """
@@ -12,7 +13,6 @@ from datetime import datetime, timezone
 from typing import Callable, Iterable, Optional
 
 import grpc
-from google.protobuf import empty_pb2
 
 from app import utils
 from app.core.database import session_scope
@@ -28,7 +28,7 @@ DEFAULT_AUTO_EXTRACT_DOWNLOADERS = [DownloadClientEnum.CLOUDDRIVE.value]
 OFFLINE_FINISHED = clouddrive_pb2.OfflineFileStatus.OFFLINE_FINISHED  # 2
 OFFLINE_ERROR = clouddrive_pb2.OfflineFileStatus.OFFLINE_ERROR  # 3
 MAX_FAILED_RETRIES = 5
-# PushTaskChange 未实现/断开时的轮询兜底间隔（秒）
+# 按需轮询本地待监测队列的间隔（秒）
 POLL_INTERVAL_SECONDS = 30.0
 
 # 守护线程配置（模块级，便于测试注入）
@@ -327,57 +327,19 @@ def process_pending(*, client_factory=None, trigger_extract=_trigger_extract) ->
         _lock.release()
 
 
-def _is_unimplemented(exc: BaseException) -> bool:
-    """PushTaskChange 服务端未实现（UNIMPLEMENTED / 'not implemented'）。"""
-    try:
-        if getattr(exc, "code", lambda: None)() == grpc.StatusCode.UNIMPLEMENTED:
-            return True
-    except Exception:
-        pass
-    return "not implemented" in str(getattr(exc, "details", lambda: "")() or "").lower() \
-        or "not implemented" in str(exc).lower()
-
-
 def _poll_fallback() -> int:
-    """轮询兜底一次：process_pending 内部先查 pending/failed，空闲时不连 CD2。"""
+    """检查本地待监测队列：process_pending 内部先查 pending/failed，空闲时不连 CD2。"""
     return process_pending()
 
 
 def _watch_loop():
-    attempt = 0
     while not _stop_event.is_set():
-        cfg = _read_cd2_config()
-        if not cfg.get("url") or not cfg.get("token"):
-            _stop_event.wait(10)
-            continue
-        channel = None
         try:
-            client = _make_client(cfg)
-            if len(client) == 3:
-                channel, stub, metadata = client
-            else:
-                stub, metadata = client
-            logger.info("CD2 PushTaskChange 订阅已连接 | url={}", cfg.get("url"))
-            for _msg in stub.PushTaskChange(empty_pb2.Empty(), metadata=metadata):
-                attempt = 0
-                process_pending()  # 计数变化仅作唤醒信号
-        except Exception as exc:
-            if _is_unimplemented(exc):
-                logger.warning("CD2 PushTaskChange 未实现，降级为 {}s 轮询兜底 | url={}",
-                               POLL_INTERVAL_SECONDS, cfg.get("url"))
-            else:
-                logger.exception("PushTaskChange 断开，退避重连")
-        else:
-            # 流正常结束（服务端主动关闭）也走轮询兜底一次再重连
-            pass
-        finally:
-            _close_channel(channel)
-        # 推送不可用/断开：等一个轮询间隔后核对一次，再重试推送流（流恢复后优先推送）
+            _poll_fallback()
+        except Exception:
+            logger.exception("CD2 下载监测轮询异常")
         if _stop_event.wait(POLL_INTERVAL_SECONDS):
             break
-        _poll_fallback()
-        _stop_event.wait(next_backoff(attempt))
-        attempt += 1
 
 
 def start_download_watch() -> None:
