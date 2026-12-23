@@ -20,7 +20,7 @@ import { Input } from '@/components/ui/input'
 const formScheme = z.object({
   FLARE_SOLVERR_URL: z.string(),
   PROXY: z.string(),
-  JAVDB_API_HOST: z.string(),
+  JAVDB_WEB_HOST: z.string(),
   METATUBE_URL: z.string(),
   METATUBE_TOKEN: z.string(),
 })
@@ -32,7 +32,7 @@ const CONFIG_QUERY_KEY = [CONFIG_KEY] as const
 const DEFAULT_VALUES: formValues = {
   FLARE_SOLVERR_URL: '',
   PROXY: '',
-  JAVDB_API_HOST: '',
+  JAVDB_WEB_HOST: '',
   METATUBE_URL: '',
   METATUBE_TOKEN: '',
 }
@@ -91,6 +91,7 @@ export function SystemConfigForm() {
       form.reset({
         ...DEFAULT_VALUES,
         ...data,
+        JAVDB_WEB_HOST: data.JAVDB_WEB_HOST ?? '',
         METATUBE_URL: data.METATUBE_URL ?? '',
         METATUBE_TOKEN: data.METATUBE_TOKEN ?? '',
       })
@@ -131,12 +132,15 @@ export function SystemConfigForm() {
         />
         <FormField
           control={form.control}
-          name='JAVDB_API_HOST'
+          name='JAVDB_WEB_HOST'
           render={({ field }) => (
             <FormItem>
-              <FormLabel>JAVDB 接口地址</FormLabel>
+              <FormLabel>JavDB 网页地址</FormLabel>
               <FormControl>
-                <Input placeholder='输入 JAVDB 接口地址' {...field} />
+                <Input
+                  placeholder='默认 https://javdb.com（换域名/镜像时填写）'
+                  {...field}
+                />
               </FormControl>
               <FormMessage />
             </FormItem>

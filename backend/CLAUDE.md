@@ -192,6 +192,7 @@ python -m app.main
 | `PROXY` | 代理地址 |
 | `FLARE_SOLVERR_URL` | FlareSolverr 地址 |
 | `JAVDB_API_HOST` | JAVDB API 地址 |
+| `JAVDB_WEB_HOST` | JavDB 网页地址（默认 `https://javdb.com`） |
 | `POSTGRES_*` | PostgreSQL 连接参数 |
 
 ---

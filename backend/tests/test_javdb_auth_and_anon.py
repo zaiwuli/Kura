@@ -203,6 +203,44 @@ class TestJavDBWebAuthAndAnon(unittest.TestCase):
         self.assertIn('账号或密码错误', str(ctx.exception))
         self.assertNotIn('banned_until', self._read_state())
 
+    def test_get_base_url_normalization(self):
+        fake_cfg = MagicMock()
+
+        with patch.object(javdb_web.config_manager, 'get', return_value=fake_cfg):
+            fake_cfg.JAVDB_WEB_HOST = None
+            self.assertEqual(javdb_web.get_base_url(), 'https://javdb.com')
+
+            fake_cfg.JAVDB_WEB_HOST = '   '
+            self.assertEqual(javdb_web.get_base_url(), 'https://javdb.com')
+
+            fake_cfg.JAVDB_WEB_HOST = '  javdb521.com/  '
+            self.assertEqual(javdb_web.get_base_url(), 'https://javdb521.com')
+
+            fake_cfg.JAVDB_WEB_HOST = 'https://mirror.example.org///'
+            self.assertEqual(javdb_web.get_base_url(), 'https://mirror.example.org')
+
+            fake_cfg.JAVDB_WEB_HOST = 'http://127.0.0.1:8080/'
+            self.assertEqual(javdb_web.get_base_url(), 'http://127.0.0.1:8080')
+
+    def test_fetch_ranking_movies_uses_custom_web_host(self):
+        fake_cfg = MagicMock()
+        fake_cfg.JAVDB_WEB_HOST = 'javdb521.com/'
+        fake_cfg.PROXY = None
+        fake_session = MagicMock()
+        fake_session.get.return_value = _FakeResp(
+            text='<div class="movie-list"><div class="item"><div class="video-title"><strong>XYZ-001</strong> 测试</div></div></div>',
+            status_code=200,
+        )
+
+        with patch.object(javdb_web.config_manager, 'get', return_value=fake_cfg), \
+             patch.object(javdb_web, '_new_session', return_value=fake_session):
+            movies = javdb_web.fetch_ranking_movies('0', 'daily')
+
+        self.assertEqual(len(movies), 1)
+        self.assertEqual(movies[0]['number'], 'XYZ-001')
+        called_url = fake_session.get.call_args.args[0]
+        self.assertEqual(called_url, 'https://javdb521.com/rankings/movies?p=daily&t=censored')
+
 
 class TestJavDBAppApiIsolation(unittest.TestCase):
     def setUp(self):

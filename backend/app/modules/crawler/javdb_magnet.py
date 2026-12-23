@@ -92,7 +92,7 @@ def _parse_detail(
         'magnet': best['magnet'],
         'magnets': magnets,
         'publish_date': publish_date,
-        'detail_url': f'{javdb_web.BASE_URL}/v/{slug}',
+        'detail_url': f'{javdb_web.get_base_url()}/v/{slug}',
     }
 
 
@@ -121,7 +121,7 @@ def fetch_movie_magnets(
     """
     session = javdb_web._new_session()
     proxies = javdb_web._proxies()
-    url = f'{javdb_web.BASE_URL}/v/{slug}'
+    url = f'{javdb_web.get_base_url()}/v/{slug}'
     try:
         resp = session.get(url, proxies=proxies, timeout=20)
     except JavDBBlockedError:

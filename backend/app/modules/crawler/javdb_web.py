@@ -69,6 +69,16 @@ def _save_state(state: dict) -> None:
         json.dump(state, fp, ensure_ascii=False, indent=2)
 
 
+def get_base_url() -> str:
+    """获取 JavDB 网页基址，未配置时回退默认 BASE_URL。"""
+    raw = (getattr(config_manager.get(), 'JAVDB_WEB_HOST', None) or '').strip().rstrip('/')
+    if not raw:
+        return BASE_URL
+    if not raw.lower().startswith(('http://', 'https://')):
+        raw = f'https://{raw}'
+    return raw
+
+
 def _proxies() -> dict:
     proxy = getattr(config_manager.get(), 'PROXY', None)
     if not proxy:
@@ -94,7 +104,7 @@ def _cookie_alive(cookie: str, proxies: Optional[dict] = None) -> bool:
     session = _new_session()
     session.headers['Cookie'] = cookie
     try:
-        resp = session.get(f'{BASE_URL}/', proxies=proxies if proxies is not None else _proxies(), timeout=20)
+        resp = session.get(f'{get_base_url()}/', proxies=proxies if proxies is not None else _proxies(), timeout=20)
         text = getattr(resp, 'text', '') or ''
         return '登出' in text
     except Exception as exc:
@@ -192,7 +202,7 @@ def login(force: bool = False, username: str = '', password: str = '') -> str:
     # 第三道闸：兼容改版 + 异常熔断
     session = _new_session()
     proxies = _proxies()
-    login_page = session.get(f'{BASE_URL}/login', proxies=proxies, timeout=20)
+    login_page = session.get(f'{get_base_url()}/login', proxies=proxies, timeout=20)
     html = getattr(login_page, 'text', '') or ''
     token, mode = _extract_csrf_and_mode(html)
 
@@ -207,7 +217,7 @@ def login(force: bool = False, username: str = '', password: str = '') -> str:
             'password': password,
             'remember': 1,
         }
-        resp = session.post(f'{BASE_URL}/auth/signin', json=payload, headers=headers, proxies=proxies, timeout=20)
+        resp = session.post(f'{get_base_url()}/auth/signin', json=payload, headers=headers, proxies=proxies, timeout=20)
         body = getattr(resp, 'text', '') or ''
         if _is_banned_message(body):
             _ban_login(body, seconds=_BAN_SECONDS)
@@ -221,7 +231,7 @@ def login(force: bool = False, username: str = '', password: str = '') -> str:
             'password': password,
             'remember': '1',
         }
-        resp = session.post(f'{BASE_URL}/user_sessions', data=data, proxies=proxies, timeout=20)
+        resp = session.post(f'{get_base_url()}/user_sessions', data=data, proxies=proxies, timeout=20)
         body = getattr(resp, 'text', '') or ''
         if _is_banned_message(body):
             _ban_login(body, seconds=_BAN_SECONDS)
@@ -427,7 +437,7 @@ def fetch_ranking_movies(section_type: str, period: str) -> list[dict]:
         logger.warning(f'JavDB 网页榜单不支持的分区类型 | section_type={section_type}')
         return []
 
-    url = f'{BASE_URL}/rankings/movies?p={period}&t={t}'
+    url = f'{get_base_url()}/rankings/movies?p={period}&t={t}'
     session = _new_session()
     resp = session.get(url, proxies=_proxies(), timeout=20)
     if not check_blocked(resp, label=f'ranking {t} {period}', throttle_retry=True):
@@ -454,7 +464,7 @@ def fetch_favorite_numbers(max_page: int = 5, source: str = 'want_watch') -> lis
     relogged = False
 
     for page in range(1, max_page + 1):
-        url = f'{BASE_URL}{path}?page={page}'
+        url = f'{get_base_url()}{path}?page={page}'
         resp = session.get(url, proxies=proxies, timeout=20)
         check_blocked(resp, label=f'{source} page={page}')
         html = getattr(resp, 'text', '') or ''

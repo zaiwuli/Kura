@@ -69,7 +69,7 @@ def _get(session, proxies: dict, url: str, label: str = '', retry: int = 2):
 
 def _pick_slug(session, proxies: dict, number: str) -> tuple[str, bool]:
     """站内搜索番号，返回 (slug, 是否被限流)。"""
-    url = f'{javdb_web.BASE_URL}/search?q={quote(number)}&f=all'
+    url = f'{javdb_web.get_base_url()}/search?q={quote(number)}&f=all'
     resp = _get(session, proxies, url, label=f'搜索 {number}')
     if resp is None:
         return '', True
@@ -136,7 +136,7 @@ def sync_javdb_by_subscribe(limit: int = 100, sleep_sec: float = 3.0):
             time.sleep(cur_sleep)
             continue
 
-        detail_url = f'{javdb_web.BASE_URL}/v/{slug}'
+        detail_url = f'{javdb_web.get_base_url()}/v/{slug}'
         resp = _get(session, proxies, detail_url, label=f'详情 {number}')
         if resp is None:
             stats['throttled'] += 1
