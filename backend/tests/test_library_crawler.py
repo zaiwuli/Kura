@@ -5,7 +5,13 @@ from unittest.mock import MagicMock, patch
 
 os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
 
-from app.modules.crawler.library import Library
+from app.modules.crawler.library import (
+    DEFAULT_MOSTWANTED_FALLBACK_URL,
+    MOSTWANTED_FALLBACK_TIMEOUT,
+    Library,
+    get_mostwanted_fallback_url,
+    parse_mostwanted_fallback_payload,
+)
 from app.scheduler import rank_scheduler
 
 
@@ -107,6 +113,202 @@ class TestRankSchedulerLibrary(unittest.TestCase):
         mock_create.assert_called_once_with("library_cast_session")
         mock_destroy.assert_called_once_with("library_cast_session")
         self.assertEqual(result, [])
+
+
+class TestMostwantedFallback(unittest.TestCase):
+    def setUp(self):
+        self.lib = Library()
+
+    def test_get_mostwanted_fallback_url_none_vs_empty_vs_custom(self):
+        with patch("app.modules.crawler.library.config_manager") as mock_cfg:
+            mock_cfg.get.return_value = SimpleNamespace(LIBRARY_MOSTWANTED_FALLBACK_URL=None)
+            self.assertEqual(get_mostwanted_fallback_url(), DEFAULT_MOSTWANTED_FALLBACK_URL)
+
+            mock_cfg.get.return_value = SimpleNamespace(LIBRARY_MOSTWANTED_FALLBACK_URL="")
+            self.assertEqual(get_mostwanted_fallback_url(), "")
+
+            mock_cfg.get.return_value = SimpleNamespace(LIBRARY_MOSTWANTED_FALLBACK_URL="   ")
+            self.assertEqual(get_mostwanted_fallback_url(), "")
+
+            mock_cfg.get.return_value = SimpleNamespace(
+                LIBRARY_MOSTWANTED_FALLBACK_URL="  https://custom.example/mw  "
+            )
+            self.assertEqual(get_mostwanted_fallback_url(), "https://custom.example/mw")
+
+    def test_parse_mostwanted_fallback_payload_mapping_and_sorting(self):
+        payload = {
+            "source": "javlibrary",
+            "list": "vl_mostwanted",
+            "language": "cn",
+            "mode": "all",
+            "mode_label": "全部",
+            "fetched_at": "2026-12-23T05:00:00Z",
+            "count": 4,
+            "pages_fetched": 3,
+            "max_items": 50,
+            "items": [
+                {
+                    "rank": 3,
+                    "id": "CCC-003",
+                    "title": "Third No ps",
+                    "url": "https://example/3",
+                    "cover": "https://pics.example/ccc/cover.jpg",
+                    "cover_fallback": "https://pics.example/ccc/fb.jpg",
+                    "video_key": "k3",
+                    "page": 1,
+                },
+                {
+                    "rank": 1,
+                    "id": "AAA-001",
+                    "title": "First",
+                    "cover": "https://pics.example/aaa/ps.jpg",
+                    "cover_fallback": "https://pics.example/aaa/fb.jpg",
+                },
+                {
+                    "rank": 2,
+                    "id": "BBB-002",
+                    "title": "Second Fallback",
+                    "cover": "",
+                    "cover_fallback": "https://pics.example/bbb/fb.jpg",
+                },
+                {"rank": 4, "id": "", "title": "Missing ID"},
+                {"rank": 5, "title": "No ID key"},
+                "bad-item",
+            ],
+        }
+        movies, meta = parse_mostwanted_fallback_payload(payload)
+        self.assertEqual(meta["fetched_at"], "2026-12-23T05:00:00Z")
+        self.assertEqual(meta["count"], 4)
+        self.assertEqual([m["number"] for m in movies], ["AAA-001", "BBB-002", "CCC-003"])
+        self.assertEqual(movies[0]["poster"], "https://pics.example/aaa/ps.jpg")
+        self.assertEqual(movies[0]["banner"], "https://pics.example/aaa/pl.jpg")
+        self.assertEqual(movies[1]["poster"], "https://pics.example/bbb/fb.jpg")
+        self.assertEqual(movies[1]["banner"], "https://pics.example/bbb/fb.jpg")
+        self.assertEqual(movies[2]["poster"], "https://pics.example/ccc/cover.jpg")
+        self.assertEqual(movies[2]["banner"], "https://pics.example/ccc/cover.jpg")
+
+    @patch("app.modules.crawler.library.safe_get")
+    @patch("app.modules.crawler.library.config_manager")
+    def test_empty_fallback_url_does_not_request(self, mock_cfg, mock_get):
+        mock_cfg.get.return_value = SimpleNamespace(LIBRARY_MOSTWANTED_FALLBACK_URL="", PROXY="")
+        self.assertEqual(self.lib.get_mostwanted_fallback(), [])
+        mock_get.assert_not_called()
+
+    @patch("app.modules.crawler.library.logger")
+    @patch("app.modules.crawler.library.safe_get")
+    @patch("app.modules.crawler.library.config_manager")
+    def test_fallback_success_uses_proxy_timeout_and_logs_meta(self, mock_cfg, mock_get, mock_logger):
+        mock_cfg.get.return_value = SimpleNamespace(
+            LIBRARY_MOSTWANTED_FALLBACK_URL="https://worker.example/mostwanted",
+            PROXY="http://127.0.0.1:7890",
+        )
+        mock_res = MagicMock(status_code=200)
+        mock_res.json.return_value = {
+            "fetched_at": "2026-12-23T06:00:00Z",
+            "count": 50,
+            "items": [
+                {
+                    "rank": 1,
+                    "id": "SSIS-001",
+                    "title": "Sample",
+                    "cover": "https://cdn.example/ssis001ps.jpg",
+                }
+            ],
+        }
+        mock_get.return_value = mock_res
+
+        movies = self.lib.get_mostwanted_fallback()
+        self.assertEqual(len(movies), 1)
+        mock_get.assert_called_once_with(
+            "https://worker.example/mostwanted",
+            proxies={"http": "http://127.0.0.1:7890", "https": "http://127.0.0.1:7890"},
+            timeout=MOSTWANTED_FALLBACK_TIMEOUT,
+        )
+        log_msg = mock_logger.info.call_args[0][0]
+        self.assertIn("2026-12-23T06:00:00Z", log_msg)
+        self.assertIn("50", log_msg)
+
+    @patch("app.modules.crawler.library.logger")
+    @patch("app.modules.crawler.library.safe_get")
+    @patch("app.modules.crawler.library.config_manager")
+    def test_fallback_failures_log_warning_and_degrade_safely(self, mock_cfg, mock_get, mock_logger):
+        mock_cfg.get.return_value = SimpleNamespace(
+            LIBRARY_MOSTWANTED_FALLBACK_URL="https://worker.example/mostwanted",
+            PROXY=None,
+        )
+
+        # 请求返回 None（超时/网络错误）
+        mock_get.return_value = None
+        self.assertEqual(self.lib.get_mostwanted_fallback(), [])
+        mock_logger.warning.assert_called()
+
+        # 非 200
+        mock_logger.reset_mock()
+        mock_get.return_value = MagicMock(status_code=502)
+        self.assertEqual(self.lib.get_mostwanted_fallback(), [])
+        mock_logger.warning.assert_called()
+
+        # 抛出异常 / JSON 解析异常
+        mock_logger.reset_mock()
+        mock_get.side_effect = RuntimeError("boom")
+        self.assertEqual(self.lib.get_mostwanted_fallback(), [])
+        mock_logger.warning.assert_called()
+
+        mock_logger.reset_mock()
+        mock_get.side_effect = None
+        bad_res = MagicMock(status_code=200)
+        bad_res.json.side_effect = ValueError("bad json")
+        mock_get.return_value = bad_res
+        self.assertEqual(self.lib.get_mostwanted_fallback(), [])
+        mock_logger.warning.assert_called()
+
+    @patch("app.scheduler.rank_scheduler.save_top_movie")
+    @patch("app.scheduler.rank_scheduler.destroy_session")
+    @patch("app.scheduler.rank_scheduler.create_session")
+    @patch("app.scheduler.rank_scheduler.library")
+    def test_scheduler_fallback_only_for_mostwanted_and_skips_count_check(
+        self, mock_library, mock_create, mock_destroy, mock_save
+    ):
+        fallback_50 = [
+            {"number": f"MW-{i:03d}", "title": f"Title {i}", "poster": f"p{i}", "banner": f"b{i}"}
+            for i in range(1, 51)
+        ]
+        mock_library.get_top_movie.return_value = []
+        mock_library.get_mostwanted_fallback.return_value = fallback_50
+        mock_save.return_value = {"saved": True, "count": 50, "message": "ok"}
+
+        fn = getattr(rank_scheduler.sync_library_top_movie, "__wrapped__", rank_scheduler.sync_library_top_movie)
+        results = fn(["vl_mostwanted", "vl_bestrated"], max_page=5)
+
+        mock_library.get_mostwanted_fallback.assert_called_once()
+        mock_save.assert_called_once_with(fallback_50, "library-vl_mostwanted")
+        self.assertEqual(results[0]["count"], 50)
+        self.assertTrue(results[0]["saved"])
+        self.assertEqual(results[1]["rank_name"], "library-vl_bestrated")
+        self.assertEqual(results[1]["count"], 0)
+
+    @patch("app.scheduler.rank_scheduler.save_top_movie")
+    @patch("app.scheduler.rank_scheduler.session_scope")
+    @patch("app.scheduler.rank_scheduler._sync_rank_movies", return_value=[1, 2])
+    @patch("app.scheduler.rank_scheduler.destroy_session")
+    @patch("app.scheduler.rank_scheduler.create_session")
+    @patch("app.scheduler.rank_scheduler.library")
+    def test_scheduler_primary_path_does_not_call_fallback_and_keeps_strict_count(
+        self, mock_library, mock_create, mock_destroy, mock_sync_movies, mock_scope, mock_save
+    ):
+        mock_library.get_top_movie.side_effect = [
+            [{"number": "A-1", "title": "t", "poster": "p", "banner": "b"}],
+            [],
+            [],
+        ]
+        mock_scope.return_value.__enter__.return_value = MagicMock()
+        fn = getattr(rank_scheduler.sync_library_top_movie, "__wrapped__", rank_scheduler.sync_library_top_movie)
+        results = fn(["vl_mostwanted"], max_page=3)
+
+        mock_library.get_mostwanted_fallback.assert_not_called()
+        mock_save.assert_not_called()
+        self.assertFalse(results[0]["saved"])
+        self.assertEqual(results[0]["count"], 1)
 
 
 if __name__ == "__main__":

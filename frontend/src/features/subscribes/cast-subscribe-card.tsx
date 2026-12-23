@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Camera,
@@ -32,6 +32,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.tsx'
 import { LazyImage } from '@/components/lazy-image'
+import { buildCastImageCandidates } from '@/features/subscribes/cast-image.ts'
 
 const STATUS_MAP: Record<
   CastSubscribeItem['status'],
@@ -77,7 +78,17 @@ export function CastCard({
   const queryClient = useQueryClient()
   const { handleSearch } = useSearch()
   const { mode } = useImageMode()
-  const [imgError, setImgError] = useState(false)
+  const imageCandidates = useMemo(
+    () =>
+      buildCastImageCandidates(
+        { photo: cast.photo, avatar: cast.avatar },
+        import.meta.env.VITE_API_BASE_URL
+      ),
+    [cast.avatar, cast.photo]
+  )
+  const imageKey = `${cast.id}:${cast.photo || ''}:${cast.avatar || ''}`
+  const [imgState, setImgState] = useState({ key: imageKey, index: 0 })
+  const activeImgIndex = imgState.key === imageKey ? imgState.index : 0
 
   const resolvedSubscribeItem = cast.subscribe
     ? ({ ...cast.subscribe, cast } as CastSubscribeItem)
@@ -90,7 +101,7 @@ export function CastCard({
   const status = resolvedSubscribeItem
     ? STATUS_MAP[resolvedSubscribeItem.status]
     : null
-  const imageUrl = cast.photo || cast.avatar
+  const imageUrl = imageCandidates[activeImgIndex]
   const showImage = mode !== 'hide'
 
   const invalidate = () => {
@@ -141,7 +152,7 @@ export function CastCard({
       <div className='flex gap-4 p-4'>
         {showImage && (
           <div className='relative h-32 w-24 shrink-0 overflow-hidden rounded-lg bg-muted'>
-            {!imgError && imageUrl ? (
+            {imageUrl ? (
               <LazyImage
                 src={imageUrl}
                 alt={displayName}
@@ -150,7 +161,12 @@ export function CastCard({
                   'h-full w-full object-cover object-top transition duration-300',
                   mode === 'blur' && 'blur-xl'
                 )}
-                onError={() => setImgError(true)}
+                onError={() =>
+                  setImgState((prev) => ({
+                    key: imageKey,
+                    index: prev.key === imageKey ? prev.index + 1 : 1,
+                  }))
+                }
               />
             ) : (
               <div className='flex h-full w-full items-center justify-center text-muted-foreground'>

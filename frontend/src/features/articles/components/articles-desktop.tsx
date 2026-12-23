@@ -275,19 +275,26 @@ export function ArticlesDesktop() {
 
   return (
     <div className='flex h-full flex-col space-y-2 overflow-hidden'>
-      {/* 鈶?绛涢€夋爮 */}
-      <div className='flex shrink-0 items-start gap-2'>
-        <div className='flex-1'>
-          <FilterBar
-            value={filter}
-            categories={categories || []}
-            onChange={(v) => setFilter(v)}
-          />
-        </div>
-        <Button variant='outline' onClick={() => setManualLinkOpen(true)}>
-          <Link2 className='mr-2 h-4 w-4' />
-          手动输入链接
-        </Button>
+      {/* 筛选栏 */}
+      <div className='shrink-0'>
+        <FilterBar
+          value={filter}
+          categories={categories || []}
+          onChange={(v) => setFilter(v)}
+          action={
+            <Button
+              variant='outline'
+              size='sm'
+              className='h-8 shrink-0 rounded-xl px-2.5 text-xs'
+              title='手动输入链接'
+              aria-label='手动输入链接'
+              onClick={() => setManualLinkOpen(true)}
+            >
+              <Link2 className='h-3.5 w-3.5' />
+              <span>手动链接</span>
+            </Button>
+          }
+        />
       </div>
 
       <div className='flex-1 overflow-auto'>

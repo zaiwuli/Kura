@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button.tsx'
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -17,10 +18,20 @@ import {
 } from '@/components/ui/form.tsx'
 import { Input } from '@/components/ui/input'
 
+const DEFAULT_MOSTWANTED_FALLBACK_URL =
+  'https://mostwanted.gentlewind2391.workers.dev/mostwanted'
+
 const formScheme = z.object({
   FLARE_SOLVERR_URL: z.string(),
   PROXY: z.string(),
   JAVDB_WEB_HOST: z.string(),
+  LIBRARY_MOSTWANTED_FALLBACK_URL: z
+    .string()
+    .trim()
+    .refine(
+      (val) => val === '' || /^https?:\/\/.+/i.test(val),
+      '请输入以 http:// 或 https:// 开头的地址，或留空关闭'
+    ),
   METATUBE_URL: z.string(),
   METATUBE_TOKEN: z.string(),
 })
@@ -33,6 +44,7 @@ const DEFAULT_VALUES: formValues = {
   FLARE_SOLVERR_URL: '',
   PROXY: '',
   JAVDB_WEB_HOST: '',
+  LIBRARY_MOSTWANTED_FALLBACK_URL: DEFAULT_MOSTWANTED_FALLBACK_URL,
   METATUBE_URL: '',
   METATUBE_TOKEN: '',
 }
@@ -88,10 +100,18 @@ export function SystemConfigForm() {
 
   useEffect(() => {
     if (data) {
+      const hasFallbackKey =
+        Object.prototype.hasOwnProperty.call(
+          data,
+          'LIBRARY_MOSTWANTED_FALLBACK_URL'
+        ) && data.LIBRARY_MOSTWANTED_FALLBACK_URL !== null
       form.reset({
         ...DEFAULT_VALUES,
         ...data,
         JAVDB_WEB_HOST: data.JAVDB_WEB_HOST ?? '',
+        LIBRARY_MOSTWANTED_FALLBACK_URL: hasFallbackKey
+          ? (data.LIBRARY_MOSTWANTED_FALLBACK_URL ?? '')
+          : DEFAULT_MOSTWANTED_FALLBACK_URL,
         METATUBE_URL: data.METATUBE_URL ?? '',
         METATUBE_TOKEN: data.METATUBE_TOKEN ?? '',
       })
@@ -142,6 +162,25 @@ export function SystemConfigForm() {
                   {...field}
                 />
               </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+        <FormField
+          control={form.control}
+          name='LIBRARY_MOSTWANTED_FALLBACK_URL'
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>JavLibrary 最想要榜兜底地址</FormLabel>
+              <FormControl>
+                <Input
+                  placeholder={DEFAULT_MOSTWANTED_FALLBACK_URL}
+                  {...field}
+                />
+              </FormControl>
+              <FormDescription>
+                仅在 FlareSolverr / Byparr 抓取最想要榜失败时兜底，留空关闭
+              </FormDescription>
               <FormMessage />
             </FormItem>
           )}

@@ -309,20 +309,24 @@ export function ArticlesMobile() {
 
   return (
     <div className='-mx-4 flex flex-col overflow-hidden md:mx-0 md:w-full'>
-      <div className='shrink-0 space-y-2'>
+      <div className='shrink-0'>
         <FilterBar
           value={filter}
           categories={categories || []}
           onChange={(v) => setFilter(v)}
+          action={
+            <Button
+              variant='outline'
+              size='icon'
+              className='h-8 w-8 shrink-0 rounded-xl'
+              title='手动输入链接'
+              aria-label='手动输入链接'
+              onClick={() => setManualLinkOpen(true)}
+            >
+              <Link2 className='h-4 w-4' />
+            </Button>
+          }
         />
-        <Button
-          variant='outline'
-          className='w-full'
-          onClick={() => setManualLinkOpen(true)}
-        >
-          <Link2 className='mr-2 h-4 w-4' />
-          手动输入链接
-        </Button>
       </div>
       <div
         ref={scrollContainerRef}

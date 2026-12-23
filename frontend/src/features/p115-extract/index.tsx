@@ -476,9 +476,9 @@ export function P115ExtractPage() {
             </span>
           </div>
           <Button asChild variant='outline' size='sm' className='h-7 text-xs'>
-            <Link to='/settings/storage'>
+            <Link to='/settings/downloader' search={{ tab: 'p115' }}>
               <Settings2 className='me-1 h-3.5 w-3.5' />
-              前往「{isSimple ? '115 网盘' : '灵库凭证'}」
+              前往「{isSimple ? '下载器 / 115 网盘' : '下载法器 / 灵库凭证'}」
             </Link>
           </Button>
         </div>
@@ -849,7 +849,7 @@ export function P115ExtractPage() {
                   <div>
                     <h3 className='font-medium'>启用的受管来源目录</h3>
                     <p className='text-xs text-muted-foreground'>
-                      来源目录统一在设置中心「115
+                      来源目录统一在设置中心「下载器设置 / 115
                       网盘」维护，此处仅勾选启用，支持按单目录覆写输出目标。
                     </p>
                   </div>
@@ -857,10 +857,11 @@ export function P115ExtractPage() {
                     <div className='rounded-md border border-dashed py-5 text-center text-xs text-muted-foreground'>
                       系统尚未配置受管来源目录，请先前往「
                       <Link
-                        to='/settings/storage'
+                        to='/settings/downloader'
+                        search={{ tab: 'p115' }}
                         className='text-primary underline'
                       >
-                        115 网盘
+                        下载器设置 / 115 网盘
                       </Link>
                       」添加或从 CD2 导入。
                     </div>

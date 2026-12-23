@@ -2,6 +2,7 @@ from sqlalchemy import any_, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import Cast, CastSubscribe, Movie
+from app.modules.crawler import metatube
 from app.modules.crawler.avbase import av_base
 from app.schemas.cast import CastSearchParam
 from app.schemas.response import paginated, success
@@ -9,15 +10,41 @@ from app.utils import format_datetime
 from app.utils.db_lock import acquire_cast_movie_write_lock
 
 
+def _unique_nonempty_strings(values) -> list[str]:
+    items = []
+    seen = set()
+    for value in values or []:
+        normalized = str(value or '').strip()
+        if not normalized:
+            continue
+        lowered = normalized.casefold()
+        if lowered in seen:
+            continue
+        seen.add(lowered)
+        items.append(normalized)
+    return items
+
+
+def _normalize_cast_image_url(raw_url: str | None) -> str | None:
+    text = str(raw_url or '').strip()
+    if not text or text.startswith('/api/v1/img-proxy/telegram/'):
+        return None
+    if text.startswith('//'):
+        return f'https:{text}'
+    return text
+
+
 def _build_cast_search_items(rows):
     items = []
     for cast, subscribe in rows:
+        avatar = _normalize_cast_image_url(cast.avatar)
+        photo = _normalize_cast_image_url(cast.photo)
         cast_data = {
             'id': cast.id,
             'name': cast.name,
             'cn_name': cast.cn_name,
-            'avatar': cast.avatar,
-            'photo': cast.photo,
+            'avatar': avatar or photo or '',
+            'photo': photo or '',
             'former_name': cast.former_name or [],
         }
         subscribe_data = None
@@ -106,18 +133,22 @@ def _upsert_cast_from_network(db: Session, talent: dict):
         .order_by(Cast.id.asc())
         .first()
     )
+    normalized_avatar = _normalize_cast_image_url(talent.get('avatar'))
+    if normalized_avatar:
+        normalized_avatar = normalized_avatar[:255]
+
     if cast is None:
         cast = Cast(
             name=name,
             former_name=list(talent.get('former_name') or aliases),
-            avatar=talent.get('avatar'),
+            avatar=normalized_avatar,
         )
         db.add(cast)
         db.flush()
         return cast
 
-    if talent.get('avatar'):
-        cast.avatar = talent.get('avatar')
+    if normalized_avatar and not _normalize_cast_image_url(cast.avatar):
+        cast.avatar = normalized_avatar
 
     former_names = list(cast.former_name or [])
     for former_name in aliases:
@@ -170,33 +201,48 @@ def network_search_casts(param: CastSearchParam, db: Session):
     attempted_keywords = [keyword]
     source = None
     saved_count = 0
+    existing_local_cast = _find_local_cast(db, [keyword])
     local_cast = None
+    alias_candidates = _unique_nonempty_strings([
+        keyword,
+        existing_local_cast.name if existing_local_cast is not None else None,
+        existing_local_cast.cn_name if existing_local_cast is not None else None,
+        *(existing_local_cast.former_name or [] if existing_local_cast is not None else []),
+    ])
 
     talent = av_base.get_talent(keyword)
     if talent:
         source = 'avbase'
-    else:
-        resolved_candidates = []
-        attempted_keywords.extend(resolved_candidates)
 
-        for candidate in resolved_candidates:
-            local_cast = _find_local_cast(db, [candidate])
-            if local_cast is not None:
-                used_keyword = candidate
-                source = 'local'
-                break
+    # AvBase 未命中或缺少头像时，使用 MetaTube（携带本地别名）进行兜底补全
+    if (not talent or not _normalize_cast_image_url(talent.get('avatar'))) and metatube.is_configured():
+        attempted_keywords.extend(alias_candidates)
+        mt_actor, _ = metatube.get_actor(keyword, aliases=alias_candidates[1:])
+        if isinstance(mt_actor, dict):
+            mt_avatar = _normalize_cast_image_url(mt_actor.get('avatar'))
+            if talent:
+                if mt_avatar:
+                    talent['avatar'] = mt_avatar
+                talent['former_name'] = _unique_nonempty_strings([
+                    *(talent.get('former_name') or []),
+                    mt_actor.get('name'),
+                    *(mt_actor.get('former_name') or []),
+                ])
+            elif mt_avatar or mt_actor.get('name'):
+                talent = {
+                    'name': mt_actor.get('name') or keyword,
+                    'former_name': _unique_nonempty_strings(mt_actor.get('former_name') or []),
+                    'avatar': mt_avatar,
+                }
+                source = 'metatube'
+                used_keyword = talent['name']
 
-        if local_cast is None:
-            for candidate in resolved_candidates:
-                talent = av_base.get_talent(candidate)
-                if not talent:
-                    continue
-                used_keyword = candidate
-                source = 'avbase'
-                break
+    if talent is None and existing_local_cast is not None:
+        local_cast = existing_local_cast
+        source = 'local'
 
     cast = local_cast or _upsert_cast_from_network(db, talent)
-    if cast is not None and source == 'avbase':
+    if cast is not None and source in ('avbase', 'metatube'):
         saved_count = 1
 
     rows = _load_cast_rows(db, cast.id) if cast is not None else []

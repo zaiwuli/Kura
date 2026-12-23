@@ -5,7 +5,7 @@ from app.core.database import session_scope
 from app.models import Movie, RankMovie, Cast, RankCast
 from app.modules.crawler.javdb import javdb
 from app.modules.crawler import javdb_web
-from app.modules.crawler.library import library
+from app.modules.crawler.library import Library, library
 from app.scheduler.crawler_scheduler import create_session, destroy_session
 from app.scheduler.movie_scheduler import _collect_cast_aliases, sync_casts
 from app.utils import logger
@@ -214,8 +214,20 @@ def sync_library_top_movie(rank_type_list, max_page):
                         )
                         break
             if top_movie:
+                used_fallback = False
+            elif rank_type == Library.MOSTWANTED:
+                fallback_movies = library.get_mostwanted_fallback() or []
+                if fallback_movies:
+                    top_movie = fallback_movies
+                    used_fallback = True
+                else:
+                    used_fallback = False
+            else:
+                used_fallback = False
+
+            if top_movie:
                 rank_name = f'library-{rank_type}'
-                if len(top_movie) != expected_count:
+                if not used_fallback and len(top_movie) != expected_count:
                     with session_scope() as session:
                         synced_movie_ids = _sync_rank_movies(session, top_movie)
                     logger.warning(

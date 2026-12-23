@@ -1,9 +1,86 @@
 import re
 
 from app.core.config import config_manager
-from app.utils import safe_post
+from app.utils import safe_get, safe_post
 from app.utils.log import logger
 from pyquery import PyQuery as pq
+
+DEFAULT_MOSTWANTED_FALLBACK_URL = 'https://mostwanted.gentlewind2391.workers.dev/mostwanted'
+MOSTWANTED_FALLBACK_TIMEOUT = 15
+
+
+def get_mostwanted_fallback_url() -> str:
+    """获取 JavLibrary 最想要榜兜底接口地址。
+
+    - 未配置（None）时使用默认 Worker 地址；
+    - 显式保存为空字符串（"" 或纯空白）时视为关闭兜底。
+    """
+    raw = getattr(config_manager.get(), 'LIBRARY_MOSTWANTED_FALLBACK_URL', None)
+    if raw is None:
+        return DEFAULT_MOSTWANTED_FALLBACK_URL
+    return str(raw).strip()
+
+
+def _parse_rank_key(item: dict, index: int) -> tuple[int, float, int]:
+    rank = item.get('rank')
+    if isinstance(rank, (int, float)) and not isinstance(rank, bool):
+        return (0, float(rank), index)
+    if isinstance(rank, str):
+        try:
+            return (0, float(rank.strip()), index)
+        except ValueError:
+            pass
+    return (1, float('inf'), index)
+
+
+def parse_mostwanted_fallback_payload(payload) -> tuple[list[dict], dict]:
+    """解析最想要榜兜底 JSON 响应并映射为 Movie 同步字段。
+
+    顶层字段：source, list, language, mode, mode_label, fetched_at, count,
+              pages_fetched, max_items, items
+    items[i]：rank, id, title, url, cover, cover_fallback, video_key, page
+    """
+    if not isinstance(payload, dict):
+        return [], {}
+
+    raw_items = payload.get('items')
+    if not isinstance(raw_items, list):
+        return [], {
+            'source': payload.get('source'),
+            'fetched_at': payload.get('fetched_at'),
+            'count': payload.get('count'),
+            'pages_fetched': payload.get('pages_fetched'),
+        }
+
+    indexed_items = [
+        (idx, item)
+        for idx, item in enumerate(raw_items)
+        if isinstance(item, dict) and str(item.get('id') or '').strip()
+    ]
+    indexed_items.sort(key=lambda pair: _parse_rank_key(pair[1], pair[0]))
+
+    movies: list[dict] = []
+    for _, item in indexed_items:
+        number = str(item.get('id') or '').strip()
+        title = str(item.get('title') or '').strip()
+        cover = str(item.get('cover') or '').strip()
+        cover_fallback = str(item.get('cover_fallback') or '').strip()
+        poster = cover or cover_fallback
+        banner = cover.replace('ps.jpg', 'pl.jpg') if cover and 'ps.jpg' in cover else poster
+        movies.append({
+            'number': number,
+            'title': title,
+            'poster': poster,
+            'banner': banner,
+        })
+
+    meta = {
+        'source': payload.get('source'),
+        'fetched_at': payload.get('fetched_at'),
+        'count': payload.get('count'),
+        'pages_fetched': payload.get('pages_fetched'),
+    }
+    return movies, meta
 
 
 class Library:
@@ -68,6 +145,43 @@ class Library:
                     "poster": item.find("img").attr("src")
                 })
 
+        return movies
+
+    def get_mostwanted_fallback(self) -> list[dict]:
+        """当 FlareSolverr/Byparr 抓取 vl_mostwanted 失败或为空时请求兜底 JSON 接口。"""
+        fallback_url = get_mostwanted_fallback_url()
+        if not fallback_url:
+            return []
+
+        proxy = (getattr(config_manager.get(), 'PROXY', None) or '').strip()
+        proxies = {'http': proxy, 'https': proxy} if proxy else None
+        try:
+            res = safe_get(
+                fallback_url,
+                proxies=proxies,
+                timeout=MOSTWANTED_FALLBACK_TIMEOUT,
+            )
+            if not res:
+                logger.warning(f"JavLibrary 最想要榜兜底接口请求失败或超时 url={fallback_url}")
+                return []
+            status_code = getattr(res, 'status_code', None)
+            if status_code is not None and status_code != 200:
+                logger.warning(f"JavLibrary 最想要榜兜底接口返回非 200 状态 url={fallback_url} status={status_code}")
+                return []
+            payload = res.json()
+        except Exception as exc:
+            logger.warning(f"JavLibrary 最想要榜兜底接口异常 url={fallback_url} error={exc}")
+            return []
+
+        movies, meta = parse_mostwanted_fallback_payload(payload)
+        if not movies:
+            logger.warning(f"JavLibrary 最想要榜兜底接口未返回有效条目 url={fallback_url}")
+            return []
+
+        display_count = meta.get('count') if meta.get('count') is not None else len(movies)
+        logger.info(
+            f"JavLibrary 最想要榜兜底接口抓取成功 fetched_at={meta.get('fetched_at')} count={display_count}"
+        )
         return movies
 
     def get_top_actor(self, session):

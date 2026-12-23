@@ -57,7 +57,7 @@ interface CastNetworkSearchResult {
   attemptedKeywords?: string[]
   found: boolean
   savedCount: number
-  source?: 'local' | 'avbase' | null
+  source?: 'local' | 'avbase' | 'metatube' | null
 }
 
 export function networkSearchCasts(keyword: string) {

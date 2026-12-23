@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     FLARE_SOLVERR_URL: str | None = None
     JAVDB_API_HOST: str | None = None
     JAVDB_WEB_HOST: str | None = None
+    LIBRARY_MOSTWANTED_FALLBACK_URL: str | None = None
     METATUBE_URL: str | None = None
     METATUBE_TOKEN: str | None = None
     POSTGRES_HOST: str | None = None
