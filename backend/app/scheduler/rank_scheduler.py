@@ -167,18 +167,32 @@ def sync_library_top_cast():
     try:
         logger.info("女修榜同步开始")
         top_casts = library.get_top_actor('library_cast_session') or []
+        used_fallback = False
+        if not top_casts:
+            logger.warning("图书馆演员榜抓取为空，尝试走 JavDB 匿名热门演员页兜底")
+            try:
+                top_casts = javdb_web.fetch_popular_actors('censored') or []
+                used_fallback = bool(top_casts)
+            except Exception as exc:
+                logger.warning(f"JavDB 热门演员页兜底失败，安全降级为空 | error={exc}")
+                top_casts = []
+
         if not top_casts:
             logger.info("女修榜同步结果为空")
             return []
 
         rank_name = f'library-{library.STAR_MOSTFAV}'
         save_result = save_top_cast(top_casts, rank_name)
-        logger.info(f"女修榜同步完成 rank={rank_name} total={len(top_casts)} saved={save_result.get('saved')}")
+        logger.info(
+            f"女修榜同步完成 rank={rank_name} source={'javdb_web_fallback' if used_fallback else 'library'} "
+            f"total={len(top_casts)} saved={save_result.get('saved')}"
+        )
         return {
             'rank_name': rank_name,
             'count': len(top_casts),
             'saved': save_result.get('saved', False),
             'saved_count': save_result.get('count', 0),
+            'source': 'javdb_web_fallback' if used_fallback else 'library',
             'message': save_result.get('message') or '女修榜同步完成',
         }
     finally:

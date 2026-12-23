@@ -448,6 +448,68 @@ def fetch_ranking_movies(section_type: str, period: str) -> list[dict]:
     return _parse_ranking_movies(getattr(resp, 'text', '') or '')
 
 
+def parse_popular_actors_html(html: str) -> list[dict]:
+    """解析 JavDB 热门演员页（/actors/censored 等）HTML，返回演员列表。"""
+    if not html:
+        return []
+    from pyquery import PyQuery as pq
+
+    doc = pq(html)
+    actors: list[dict] = []
+    seen: set[str] = set()
+    for box in doc('.actor-box').items():
+        link = box('a')
+        raw_name = (box('strong').text() or '').strip()
+        raw_title = (link.attr('title') or '').strip()
+        title_aliases = [part.strip() for part in raw_title.replace('，', ',').split(',') if part.strip()]
+        name = raw_name or (title_aliases[0] if title_aliases else '')
+        if not name:
+            continue
+        key = name.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+
+        former_name: list[str] = []
+        for alias in title_aliases:
+            if alias != name and alias not in former_name:
+                former_name.append(alias)
+
+        img = box('img')
+        avatar = (img.attr('src') or img.attr('data-src') or '').strip()
+        if avatar.startswith('//'):
+            avatar = f'https:{avatar}'
+        elif avatar and not avatar.startswith(('http://', 'https://')):
+            avatar = ''
+
+        actors.append({
+            'name': name,
+            'former_name': former_name,
+            'avatar': avatar or None,
+        })
+    return actors
+
+
+def fetch_popular_actors(category: str = 'censored', timeout: int = 20) -> list[dict]:
+    """匿名抓取 JavDB 热门演员榜（默认有码 /actors/censored）。"""
+    path = f'/actors/{category}' if category else '/actors'
+    url = f'{get_base_url()}{path}'
+    try:
+        with _new_session() as session:
+            resp = session.get(url, proxies=_proxies(), timeout=timeout)
+    except Exception as exc:
+        logger.warning(f'JavDB 热门演员榜请求异常 | url={url} error={exc}')
+        return []
+    if not check_blocked(resp, label=f'actors {category}', throttle_retry=True):
+        return []
+    if getattr(resp, 'status_code', 200) != 200:
+        logger.warning(f'JavDB 热门演员榜请求失败 | url={url} status={getattr(resp, "status_code", None)}')
+        return []
+    actors = parse_popular_actors_html(getattr(resp, 'text', '') or '')
+    logger.info(f'JavDB 热门演员榜抓取完成 | url={url} count={len(actors)}')
+    return actors
+
+
 def _parse_favorite_numbers(html: str) -> list[str]:
     return re.findall(r'<div[^>]+class=["\']uid["\'][^>]*>\s*([^<]+?)\s*</div>', html or '')
 

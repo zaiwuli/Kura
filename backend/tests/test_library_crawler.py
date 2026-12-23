@@ -100,11 +100,12 @@ class TestRankSchedulerLibrary(unittest.TestCase):
         self.assertEqual(mock_library.get_top_movie.call_count, rank_scheduler.LIBRARY_EMPTY_PAGE_BREAK)
         self.assertEqual(results[0]["count"], 0)
 
+    @patch("app.scheduler.rank_scheduler.javdb_web.fetch_popular_actors", return_value=[])
     @patch("app.scheduler.rank_scheduler.destroy_session")
     @patch("app.scheduler.rank_scheduler.create_session")
     @patch("app.scheduler.rank_scheduler.library")
     def test_sync_library_top_cast_reuses_and_destroys_session(
-        self, mock_library, mock_create, mock_destroy
+        self, mock_library, mock_create, mock_destroy, mock_fallback
     ):
         mock_library.get_top_actor.return_value = []
         fn = getattr(rank_scheduler.sync_library_top_cast, "__wrapped__", rank_scheduler.sync_library_top_cast)
@@ -309,6 +310,84 @@ class TestMostwantedFallback(unittest.TestCase):
         mock_save.assert_not_called()
         self.assertFalse(results[0]["saved"])
         self.assertEqual(results[0]["count"], 1)
+
+
+class TestCastRankJavdbFallback(unittest.TestCase):
+    def test_parse_popular_actors_html(self):
+        from app.modules.crawler.javdb_web import parse_popular_actors_html
+
+        sample_html = """
+        <div id="actors">
+          <div class="box actor-box">
+            <a href="/actors/kzx6" title="田中檸檬, 田中レモン, 楓カレン">
+              <img src="https://c0.jdbstatic.com/avatars/kz/kzx6.jpg" />
+              <strong>田中檸檬</strong>
+            </a>
+          </div>
+          <div class="box actor-box">
+            <a href="/actors/dup" title="田中檸檬, 枫花恋">
+              <img src="//c0.jdbstatic.com/avatars/dup.jpg" />
+              <strong>田中檸檬</strong>
+            </a>
+          </div>
+          <div class="box actor-box">
+            <a href="/actors/Av2e" title="三上悠亜, 鬼头桃菜">
+              <img data-src="//c0.jdbstatic.com/avatars/av/Av2e.jpg" />
+              <strong>三上悠亜</strong>
+            </a>
+          </div>
+        </div>
+        """
+        actors = parse_popular_actors_html(sample_html)
+        self.assertEqual(len(actors), 2)
+        self.assertEqual(actors[0]["name"], "田中檸檬")
+        self.assertEqual(actors[0]["former_name"], ["田中レモン", "楓カレン"])
+        self.assertEqual(actors[0]["avatar"], "https://c0.jdbstatic.com/avatars/kz/kzx6.jpg")
+        self.assertEqual(actors[1]["name"], "三上悠亜")
+        self.assertEqual(actors[1]["former_name"], ["鬼头桃菜"])
+        self.assertEqual(actors[1]["avatar"], "https://c0.jdbstatic.com/avatars/av/Av2e.jpg")
+
+    @patch("app.scheduler.rank_scheduler.save_top_cast", return_value={"saved": True, "count": 2, "message": "ok"})
+    @patch("app.scheduler.rank_scheduler.destroy_session")
+    @patch("app.scheduler.rank_scheduler.create_session")
+    @patch("app.scheduler.rank_scheduler.javdb_web.fetch_popular_actors")
+    @patch("app.scheduler.rank_scheduler.library")
+    def test_sync_library_top_cast_uses_javdb_fallback_when_library_empty(
+        self, mock_library, mock_fetch, mock_create, mock_destroy, mock_save
+    ):
+        mock_library.STAR_MOSTFAV = "star_mostfav"
+        mock_library.get_top_actor.return_value = []
+        mock_fetch.return_value = [
+            {"name": "田中檸檬", "former_name": ["楓カレン"], "avatar": "https://img/1.jpg"},
+            {"name": "三上悠亜", "former_name": [], "avatar": "https://img/2.jpg"},
+        ]
+
+        fn = getattr(rank_scheduler.sync_library_top_cast, "__wrapped__", rank_scheduler.sync_library_top_cast)
+        res = fn()
+
+        mock_fetch.assert_called_once_with("censored")
+        mock_save.assert_called_once()
+        self.assertEqual(res["source"], "javdb_web_fallback")
+        self.assertEqual(res["count"], 2)
+        self.assertTrue(res["saved"])
+
+    @patch("app.scheduler.rank_scheduler.save_top_cast", return_value={"saved": True, "count": 1, "message": "ok"})
+    @patch("app.scheduler.rank_scheduler.destroy_session")
+    @patch("app.scheduler.rank_scheduler.create_session")
+    @patch("app.scheduler.rank_scheduler.javdb_web.fetch_popular_actors")
+    @patch("app.scheduler.rank_scheduler.library")
+    def test_sync_library_top_cast_skips_fallback_when_library_succeeds(
+        self, mock_library, mock_fetch, mock_create, mock_destroy, mock_save
+    ):
+        mock_library.STAR_MOSTFAV = "star_mostfav"
+        mock_library.get_top_actor.return_value = [{"name": "三上悠亜", "avatar": "https://img/2.jpg"}]
+
+        fn = getattr(rank_scheduler.sync_library_top_cast, "__wrapped__", rank_scheduler.sync_library_top_cast)
+        res = fn()
+
+        mock_fetch.assert_not_called()
+        self.assertEqual(res["source"], "library")
+        self.assertEqual(res["count"], 1)
 
 
 if __name__ == "__main__":
