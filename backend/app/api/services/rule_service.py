@@ -5,7 +5,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models import Article, Rule
-from app.schemas.response import success
+from app.schemas.response import error, success
 from app.schemas.rule import RuleForm
 
 ALL_VALUE = 'ALL'
@@ -98,6 +98,8 @@ def update_rule(db: Session, rule_form: RuleForm):
 
 def delete_rule(db: Session, rule_id):
     rule = db.get(Rule, rule_id)
+    if not rule:
+        return error('规则不存在')
     db.delete(rule)
     return success()
 

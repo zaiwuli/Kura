@@ -5,11 +5,6 @@ from urllib.parse import urlparse
 from app.core.config import config_manager
 
 try:
-    import aiohttp
-except ImportError:  # pragma: no cover - runtime dependency
-    aiohttp = None
-
-try:
     import socks  # noqa: F401
 except ImportError:  # pragma: no cover - runtime dependency
     socks = None
@@ -51,13 +46,3 @@ def build_requests_proxies(proxy: str | None = None) -> dict[str, str] | None:
 
 def build_telebot_proxy(proxy: str | None = None) -> dict[str, str] | None:
     return build_requests_proxies(proxy)
-
-
-def build_aiohttp_proxy_auth(proxy: str | None = None):
-    proxy_url = proxy or get_proxy_url()
-    if not proxy_url or aiohttp is None or not is_http_proxy(proxy_url):
-        return None
-    parsed = urlparse(proxy_url)
-    if parsed.username and parsed.password:
-        return aiohttp.BasicAuth(parsed.username, parsed.password)
-    return None

@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from fastapi import Depends, APIRouter
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from fastapi.security import OAuth2PasswordRequestForm
 
@@ -16,6 +17,11 @@ from app.utils.log import logger
 router = APIRouter()
 
 
+class UserCredentials(BaseModel):
+    username: str
+    password: str
+
+
 @router.post("/login")
 def login(
         form_data: OAuth2PasswordRequestForm = Depends(),
@@ -29,13 +35,13 @@ def login(
 
 
 @router.post("/")
-def create_user(username, password, db: Session = Depends(get_db)):
-    return user_service.create_user(db, username, password)
+def create_user(payload: UserCredentials, db: Session = Depends(get_db)):
+    return user_service.create_user(db, payload.username, payload.password)
 
 
 @router.put("/")
-def update_user(username, password, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    return user_service.update_user(db, username, password)
+def update_user(payload: UserCredentials, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return user_service.update_user(db, payload.username, payload.password)
 
 
 @router.get("/reset-token")

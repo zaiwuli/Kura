@@ -388,8 +388,6 @@ export function P115ExtractPage() {
       if (res.code === 0 && res.data) {
         setSettings(res.data)
         toast.success('解压策略已保存')
-      } else if (res.message) {
-        toast.error(res.message)
       }
     } finally {
       setSavingSettings(false)
@@ -404,8 +402,6 @@ export function P115ExtractPage() {
       const res = await fetchP115HandoffManifest(manifestId)
       if (res.code === 0 && res.data) {
         setManifestDetail(res.data)
-      } else {
-        toast.error(res.message || '读取交接清单失败')
       }
     } finally {
       setManifestLoading(false)

@@ -33,12 +33,18 @@ def session_scope() -> Generator:
     try:
         yield session
         session.commit()
-    except SQLAlchemyError as e:
-        logger.error(f"数据库操作失败：{str(e)}")
+    except Exception as e:
+        try:
+            session.rollback()
+        except Exception as rollback_exc:
+            logger.error(f"数据库回滚失败：{rollback_exc}")
+        if isinstance(e, SQLAlchemyError):
+            logger.error(f"数据库操作失败：{str(e)}")
         raise
     finally:
-        if session.is_active:
+        try:
             session.expunge_all()
+        finally:
             session.close()
 
 
@@ -47,10 +53,16 @@ def get_db():
     try:
         yield session
         session.commit()
-    except SQLAlchemyError as e:
-        logger.error(f"数据库操作失败：{str(e)}")
+    except Exception as e:
+        try:
+            session.rollback()
+        except Exception as rollback_exc:
+            logger.error(f"数据库回滚失败：{rollback_exc}")
+        if isinstance(e, SQLAlchemyError):
+            logger.error(f"数据库操作失败：{str(e)}")
         raise
     finally:
-        if session.is_active:
+        try:
             session.expunge_all()
+        finally:
             session.close()

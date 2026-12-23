@@ -1,4 +1,4 @@
-import ReactECharts from 'echarts-for-react'
+import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
 import type { DownloadState, SectionCount } from '@/api/download-log.ts'
 import { useTheme } from '@/context/theme-provider.tsx'
 import { Card, CardContent, CardFooter } from '@/components/ui/card'
@@ -213,45 +213,86 @@ const getLevel = (count: number) => {
 function NightingaleChart({
   data,
   title,
+  colors,
+  isDark,
 }: {
   data: SectionCount[]
   title?: string
+  colors: string[]
+  isDark: boolean
 }) {
-  const { theme } = useTheme()
-  const option = {
-    tooltip: {
-      trigger: 'item',
-    },
-    series: [
-      {
-        name: title,
-        type: 'pie',
-        roseType: 'area',
-        radius: ['10%', '85%'],
-        data: data.map((d) => ({
-          name: d.section,
-          value: d.count,
-        })),
-        label: {
-          color: theme === 'dark' ? '#fff' : '#333',
-          textBorderWidth: 2,
-          fontSize: 14,
-          fontWeight: 'bold',
-        },
-      },
-    ],
+  if (!data.length) {
+    return (
+      <div className='flex h-[380px] items-center justify-center text-sm text-muted-foreground'>
+        暂无数据
+      </div>
+    )
   }
 
+  const chartData = data.map((d) => ({
+    name: d.section,
+    value: d.count,
+  }))
+
   return (
-    <div className='h-[380px]'>
-      <ReactECharts style={{ height: '100%' }} option={option} />
+    <div className='h-[380px] w-full'>
+      <ResponsiveContainer width='100%' height='100%'>
+        <PieChart>
+          <Pie
+            data={chartData}
+            dataKey='value'
+            nameKey='name'
+            cx='50%'
+            cy='50%'
+            innerRadius='15%'
+            outerRadius='75%'
+            paddingAngle={2}
+            label={({ name, value, x, y, textAnchor, dominantBaseline }) => (
+              <text
+                x={x}
+                y={y}
+                fill={isDark ? '#f8fafc' : '#334155'}
+                textAnchor={textAnchor}
+                dominantBaseline={dominantBaseline}
+                fontSize={12}
+                fontWeight={600}
+              >
+                {`${name} (${value})`}
+              </text>
+            )}
+            labelLine={{ stroke: isDark ? '#94a3b8' : '#64748b' }}
+          >
+            {chartData.map((entry, index) => (
+              <Cell key={entry.name} fill={colors[index % colors.length]} />
+            ))}
+          </Pie>
+          <Tooltip
+            formatter={(value: number, name: string) => [
+              value.toLocaleString(),
+              title ? `${title} - ${name}` : name,
+            ]}
+            contentStyle={{
+              backgroundColor: isDark ? '#0f172a' : '#ffffff',
+              borderColor: isDark ? '#334155' : '#e2e8f0',
+              color: isDark ? '#f8fafc' : '#0f172a',
+              borderRadius: '0.5rem',
+            }}
+            itemStyle={{
+              color: isDark ? '#f8fafc' : '#0f172a',
+            }}
+          />
+        </PieChart>
+      </ResponsiveContainer>
     </div>
   )
 }
 
 export function DownloadDashboard({ data }: { data: DownloadState }) {
-  const isDark = useTheme().theme === 'dark'
+  const isDark = useTheme().resolvedTheme === 'dark'
   const COLORS = isDark ? COLORS_DARK : COLORS_LIGHT
+  const sortedSections = [...data.section_count].sort(
+    (a, b) => b.count - a.count
+  )
 
   const currentLevel = getLevel(data.download_count)
   const currentLevelIndex = LEVELS.findIndex(
@@ -322,38 +363,41 @@ export function DownloadDashboard({ data }: { data: DownloadState }) {
             <p className='text-sm font-medium text-muted-foreground'>
               各灵根吸取状态
             </p>
-            {data.section_count
-              .sort((a, b) => b.count - a.count)
-              .map((item, index) => {
-                const percentage =
-                  total > 0 ? ((item.count / total) * 100).toFixed(1) : '0.0'
-                return (
-                  <div key={item.section} className='flex items-center gap-3'>
-                    <div
-                      className='h-3 w-3 flex-shrink-0 rounded-sm'
-                      style={{ backgroundColor: COLORS[index % COLORS.length] }}
-                    />
-                    <div className='flex flex-1 items-center justify-between text-sm'>
-                      <span className='font-medium'>{item.section}</span>
-                      <div className='flex items-baseline gap-2'>
-                        <span className='font-semibold'>
-                          {item.count.toLocaleString()}
-                        </span>
-                        <span className='text-xs text-muted-foreground'>
-                          {percentage}%
-                        </span>
-                      </div>
+            {sortedSections.map((item, index) => {
+              const percentage =
+                total > 0 ? ((item.count / total) * 100).toFixed(1) : '0.0'
+              return (
+                <div key={item.section} className='flex items-center gap-3'>
+                  <div
+                    className='h-3 w-3 flex-shrink-0 rounded-sm'
+                    style={{ backgroundColor: COLORS[index % COLORS.length] }}
+                  />
+                  <div className='flex flex-1 items-center justify-between text-sm'>
+                    <span className='font-medium'>{item.section}</span>
+                    <div className='flex items-baseline gap-2'>
+                      <span className='font-semibold'>
+                        {item.count.toLocaleString()}
+                      </span>
+                      <span className='text-xs text-muted-foreground'>
+                        {percentage}%
+                      </span>
                     </div>
                   </div>
-                )
-              })}
+                </div>
+              )
+            })}
           </div>
         </CardContent>
       </Card>
 
       <Card className='flex flex-col border-none shadow-none'>
         <CardContent>
-          <NightingaleChart data={data.section_count} title={'灵根分布'} />
+          <NightingaleChart
+            data={sortedSections}
+            title={'灵根分布'}
+            colors={COLORS}
+            isDark={isDark}
+          />
         </CardContent>
         <CardFooter className='flex-col gap-2 text-center text-xs text-muted-foreground italic'></CardFooter>
       </Card>

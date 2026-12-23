@@ -236,13 +236,10 @@ def _stop_download_watch():
 
 def include_routers(app: FastAPI):
     for module_path, prefix, tags in ROUTER_SPECS:
-        module = _safe_import(module_path)
-        if module is None:
-            continue
+        module = importlib.import_module(module_path)
         router = getattr(module, 'router', None)
         if router is None:
-            logger.warning(f'路由对象不存在，已跳过 | module={module_path}')
-            continue
+            raise RuntimeError(f'核心路由对象不存在 | module={module_path}')
         app.include_router(router, prefix=prefix, tags=tags)
 
 

@@ -37,6 +37,7 @@ type LogLevel = 'DEBUG' | 'INFO' | 'WARN' | 'ERROR' | 'SUCCESS'
 
 const LOG_LEVELS: LogLevel[] = ['DEBUG', 'INFO', 'WARN', 'ERROR', 'SUCCESS']
 const PAGE_SIZE = 120
+const MAX_LOG_ENTRIES = 2000
 
 const levelMeta: Record<
   LogLevel,
@@ -99,7 +100,12 @@ function mergeLogEntries(current: LogEntry[], incoming: LogEntry[]) {
   const merged = new Map<number, LogEntry>()
   for (const item of current) merged.set(item.line_no, item)
   for (const item of incoming) merged.set(item.line_no, item)
-  return Array.from(merged.values()).sort((a, b) => a.line_no - b.line_no)
+  const sorted = Array.from(merged.values()).sort(
+    (a, b) => a.line_no - b.line_no
+  )
+  return sorted.length > MAX_LOG_ENTRIES
+    ? sorted.slice(sorted.length - MAX_LOG_ENTRIES)
+    : sorted
 }
 
 function getLevelTone(
@@ -152,6 +158,13 @@ export function ServerLogDialog() {
 
   const touchStartY = useRef(0)
   const scrollRef = useRef<HTMLDivElement>(null)
+  const [scrollContainer, setScrollContainer] = useState<HTMLDivElement | null>(
+    null
+  )
+  const handleScrollRef = useCallback((node: HTMLDivElement | null) => {
+    scrollRef.current = node
+    setScrollContainer(node)
+  }, [])
   const autoScrollRef = useRef(true)
   const latestLineNoRef = useRef<number | null>(null)
   const oldestLineNoRef = useRef<number | null>(null)
@@ -228,7 +241,7 @@ export function ServerLogDialog() {
     try {
       const response = await fetchLogs({ page_size: PAGE_SIZE })
       const page = response.data
-      setLogEntries(page.items)
+      setLogEntries(page.items.slice(-MAX_LOG_ENTRIES))
       setTotalLines(page.total_lines)
       setHasMoreBefore(page.has_more_before)
       if (reset) {
@@ -301,32 +314,65 @@ export function ServerLogDialog() {
   useEffect(() => {
     if (!open) return
 
-    // 打开时拉取最新日志并启动轮询，属外部数据同步
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void loadLatestLogs(true)
-    const timer = setInterval(() => {
-      void refreshLogs()
-    }, 1000)
-    return () => clearInterval(timer)
+    let cancelled = false
+    let timer: ReturnType<typeof setTimeout> | null = null
+
+    const scheduleNext = () => {
+      if (cancelled) return
+      timer = setTimeout(() => {
+        void poll()
+      }, 1000)
+    }
+
+    const poll = async () => {
+      try {
+        await refreshLogs()
+      } catch {
+        // 保持轮询不中断，由后续请求重试
+      } finally {
+        scheduleNext()
+      }
+    }
+
+    const start = async () => {
+      try {
+        await loadLatestLogs(true)
+      } catch {
+        // 初始拉取失败仍允许后续重试
+      } finally {
+        scheduleNext()
+      }
+    }
+
+    void start()
+
+    return () => {
+      cancelled = true
+      if (timer !== null) {
+        clearTimeout(timer)
+      }
+    }
   }, [open, loadLatestLogs, refreshLogs])
 
   useEffect(() => {
-    const el = scrollRef.current
-    if (!el) return
+    if (!open || !scrollContainer) return
 
     const handleScroll = () => {
-      const distanceToBottom = el.scrollHeight - el.scrollTop - el.clientHeight
+      const distanceToBottom =
+        scrollContainer.scrollHeight -
+        scrollContainer.scrollTop -
+        scrollContainer.clientHeight
       if (!autoScrollRef.current && distanceToBottom < 48) {
         setAutoScrollBoth(true)
       }
-      if (el.scrollTop < 80) {
+      if (scrollContainer.scrollTop < 80) {
         void loadOlderLogs()
       }
     }
 
-    el.addEventListener('scroll', handleScroll)
-    return () => el.removeEventListener('scroll', handleScroll)
-  }, [loadOlderLogs])
+    scrollContainer.addEventListener('scroll', handleScroll)
+    return () => scrollContainer.removeEventListener('scroll', handleScroll)
+  }, [open, scrollContainer, loadOlderLogs])
 
   const filteredLogs = useMemo(() => {
     return logEntries.filter((entry) => {
@@ -687,7 +733,7 @@ export function ServerLogDialog() {
           <section className='min-h-0 bg-linear-to-b from-background to-muted/20 p-3 md:p-5'>
             <div className='flex h-full min-h-0 flex-col overflow-hidden rounded-3xl border border-border/60 bg-background/85 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]'>
               <div
-                ref={scrollRef}
+                ref={handleScrollRef}
                 onWheel={(event) => {
                   if (event.deltaY < 0) {
                     setAutoScrollBoth(false)

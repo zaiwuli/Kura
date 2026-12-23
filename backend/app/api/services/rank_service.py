@@ -314,11 +314,3 @@ def share_rank(db: Session, rank_name: str | None = None, rank_type: str | None 
         'count': len(ranks),
         'sync_time': sync_time,
     })
-
-
-def share_rank_movie_numbers(db: Session, rank_name: str):
-    return share_rank(db, rank_name, rank_type='movie')
-
-
-def share_rank_casts(db: Session, rank_name: str):
-    return share_rank(db, rank_name, rank_type='cast')

@@ -50,7 +50,7 @@ export function FilterBar({ value, categories, onChange }: FilterBarProps) {
         <Tabs
           value={value.section || 'all'}
           onValueChange={(v) =>
-            onChange({ ...value, section: v === 'all' ? '' : v })
+            onChange({ ...value, page: 1, section: v === 'all' ? '' : v })
           }
         >
           <TabsList

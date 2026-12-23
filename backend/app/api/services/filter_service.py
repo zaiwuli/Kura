@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.models import CastSubscribe, Subscribe
 from app.models.filter import Filter
 from app.schemas.filter import FilterForm, UpdateFilterForm
-from app.schemas.response import success
+from app.schemas.response import error, success
 from app.utils.db_lock import acquire_subscribe_write_lock
 
 
@@ -53,6 +53,8 @@ def add_filter(db: Session, form: FilterForm):
 def update_filter(db: Session, form: UpdateFilterForm):
     _validate_filter_regex(form.regex)
     filter_obj = db.get(Filter, form.id)
+    if not filter_obj:
+        return error('过滤器不存在')
     filter_obj.filter_name = form.filter_name
     filter_obj.keyword = form.keyword
     filter_obj.regex = form.regex

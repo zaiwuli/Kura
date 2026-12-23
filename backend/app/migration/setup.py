@@ -5,7 +5,6 @@ from sqlalchemy import or_, text
 
 from app.core.database import session_scope
 from app.models import Article, Config
-from app.models.task import Task
 from app.utils.movie_number import extract_primary_movie_number
 from app.utils.log import logger
 

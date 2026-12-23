@@ -63,16 +63,16 @@ export function UserAuthForm({
 
   async function onSubmit(data: z.infer<typeof formSchema>) {
     setIsLoading(true)
-    const res = await login(data)
-    setIsLoading(false)
-    if (res.code === 0) {
+    try {
+      const res = await login(data)
+      if (res.code !== 0) return
       auth.setAccessToken(res.data.access_token)
       auth.setUsername(res.data.username)
       const targetPath = redirectTo || '/'
       toast.success(`欢迎回来, ${data.username}!`)
       await navigate({ to: targetPath, replace: true })
-    } else {
-      toast.error(res.message)
+    } finally {
+      setIsLoading(false)
     }
   }
 

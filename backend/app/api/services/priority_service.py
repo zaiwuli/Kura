@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from app.models import CastSubscribe, Subscribe
 from app.models.priority import Priority
 from app.schemas.priority import PriorityForm, UpdatePriorityForm
-from app.schemas.response import success
+from app.schemas.response import error, success
 from app.utils.db_lock import acquire_subscribe_write_lock
 
 
@@ -34,6 +34,8 @@ def add_priority(db: Session, form: PriorityForm):
 
 def update_priority(db: Session, form: UpdatePriorityForm):
     priority_obj = db.get(Priority, form.id)
+    if not priority_obj:
+        return error('优先级不存在')
     priority_obj.priority_name = form.priority_name
     priority_obj.resolutions = form.resolutions
     priority_obj.subtitles = form.subtitles

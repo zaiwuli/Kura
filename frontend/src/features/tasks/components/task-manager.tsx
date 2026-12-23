@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import * as z from 'zod'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -122,6 +122,55 @@ const pushTemplateVariables = [
 
 const isRuleRequired = (rule: ArgRule) => rule.required ?? rule.require ?? false
 
+function parseDynamicArgs(
+  taskArgs: string | undefined,
+  rules: ArgRule[]
+): Record<string, string | string[] | boolean> {
+  if (!rules.length) return {}
+
+  let existing: Record<string, unknown> = {}
+  try {
+    const parsed = JSON.parse(taskArgs || '{}')
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      existing = parsed as Record<string, unknown>
+    }
+  } catch {
+    existing = {}
+  }
+
+  const initial: Record<string, string | string[] | boolean> = {}
+  rules.forEach((rule) => {
+    if (rule.type === 'multi-select') {
+      const rawValues = existing[rule.key]
+      const values = Array.isArray(rawValues) ? (rawValues as string[]) : []
+      initial[rule.key] = values.filter((v) =>
+        rule.options?.some((opt) => opt.value === v)
+      )
+      return
+    }
+    if (rule.type === 'select') {
+      const rawValue = existing[rule.key]
+      if (Array.isArray(rawValue)) {
+        initial[rule.key] = String(rawValue[0] ?? '')
+        return
+      }
+      initial[rule.key] = String(rawValue ?? '')
+      return
+    }
+    if (rule.type === 'boolean') {
+      const rawValue = existing[rule.key]
+      initial[rule.key] =
+        rawValue === true ||
+        rawValue === 'true' ||
+        rawValue === 1 ||
+        rawValue === '1'
+      return
+    }
+    initial[rule.key] = String(existing[rule.key] ?? '')
+  })
+  return initial
+}
+
 const defaultPushMessageTemplate = `任务: {{ task_name }}
 状态: {{ status_text }}
 耗时: {{ duration_seconds }}s
@@ -145,6 +194,7 @@ export default function TaskManager() {
     Record<string, string | string[] | boolean>
   >({})
   const [submittingTaskIds, setSubmittingTaskIds] = useState<number[]>([])
+  const taskFunctionsRef = useRef<typeof taskFunctions>(undefined)
   const queryClient = useQueryClient()
   const isMobile = useIsMobile()
 
@@ -195,6 +245,7 @@ export default function TaskManager() {
   const deleteTaskMutation = useMutation({
     mutationFn: deleteTask,
     onSuccess: (res) => {
+      if (res.code !== 0) return
       toast.success(res.message)
       queryClient.invalidateQueries({ queryKey: ['tasks'] })
     },
@@ -236,61 +287,31 @@ export default function TaskManager() {
   }, [runningTaskData?.task_ids, submittingTaskIds])
 
   useEffect(() => {
+    taskFunctionsRef.current = taskFunctions
+  }, [taskFunctions])
+
+  useEffect(() => {
     if (!funcArgRules.length) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setDynamicArgs((prev) => (Object.keys(prev).length === 0 ? prev : {}))
       return
     }
 
-    let existing: Record<string, unknown> = {}
-    try {
-      existing = JSON.parse(form.getValues('task_args') || '{}')
-    } catch {
-      existing = {}
-    }
-
-    const initial: Record<string, string | string[] | boolean> = {}
-    funcArgRules.forEach((rule) => {
-      if (rule.type === 'multi-select') {
-        const values = (existing[rule.key] as string[]) ?? []
-        initial[rule.key] = values.filter((v) =>
-          rule.options?.some((opt) => opt.value === v)
-        )
-        return
-      }
-      if (rule.type === 'select') {
-        const rawValue = existing[rule.key]
-        if (Array.isArray(rawValue)) {
-          initial[rule.key] = String(rawValue[0] ?? '')
-          return
-        }
-        initial[rule.key] = String(rawValue ?? '')
-        return
-      }
-      if (rule.type === 'boolean') {
-        const rawValue = existing[rule.key]
-        initial[rule.key] =
-          rawValue === true ||
-          rawValue === 'true' ||
-          rawValue === 1 ||
-          rawValue === '1'
-        return
-      }
-      initial[rule.key] = String(existing[rule.key] ?? '')
-    })
-    setDynamicArgs(initial)
+    setDynamicArgs(parseDynamicArgs(form.getValues('task_args'), funcArgRules))
   }, [form, funcArgRules, selectedFunc])
 
   useEffect(() => {
+    if (!selectedTaskFunc) return
     if (!hasCoreArgs) {
       form.setValue('task_args', '')
       return
     }
     if (!funcArgRules.length) return
     form.setValue('task_args', JSON.stringify(dynamicArgs))
-  }, [dynamicArgs, form, funcArgRules.length, hasCoreArgs])
+  }, [dynamicArgs, form, funcArgRules.length, hasCoreArgs, selectedTaskFunc])
 
   useEffect(() => {
+    if (!isFormOpen) return
     if (editingTask) {
       form.reset({
         ...defaultValues,
@@ -298,13 +319,19 @@ export default function TaskManager() {
         push_title_template: editingTask.push_title_template ?? '',
         push_message_template: editingTask.push_message_template ?? '',
       })
+      const targetFunc = taskFunctionsRef.current?.find(
+        (item) => item.func_name === editingTask.task_func
+      )
+      setDynamicArgs(
+        parseDynamicArgs(
+          editingTask.task_args,
+          targetFunc?.func_args_rule ?? []
+        )
+      )
       return
     }
-    if (isFormOpen) {
-      form.reset(defaultValues)
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setDynamicArgs({})
-    }
+    form.reset(defaultValues)
+    setDynamicArgs({})
   }, [editingTask, form, isFormOpen])
 
   const handleDelete = (id: number) => {
@@ -324,7 +351,7 @@ export default function TaskManager() {
         await queryClient.refetchQueries({ queryKey: ['task-running'] })
         return
       }
-      toast.error(res.message || '任务执行失败')
+      return
     } catch (error) {
       const message = error instanceof Error ? error.message : '任务执行失败'
       toast.error(message)

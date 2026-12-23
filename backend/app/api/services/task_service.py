@@ -5,17 +5,15 @@ import os
 import string
 import threading
 from pathlib import Path
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any, Iterable, Tuple
 
-from croniter import croniter
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 
 from app.models import Rule
 from app.models.task import Task
 from app.models.task_log import TaskLog
-from app.scheduler import restart_scheduler, FUNC_MAP, find_func
 from app.schemas.response import success, error
 from app.schemas.task import TaskForm, TaskLogFilter
 from app.utils.log import logger
@@ -150,6 +148,8 @@ def _get_required_arg_keys(func_meta: dict | None) -> list[str]:
 
 
 def _validate_task_form(task_form: TaskForm) -> str | None:
+    from app.scheduler import find_func
+
     func_meta = find_func(task_form.task_func)
     if not func_meta:
         return f'未找到任务函数: {task_form.task_func}'
@@ -168,38 +168,10 @@ def _validate_task_form(task_form: TaskForm) -> str | None:
 
     return None
 
-def validate_cron_min_interval(
-        cron_expr: str,
-        min_interval_seconds: int = 3600,
-        horizon_hours: int = 48
-) -> bool:
-    base = datetime.now()
-    end_time = base + timedelta(hours=horizon_hours)
-
-    try:
-        itr = croniter(cron_expr, base)
-    except Exception:
-        logger.error('非法的cron表达式')
-        return False
-
-    prev_time = itr.get_next(datetime)
-
-    while True:
-        next_time = itr.get_next(datetime)
-
-        if next_time > end_time:
-            break
-
-        interval = (next_time - prev_time).total_seconds()
-        if interval < min_interval_seconds:
-            return False
-
-        prev_time = next_time
-
-    return True
-
 
 def add_task(db: Session, task_form: TaskForm):
+    from app.scheduler import restart_scheduler
+
     validation_error = _validate_task_form(task_form)
     if validation_error:
         return error(validation_error)
@@ -212,6 +184,8 @@ def add_task(db: Session, task_form: TaskForm):
 
 
 def update_task(db: Session, task_form: TaskForm):
+    from app.scheduler import restart_scheduler
+
     validation_error = _validate_task_form(task_form)
     if validation_error:
         return error(validation_error)
@@ -234,6 +208,8 @@ def update_task(db: Session, task_form: TaskForm):
 
 
 def delete_task(db: Session, task_id):
+    from app.scheduler import restart_scheduler
+
     task = db.get(Task, task_id)
     if task:
         db.delete(task)
@@ -285,6 +261,8 @@ def run_task(db: Session, task_id: int):
     kwargs, parse_error = _parse_task_args(task.task_args)
     if parse_error:
         return error(parse_error)
+
+    from app.scheduler import find_func
 
     func = find_func(task.task_func)
     if not func:
@@ -353,6 +331,8 @@ def page_task(db: Session, params: TaskLogFilter):
 
 
 def list_func(db: Session):
+    from app.scheduler import FUNC_MAP
+
     rules = db.query(Rule).all()
     options = [{'label': str(rule.id), 'value': str(rule.id)} for rule in rules]
     func_map = copy.deepcopy(FUNC_MAP)

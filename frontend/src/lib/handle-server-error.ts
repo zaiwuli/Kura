@@ -1,10 +1,7 @@
 import { AxiosError } from 'axios'
 import { toast } from 'sonner'
 
-export function handleServerError(error: unknown) {
-  // eslint-disable-next-line no-console
-  console.log(error)
-
+export function extractServerErrorMessage(error: unknown): string {
   let errMsg = 'Something went wrong!'
 
   if (
@@ -17,8 +14,25 @@ export function handleServerError(error: unknown) {
   }
 
   if (error instanceof AxiosError) {
-    errMsg = error.response?.data.title
+    const data = error.response?.data as
+      { message?: unknown; detail?: unknown } | undefined
+    const serverMsg =
+      typeof data?.message === 'string' && data.message
+        ? data.message
+        : typeof data?.detail === 'string' && data.detail
+          ? data.detail
+          : error.message
+    if (serverMsg) {
+      errMsg = serverMsg
+    }
   }
 
-  toast.error(errMsg)
+  return errMsg
+}
+
+export function handleServerError(error: unknown) {
+  // eslint-disable-next-line no-console
+  console.log(error)
+
+  toast.error(extractServerErrorMessage(error))
 }

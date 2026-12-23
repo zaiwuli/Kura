@@ -1,3 +1,4 @@
+import asyncio
 import functools
 import json
 import re
@@ -6,7 +7,9 @@ import traceback
 from datetime import datetime
 from typing import Any
 
-from jinja2 import Template
+from jinja2.sandbox import SandboxedEnvironment
+
+_SANDBOX_ENV = SandboxedEnvironment()
 
 from app.core.database import session_scope
 from app.models.task_log import TaskLog
@@ -256,7 +259,7 @@ def _render_template(template_text: str | None, template_context: dict[str, Any]
     if not template_text:
         return fallback
     try:
-        rendered = Template(template_text).render(**template_context).strip()
+        rendered = _SANDBOX_ENV.from_string(template_text).render(**template_context).strip()
         return rendered or fallback
     except Exception:
         logger.exception('任务推送模板渲染失败')
@@ -345,9 +348,17 @@ def task_monitor(func):
         finally:
             end_time = datetime.now()
             duration = int(time.perf_counter() - start_perf)
-            _persist_task_log(meta, context, start_time, end_time, duration, result, success, error_msg)
-            _handle_push(meta, context, start_time, end_time, success, duration, result, error_msg)
-            unmark_task_running(task_id)
+            try:
+                try:
+                    _persist_task_log(meta, context, start_time, end_time, duration, result, success, error_msg)
+                except Exception:
+                    logger.exception('任务执行日志持久化失败')
+                try:
+                    _handle_push(meta, context, start_time, end_time, success, duration, result, error_msg)
+                except Exception:
+                    logger.exception('任务执行通知推送失败')
+            finally:
+                unmark_task_running(task_id)
 
     return wrapper
 
@@ -376,8 +387,20 @@ def task_monitor_async(func):
         finally:
             end_time = datetime.now()
             duration = int(time.perf_counter() - start_perf)
-            _persist_task_log(meta, context, start_time, end_time, duration, result, success, error_msg)
-            _handle_push(meta, context, start_time, end_time, success, duration, result, error_msg)
-            unmark_task_running(task_id)
+            try:
+                try:
+                    await asyncio.to_thread(
+                        _persist_task_log, meta, context, start_time, end_time, duration, result, success, error_msg
+                    )
+                except Exception:
+                    logger.exception('任务执行日志持久化失败')
+                try:
+                    await asyncio.to_thread(
+                        _handle_push, meta, context, start_time, end_time, success, duration, result, error_msg
+                    )
+                except Exception:
+                    logger.exception('任务执行通知推送失败')
+            finally:
+                unmark_task_running(task_id)
 
     return wrapper

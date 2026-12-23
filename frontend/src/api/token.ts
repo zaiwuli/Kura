@@ -15,5 +15,5 @@ export function deleteToken(token_id: number) {
 }
 
 export function addToken(key: string) {
-  return request({ url: `/tokens/?key=${key}`, method: 'post' })
+  return request({ url: '/tokens/', method: 'post', params: { key } })
 }

@@ -24,11 +24,10 @@ def extract_safeid(html_content):
 
 
 class SHT:
-    headers = {}
-    cookie = {}
     domain = 'https://sehuatang.org'
 
     def __init__(self):
+        self.headers = {}
         self.cookie = {
             '_safe': ''
         }
@@ -110,7 +109,11 @@ class SHT:
             logger.error(f"FlareSolver 请求失败: {res}")
             return None
 
-        result = res.json()
+        try:
+            result = res.json()
+        except Exception:
+            logger.exception(f"FlareSolver 返回 JSON 解析失败: {url}")
+            return None
         solution = result.get("solution", {})
         status = solution.get("status")
         if status != 200:
@@ -350,9 +353,6 @@ class SHT:
         logger.info(f"获取到文本文件,开始转换为Ed2k:{txt_url}")
 
         try:
-
-            header = self.headers
-            header['Referer'] = refer
             content = self.download_binary(txt_url, refer=refer)
             if not content:
                 return []
@@ -372,8 +372,6 @@ class SHT:
     def parse_torrent_get_magnet(self, refer, torrent_source):
         logger.info(f"获取到磁链文件,开始转换为磁力链接:{torrent_source}")
         try:
-            header = self.headers
-            header['Referer'] = refer
             torrent_bin = self.download_binary(torrent_source, refer=refer)
             if not torrent_bin:
                 return None
@@ -440,6 +438,9 @@ class SHT:
         if res is not None:
             # 判断是否被CF
             if b"Just a moment" not in res.content:
+                if res.status_code != 200:
+                    logger.error(f"文件下载失败，状态码={res.status_code}: {url}")
+                    return None
                 if res.content.startswith(b"<!DOCTYPE") or res.content.startswith(b"<html"):
                     logger.warning("返回 HTML 页面，不是文件")
                     return None

@@ -68,7 +68,7 @@ export default function TokenManager() {
         const ok = copyTextFallback(token_value)
         if (!ok) throw new Error('execCommand failed')
       }
-      toast.success('磁力链接已复制')
+      toast.success('Token 已复制')
     } catch (err) {
       toast.error(`复制失败:${err}`)
     }
@@ -280,14 +280,14 @@ export default function TokenManager() {
           <TableBody>
             {isLoading && (
               <TableRow>
-                <TableCell colSpan={9} className='text-center'>
+                <TableCell colSpan={3} className='text-center'>
                   加载中...
                 </TableCell>
               </TableRow>
             )}
             {data?.length === 0 && (
               <TableRow>
-                <TableCell colSpan={9} className='text-center'>
+                <TableCell colSpan={3} className='text-center'>
                   暂无数据
                 </TableCell>
               </TableRow>

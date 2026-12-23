@@ -16,19 +16,19 @@ export function login(data: { username: string; password: string }) {
   })
 }
 
-export function register(params: { username: string; password: string }) {
+export function register(data: { username: string; password: string }) {
   return request({
     url: '/users/',
     method: 'post',
-    params,
+    data,
   })
 }
 
-export function update_user(params: { username: string; password: string }) {
+export function update_user(data: { username: string; password: string }) {
   return request({
     url: '/users/',
     method: 'put',
-    params,
+    data,
   })
 }
 
@@ -41,7 +41,8 @@ export function getResetToken() {
 
 export function clearUser(token: string) {
   return request({
-    url: `/users/reset?token=${token}`,
+    url: '/users/reset',
     method: 'delete',
+    params: { token },
   })
 }

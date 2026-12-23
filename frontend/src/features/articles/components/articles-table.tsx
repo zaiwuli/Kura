@@ -268,6 +268,7 @@ export function ArticlesTable() {
             <div className='flex gap-2'>
               <Button
                 variant='destructive'
+                disabled={selectTids.size === 0}
                 onClick={() => {
                   setOpen(true)
                   setArticleIdList([...selectTids])

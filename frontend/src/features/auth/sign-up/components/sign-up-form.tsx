@@ -53,10 +53,16 @@ export function SignUpForm({
 
   async function onSubmit(data: z.infer<typeof formSchema>) {
     setIsLoading(true)
-    const res = await register(data)
-    setIsLoading(false)
-    if (res.code === 0) {
-      await navigate({ to: '/sign-in', replace: true })
+    try {
+      const res = await register({
+        username: data.username,
+        password: data.password,
+      })
+      if (res.code === 0) {
+        await navigate({ to: '/sign-in', replace: true })
+      }
+    } finally {
+      setIsLoading(false)
     }
   }
 

@@ -1,11 +1,12 @@
 ﻿import datetime
 import io
 import json
+import tempfile
 import threading
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError, as_completed
 from typing import Dict, List
 from urllib.parse import quote
-from sqlalchemy import func, exists, or_, select, create_engine
+from sqlalchemy import func, exists, or_, select
 from sqlalchemy.orm import Session
 from starlette.responses import StreamingResponse
 
@@ -15,7 +16,7 @@ from app.api.services.article_search import (
     normalize_search_movie_number,
 )
 from app.api.services.subscribe_service import build_article_push_fields
-from app.core.database import session_scope, database_url
+from app.core.database import session_scope, engine
 from app.enums import DownloadClientEnum, SubscribeStatus
 from app.models import DownloadLog, Rule, Filter, Movie, Subscribe
 from app.models.article import Article
@@ -850,32 +851,34 @@ async def import_excel(file, db: Session):
 
 
 def generate_csv():
-    read_engine = create_engine(
-        database_url,
-        execution_options={"stream_results": True}
-    )
-    with read_engine.connect() as conn:
-        raw = conn.connection
-        cursor = raw.cursor()
-
-        buffer = io.StringIO()
-
-        try:
-            cursor.copy_expert(
-                "COPY article TO STDOUT WITH CSV HEADER",
-                buffer
-            )
-
-            buffer.seek(0)
-
-            while True:
-                chunk = buffer.read(8192)
-                if not chunk:
-                    break
-                yield chunk.encode("utf-8")
-
-        finally:
-            cursor.close()
+    buffer = tempfile.SpooledTemporaryFile(max_size=16 * 1024 * 1024, mode="w+b")
+    conn = None
+    cursor = None
+    try:
+        conn = engine.raw_connection()
+        cursor = conn.cursor()
+        cursor.copy_expert(
+            "COPY article TO STDOUT WITH CSV HEADER",
+            buffer
+        )
+        buffer.seek(0)
+        while True:
+            chunk = buffer.read(8192)
+            if not chunk:
+                break
+            yield chunk
+    finally:
+        if cursor is not None:
+            try:
+                cursor.close()
+            except Exception:
+                pass
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+        buffer.close()
 
 
 def export_article():

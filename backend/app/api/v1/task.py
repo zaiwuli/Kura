@@ -1,11 +1,10 @@
 from fastapi import APIRouter, Depends, Query
-from requests import session
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.api.services import task_service
 from app.core.database import get_db
-from app.models import User, Rule
+from app.models import User
 from app.schemas.task import TaskForm, TaskLogFilter
 
 router = APIRouter()

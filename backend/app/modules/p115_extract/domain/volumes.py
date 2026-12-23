@@ -142,29 +142,36 @@ def group_remote_volumes(files: Iterable[RemoteFileEntry]) -> list[VolumeGroup]:
         ordered = sorted(indexed_items, key=lambda item: item[0])
         indices = [idx for idx, _ in ordered]
 
+        has_duplicates = len(indices) != len(set(indices))
         complete = True
         missing_reason = ""
         if family == "part":
             expected = list(range(1, indices[-1] + 1))
-            if indices[0] != 1:
+            if has_duplicates:
+                complete = False
+                missing_reason = "存在重复分卷编号"
+            elif indices[0] != 1:
                 complete = False
                 missing_reason = "缺少首卷 .part1.rar"
             elif indices != expected:
                 missing = sorted(set(expected) - set(indices))
                 complete = False
-                missing_reason = f"分卷不连续，缺少 part {missing[0]}"
+                missing_reason = f"分卷不连续，缺少 part {missing[0]}" if missing else "存在重复分卷编号"
             elif len(indices) < 2:
                 complete = False
                 missing_reason = "分卷数量不足，等待 .part2.rar"
         elif family == "split":
             expected = list(range(1, indices[-1] + 1))
-            if indices[0] != 1:
+            if has_duplicates:
+                complete = False
+                missing_reason = "存在重复分卷编号"
+            elif indices[0] != 1:
                 complete = False
                 missing_reason = "缺少首卷 .001"
             elif indices != expected:
                 missing = sorted(set(expected) - set(indices))
                 complete = False
-                missing_reason = f"分卷不连续，缺少 .{missing[0]:03d}"
+                missing_reason = f"分卷不连续，缺少 .{missing[0]:03d}" if missing else "存在重复分卷编号"
             elif len(indices) < 2:
                 complete = False
                 missing_reason = "分卷数量不足，等待 .002"
@@ -172,22 +179,28 @@ def group_remote_volumes(files: Iterable[RemoteFileEntry]) -> list[VolumeGroup]:
             if main_override is None:
                 complete = False
                 missing_reason = "缺少主卷 .rar"
+            elif has_duplicates:
+                complete = False
+                missing_reason = "存在重复分卷编号"
             else:
                 expected = list(range(0, indices[-1] + 1))
                 if indices != expected:
                     missing = sorted(set(expected) - set(indices))
                     complete = False
-                    missing_reason = f"缺少老式 RAR 分卷 .r{missing[0] - 1:02d}"
+                    missing_reason = f"缺少老式 RAR 分卷 .r{missing[0] - 1:02d}" if missing else "存在重复分卷编号"
         elif family == "old_zip":
             if main_override is None:
                 complete = False
                 missing_reason = "缺少主卷 .zip"
+            elif has_duplicates:
+                complete = False
+                missing_reason = "存在重复分卷编号"
             else:
                 expected = list(range(0, indices[-1] + 1))
                 if indices != expected:
                     missing = sorted(set(expected) - set(indices))
                     complete = False
-                    missing_reason = f"缺少老式 ZIP 分卷 .z{missing[0]:02d}"
+                    missing_reason = f"缺少老式 ZIP 分卷 .z{missing[0]:02d}" if missing else "存在重复分卷编号"
 
         parts = tuple(entry for _, entry in ordered)
         main = ordered[0][1]

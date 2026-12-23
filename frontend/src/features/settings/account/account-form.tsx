@@ -33,6 +33,7 @@ export function AccountForm() {
 
   const handleSubmit = async (data: accountValues) => {
     const res = await update_user(data)
+    if (res.code !== 0) return
     toast.success(res.message)
   }
 

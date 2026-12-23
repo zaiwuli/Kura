@@ -233,7 +233,7 @@ class Thunder(BaseDownloader):
                 resource_size = resource.get('file_size')
                 if not isinstance(resource_size, (int, float)):
                     logger.error(self.build_log_context('download', magnet=magnet, file_id=file_id, reason='invalid_primary_file_size'))
-                    return False
+                    return False, '资源文件大小无效'
                 resources = [resource]
                 file_size = resource_size
                 indexes = ['0']

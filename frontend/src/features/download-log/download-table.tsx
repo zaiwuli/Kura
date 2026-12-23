@@ -84,6 +84,7 @@ export function DownloadLogTable() {
   const handleFilter = (data: formValues) => {
     setFilter((prev) => ({
       ...prev,
+      page: 1,
       downloader: data.downloader,
       save_path: data.save_path,
     }))

@@ -205,12 +205,16 @@ class TestImgProxy(unittest.TestCase):
         ok_resp.ok = True
         ok_resp.status_code = 200
         ok_resp.headers = {"content-type": "image/jpeg"}
-        ok_resp.content = b"imgbytes"
+        ok_resp.iter_content.return_value = [b"imgbytes"]
 
         scope = {"type": "http", "headers": []}
         req = Request(scope)
+        public_addr = [(2, 1, 6, "", ("93.184.216.34", 443))]
 
-        with patch.object(img_proxy.requests, "get", side_effect=[requests.Timeout("timeout"), ok_resp]) as mock_get:
+        with (
+            patch.object(img_proxy.socket, "getaddrinfo", return_value=public_addr),
+            patch.object(img_proxy.requests, "get", side_effect=[requests.Timeout("timeout"), ok_resp]) as mock_get,
+        ):
             resp = img_proxy.image_proxy("//img.site-a.test/pic/1.jpg", req)
             self.assertEqual(resp.status_code, 200)
             self.assertEqual(resp.body, b"imgbytes")
@@ -225,16 +229,20 @@ class TestImgProxy(unittest.TestCase):
         resp_403.ok = False
         resp_403.status_code = 403
         resp_403.headers = {"content-type": "text/html"}
-        resp_403.content = b"<html>Forbidden</html>"
+        resp_403.iter_content.return_value = [b"<html>Forbidden</html>"]
 
         ok_resp = MagicMock()
         ok_resp.ok = True
         ok_resp.status_code = 200
         ok_resp.headers = {"content-type": "image/png"}
-        ok_resp.content = b"pngbytes"
+        ok_resp.iter_content.return_value = [b"pngbytes"]
 
+        public_addr = [(2, 1, 6, "", ("93.184.216.34", 443))]
         req = Request({"type": "http", "headers": []})
-        with patch.object(img_proxy.requests, "get", side_effect=[resp_403, ok_resp]) as mock_get:
+        with (
+            patch.object(img_proxy.socket, "getaddrinfo", return_value=public_addr),
+            patch.object(img_proxy.requests, "get", side_effect=[resp_403, ok_resp]) as mock_get,
+        ):
             resp = img_proxy.image_proxy("https://strict-cdn.example.com/cover.png", req)
             self.assertEqual(resp.status_code, 200)
             self.assertEqual(resp.body, b"pngbytes")
@@ -242,16 +250,19 @@ class TestImgProxy(unittest.TestCase):
             self.assertIn("Referer", mock_get.call_args_list[0].kwargs["headers"])
             self.assertNotIn("Referer", mock_get.call_args_list[1].kwargs["headers"])
 
-        # HTML 错误页（即便 200）不应写入缓存
+        # HTML 错误页（即便 200）必须被拒绝且不写入缓存
         img_proxy.IMAGE_CACHE.clear()
         html_ok = MagicMock()
         html_ok.ok = True
         html_ok.status_code = 200
         html_ok.headers = {"content-type": "text/html; charset=utf-8"}
-        html_ok.content = b"<!DOCTYPE html><html>error</html>"
-        with patch.object(img_proxy.requests, "get", return_value=html_ok):
+        html_ok.iter_content.return_value = [b"<!DOCTYPE html><html>error</html>"]
+        with (
+            patch.object(img_proxy.socket, "getaddrinfo", return_value=public_addr),
+            patch.object(img_proxy.requests, "get", return_value=html_ok),
+        ):
             resp = img_proxy.image_proxy("https://broken-cdn.example.com/cover.jpg", req)
-            self.assertEqual(resp.status_code, 200)
+            self.assertEqual(resp.status_code, 400)
             self.assertEqual(len(img_proxy.IMAGE_CACHE), 0)
 
 

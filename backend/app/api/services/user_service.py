@@ -20,13 +20,15 @@ def create_user(db: Session, username: str, password: str):
 
 def clear_user(db: Session, token: str):
     try:
-        jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        user = db.query(User).first()
-        if user:
-            db.delete(user)
-        return success()
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
     except JWTError:
-        return error(f"口令错误")
+        return error("口令错误")
+    if payload.get("sub") != "del_action":
+        return error("口令无效")
+    user = db.query(User).first()
+    if user:
+        db.delete(user)
+    return success()
 
 
 def authenticate_user(db: Session, username: str, password: str):
@@ -40,6 +42,8 @@ def authenticate_user(db: Session, username: str, password: str):
 
 def update_user(db: Session, username: str, password: str):
     user = db.query(User).first()
+    if not user:
+        return error("用户不存在")
     user.username = username
     user.hashed_password = get_password_hash(password)
     db.flush()

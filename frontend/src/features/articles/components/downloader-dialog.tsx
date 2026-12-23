@@ -94,6 +94,7 @@ export function DownloaderDialog({
         }
       }
     )
+    void queryClient.invalidateQueries({ queryKey: ['articles-infinite'] })
   }
 
   const submitMutation = useMutation({

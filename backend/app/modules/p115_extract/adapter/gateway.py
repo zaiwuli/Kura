@@ -69,7 +69,6 @@ class P115Gateway:
         self._busy = False
         self._seq = itertools.count()
         self._next_allowed_at = 0.0
-        self._p0_waiting = 0
 
     def _decrypt_cookie(self, raw_value: str) -> str:
         if not raw_value:
@@ -126,7 +125,9 @@ class P115Gateway:
             gov_status["has_cookie"] = bool(self._cookie)
         with self._sched_lock:
             gov_status["queue_depth"] = len(self._queue)
-            gov_status["p0_waiting"] = self._p0_waiting
+            gov_status["p0_waiting"] = sum(
+                1 for ticket in self._queue if ticket.priority == P115Priority.P0Interactive
+            )
         return gov_status
 
     def reset_circuit(self) -> dict[str, Any]:
@@ -135,8 +136,6 @@ class P115Gateway:
     def _acquire(self, priority: P115Priority) -> _PriorityTicket:
         ticket = _PriorityTicket(int(priority), next(self._seq))
         with self._sched_lock:
-            if priority == P115Priority.P0Interactive:
-                self._p0_waiting += 1
             if not self._busy and not self._queue:
                 self._busy = True
                 return ticket
@@ -146,8 +145,6 @@ class P115Gateway:
 
     def _release(self, ticket: _PriorityTicket) -> None:
         with self._sched_lock:
-            if ticket.priority == P115Priority.P0Interactive and self._p0_waiting > 0:
-                self._p0_waiting -= 1
             if self._queue:
                 nxt = heapq.heappop(self._queue)
                 nxt.event.set()
@@ -155,14 +152,6 @@ class P115Gateway:
                 self._busy = False
 
     def _wait_rate_limit(self, priority: P115Priority) -> None:
-        # P2 后台请求遇到有 P0 交互请求等待时主动让步
-        if priority == P115Priority.P2Background:
-            while True:
-                with self._sched_lock:
-                    if self._p0_waiting <= 0:
-                        break
-                self._sleep(0.05)
-
         if self.min_interval_ms <= 0 and self.jitter_ms <= 0:
             return
         now = self._clock()

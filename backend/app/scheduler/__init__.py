@@ -234,21 +234,18 @@ FUNC_MAP = [
     {
         'func_name': 'execute_cast_subscribe',
         'func_label': '演员订阅任务',
-        'func_args': [],
         'func': execute_cast_subscribe,
         'func_args_rule': []
     },
     {
         'func_name': 'execute_general_subscribe',
         'func_label': '综合订阅任务',
-        'func_args': [],
         'func': execute_general_subscribe,
         'func_args_rule': []
     },
     {
         'func_name': 'execute_subscribe',
         'func_label': '订阅下载任务',
-        'func_args': [],
         'func': execute_subscribe,
         'func_args_rule': []
     },

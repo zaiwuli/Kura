@@ -43,11 +43,14 @@ export function ForgotPasswordForm({
 
   async function onSubmit(data: z.infer<typeof formSchema>) {
     setIsLoading(true)
-    const res = await clearUser(data.token)
-    setIsLoading(false)
-    if (res.code === 0) {
-      toast.success('前往注册账号')
-      navigate({ to: '/sign-up', replace: true })
+    try {
+      const res = await clearUser(data.token)
+      if (res.code === 0) {
+        toast.success('前往注册账号')
+        navigate({ to: '/sign-up', replace: true })
+      }
+    } finally {
+      setIsLoading(false)
     }
   }
 

@@ -251,6 +251,7 @@ class P115ArchiveService:
                 sha1 = task.sha1
                 identity = task.identity
                 cloud_retries = int(task.cloud_retries or 0)
+                is_encrypted = bool(task.is_encrypted)
 
             try:
                 # 1. 创建/确保双层防散落目录 YYYY-MM-DD/<stem>/
@@ -273,16 +274,27 @@ class P115ArchiveService:
                         task.output_cid = target_cid
                         task.status = ExtractTaskStatus.CLOUD_QUEUED.value
 
-                # 2. 若有候选密码则逐个尝试（最多 3 个），无候选则以空密码发起
-                attempt_list = candidates if (task and task.is_encrypted and candidates) else [""]
-                if not attempt_list:
+                # 2. 若已标记加密且有候选密码则逐个尝试（最多 3 个）；否则先空密码发起，遇到需要密码/密码错误再尝试候选密码
+                if is_encrypted and candidates:
+                    attempt_list = [pwd for pwd in candidates[:MAX_CLOUD_PASSWORD_ATTEMPTS] if pwd]
+                    if not attempt_list:
+                        attempt_list = [""]
+                else:
                     attempt_list = [""]
 
                 last_error: Optional[P115RemoteError] = None
                 extract_id = ""
-                attempts_used = 0
-                for idx, pwd in enumerate(attempt_list[:MAX_CLOUD_PASSWORD_ATTEMPTS]):
-                    attempts_used = idx + 1
+                tried_passwords: set[str] = set()
+                max_total_attempts = (
+                    MAX_CLOUD_PASSWORD_ATTEMPTS if is_encrypted else MAX_CLOUD_PASSWORD_ATTEMPTS + 1
+                )
+                idx = 0
+                while idx < len(attempt_list) and len(tried_passwords) < max_total_attempts:
+                    pwd = attempt_list[idx]
+                    idx += 1
+                    if pwd in tried_passwords:
+                        continue
+                    tried_passwords.add(pwd)
                     try:
                         res = self.gateway.execute(
                             priority,
@@ -294,14 +306,19 @@ class P115ArchiveService:
                     except P115RemoteError as exc:
                         last_error = exc
                         if exc.code in ("990009",) or "密码" in str(exc):
+                            if pwd == "" and candidates:
+                                for cand in candidates[:MAX_CLOUD_PASSWORD_ATTEMPTS]:
+                                    if cand and cand not in tried_passwords and cand not in attempt_list:
+                                        attempt_list.append(cand)
                             continue
                         raise
 
+                non_empty_attempts = sum(1 for pwd in tried_passwords if pwd)
                 with self._session_provider() as session:
                     task = session.query(P115ExtractTask).filter(P115ExtractTask.id == task_id).first()
                     if task is None:
                         return {"status": "not_found"}
-                    task.password_attempts = int(task.password_attempts or 0) + (attempts_used if any(attempt_list) else 0)
+                    task.password_attempts = int(task.password_attempts or 0) + non_empty_attempts
                     if last_error is not None:
                         task.is_encrypted = True
                         task.status = ExtractTaskStatus.NEED_PASSWORD.value

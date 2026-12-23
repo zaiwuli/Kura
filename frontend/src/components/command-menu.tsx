@@ -11,12 +11,13 @@ import {
   CommandList,
   CommandSeparator,
 } from '@/components/ui/command'
-import { sidebarData } from './layout/data/sidebar-data'
+import { useSidebarData } from './layout/data/nav-config'
 import { ScrollArea } from './ui/scroll-area'
 
 export function CommandMenu() {
   const navigate = useNavigate()
   const { setTheme } = useTheme()
+  const sidebarData = useSidebarData()
   const { open, setOpen, keyword, setKeyword, handleSearch } = useSearch()
 
   const runCommand = React.useCallback(

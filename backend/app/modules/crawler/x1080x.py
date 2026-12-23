@@ -35,7 +35,11 @@ class X1080X:
         if res is None:
             logger.error(f"FlareSolver 请求失败，返回 None: {url}")
             return None
-        result = res.json()
+        try:
+            result = res.json()
+        except Exception:
+            logger.exception(f"FlareSolver 返回 JSON 解析失败: {url}")
+            return None
         status = result.get("solution", {}).get("status")
         if status != 200:
             logger.error(f"FlareSolver 返回非 200 状态: status={status}, {url}")
