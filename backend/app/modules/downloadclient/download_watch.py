@@ -26,6 +26,8 @@ from app.utils.log import logger
 SETTINGS_KEY = "P115Extract.settings"
 DEFAULT_AUTO_EXTRACT_DOWNLOADERS = [DownloadClientEnum.CLOUDDRIVE.value]
 OFFLINE_FINISHED = clouddrive_pb2.OfflineFileStatus.OFFLINE_FINISHED  # 2
+OFFLINE_ERROR = clouddrive_pb2.OfflineFileStatus.OFFLINE_ERROR  # 3
+MAX_FAILED_RETRIES = 5
 # PushTaskChange 未实现/断开时的轮询兜底间隔（秒）
 POLL_INTERVAL_SECONDS = 30.0
 
@@ -33,6 +35,7 @@ POLL_INTERVAL_SECONDS = 30.0
 _lock = threading.Lock()
 _stop_event = threading.Event()
 _thread: Optional[threading.Thread] = None
+_fail_counts: dict[int, int] = {}
 
 
 def normalize_downloader_key(downloader: str) -> str:
@@ -50,6 +53,14 @@ def is_offline_finished(file) -> bool:
         return False
 
 
+def is_offline_error(file) -> bool:
+    """OfflineFile 失败判定：status==OFFLINE_ERROR。"""
+    try:
+        return int(file.status) == OFFLINE_ERROR
+    except Exception:
+        return False
+
+
 def find_archive_names(names: Iterable[str]) -> list[str]:
     return [n for n in names if is_archive_name(n)]
 
@@ -57,7 +68,7 @@ def find_archive_names(names: Iterable[str]) -> list[str]:
 def should_watch(downloader: str, settings: dict | None) -> bool:
     cfg = settings if isinstance(settings, dict) else {}
     allowed = cfg.get("auto_extract_downloader")
-    if not isinstance(allowed, list) or not allowed:
+    if not isinstance(allowed, list):
         allowed = DEFAULT_AUTO_EXTRACT_DOWNLOADERS
     return normalize_downloader_key(downloader) in {normalize_downloader_key(x) for x in allowed}
 
@@ -108,7 +119,7 @@ def register_watch(link, save_path, downloader, article_id=None, *, settings=Non
                 article_id=article_id, status="pending"))
         return True
     except Exception:
-        logger.exception("登记 download_watch 失败 | link=%s save_path=%s", link, save_path)
+        logger.exception("登记 download_watch 失败 | link={} save_path={}", link, save_path)
         return False
 
 
@@ -117,7 +128,16 @@ def _make_client(cfg: dict):
         utils.get_host_port(cfg.get("url") or ""), options=[("grpc.enable_http_proxy", 0)])
     stub = clouddrive_pb2_grpc.CloudDriveFileSrvStub(channel)
     metadata = [("authorization", f"Bearer {cfg['token']}")] if cfg.get("token") else []
-    return stub, metadata
+    return channel, stub, metadata
+
+
+def _close_channel(channel) -> None:
+    if channel is None:
+        return
+    try:
+        channel.close()
+    except Exception:
+        pass
 
 
 def _match_offline_file(files, link: str):
@@ -131,41 +151,51 @@ def _match_offline_file(files, link: str):
     return None
 
 
-def _resolve_source_ids(save_path: str) -> list[str] | None:
-    """save_path 落在哪个受管来源路径下就只扫该来源；找不到则扫全部已启用来源。"""
+def _resolve_source_ids(save_path: str) -> list[str]:
+    """save_path 落在哪个受管来源路径下就只扫该来源；未命中时返回空列表避免误扫全部。"""
     try:
         with session_scope() as db:
             storage = db.query(Config).filter(Config.key == "Storage.p115").first()
             if not storage or not storage.content:
-                return None
+                return []
             sources = json.loads(storage.content).get("managed_sources") or []
     except Exception:
-        return None
+        return []
     norm = save_path.rstrip("/")
     best = None
     for src in sources:
         if not isinstance(src, dict):
             continue
-        path = str(src.get("path") or "").rstrip("/")
+        raw_path = str(src.get("cd2_path") or "").strip() or str(src.get("path") or "").strip()
+        path = raw_path.rstrip("/")
         if path and (norm == path or norm.startswith(path + "/")):
             if best is None or len(path) > len(best[0]):
                 best = (path, str(src.get("id") or src.get("cid") or ""))
-    return [best[1]] if best and best[1] else None
+    return [best[1]] if best and best[1] else []
 
 
-def _trigger_extract(save_path: str) -> bool:
-    """判包命中：限定来源建任务后立即 poll 启动第一个，输出/原包走现有策略。"""
+def _trigger_extract(save_path: str) -> bool | str:
+    """判包命中：限定来源建任务后立即 poll 启动第一个，输出/原包走现有策略。
+
+    返回 True（成功）/ False（失败可重试）/ "skipped"（未命中受管来源，跳过不重试）。
+    """
     from app.modules.p115_extract.services.archive_service import p115ArchiveService
 
-    res = p115ArchiveService.scan_enabled_sources(
-        source_ids=_resolve_source_ids(save_path))
+    source_ids = _resolve_source_ids(save_path)
+    if not source_ids:
+        logger.warning(
+            "下载完成未命中任何受管来源目录，跳过扫描 | save_path={}", save_path
+        )
+        return "skipped"
+
+    res = p115ArchiveService.scan_enabled_sources(source_ids=source_ids)
     if res.get("error"):
-        logger.warning("下载完成扫描来源失败 | save_path=%s error=%s", save_path, res["error"])
+        logger.warning("下载完成扫描来源失败 | save_path={} error={}", save_path, res["error"])
         return False
     try:
         p115ArchiveService.poll_active_tasks()
     except Exception:
-        logger.exception("下载完成 poll_active_tasks 失败 | save_path=%s", save_path)
+        logger.exception("下载完成 poll_active_tasks 失败 | save_path={}", save_path)
         return False
     return True
 
@@ -203,25 +233,33 @@ def check_watch(watch: DownloadWatch, stub, metadata, *, trigger_extract=_trigge
     try:
         files = _list_all_offline_files(stub, metadata, watch.save_path)
     except Exception:
-        logger.exception("ListAllOfflineFiles 失败 | save_path=%s", watch.save_path)
+        logger.exception("ListAllOfflineFiles 失败 | save_path={}", watch.save_path)
         return "pending"  # 瞬时错误不终结，下一事件再核对
 
     matched = _match_offline_file(files, watch.link)
-    if matched is None or not is_offline_finished(matched):
-        return "pending"  # 查不到对应任务或未完成
+    if matched is None:
+        return "pending"  # 查不到对应任务
+    if is_offline_error(matched):
+        logger.warning("CD2 离线任务失败，跳过云解压 | save_path={} url={}", watch.save_path, watch.link)
+        return "skipped"
+    if not is_offline_finished(matched):
+        return "pending"  # 未完成
 
     try:
         names = [f.name for f in stub.GetSubFiles(
             clouddrive_pb2.ListSubFileRequest(path=watch.save_path), metadata=metadata)
             for f in f.subFiles if not f.isDirectory]
     except Exception:
-        logger.exception("GetSubFiles 判包失败 | save_path=%s", watch.save_path)
+        logger.exception("GetSubFiles 判包失败 | save_path={}", watch.save_path)
         return "failed"
     if not names:
         return "failed"  # 查不到文件，保留重试
     if not find_archive_names(names):
         return "skipped"
-    return "done" if trigger_extract(watch.save_path) else "failed"
+    result = trigger_extract(watch.save_path)
+    if result == "skipped":
+        return "skipped"
+    return "done" if result else "failed"
 
 
 def process_pending(*, client_factory=None, trigger_extract=_trigger_extract) -> int:
@@ -243,29 +281,48 @@ def process_pending(*, client_factory=None, trigger_extract=_trigger_extract) ->
             return 0
         if not pending:
             return 0
-        if client_factory is not None:
-            stub, metadata = client_factory(cfg)
-        else:
-            stub, metadata = _make_client(cfg)
-        finished = 0
-        for wid, link, save_path, downloader, article_id, _status in pending:
-            watch = DownloadWatch(id=wid, link=link, save_path=save_path,
-                                  downloader=downloader, article_id=article_id)
-            new_status = check_watch(watch, stub, metadata, trigger_extract=trigger_extract)
-            if new_status == "pending":
-                continue
-            try:
-                with session_scope() as db:
-                    row = db.get(DownloadWatch, wid)
-                    if row is None or row.status not in ("pending", "failed"):
-                        continue
-                    row.status = new_status
-                    if new_status in ("done", "skipped"):
-                        row.done_at = datetime.now(timezone.utc)
-                        finished += 1
-            except Exception:
-                logger.exception("更新 download_watch 状态失败 | id=%s", wid)
-        return finished
+        channel = None
+        try:
+            client = client_factory(cfg) if client_factory is not None else _make_client(cfg)
+            if len(client) == 3:
+                channel, stub, metadata = client
+            else:
+                stub, metadata = client
+            finished = 0
+            for wid, link, save_path, downloader, article_id, _status in pending:
+                watch = DownloadWatch(id=wid, link=link, save_path=save_path,
+                                      downloader=downloader, article_id=article_id)
+                new_status = check_watch(watch, stub, metadata, trigger_extract=trigger_extract)
+                if new_status == "pending":
+                    continue
+                if new_status == "failed":
+                    attempts = _fail_counts.get(wid, 0) + 1
+                    if attempts >= MAX_FAILED_RETRIES:
+                        logger.warning(
+                            "download_watch 连续失败达到上限，跳过重试 | id={} save_path={} attempts={}",
+                            wid, save_path, attempts,
+                        )
+                        new_status = "skipped"
+                        _fail_counts.pop(wid, None)
+                    else:
+                        _fail_counts[wid] = attempts
+                else:
+                    _fail_counts.pop(wid, None)
+                try:
+                    with session_scope() as db:
+                        row = db.get(DownloadWatch, wid)
+                        if row is None or row.status not in ("pending", "failed"):
+                            _fail_counts.pop(wid, None)
+                            continue
+                        row.status = new_status
+                        if new_status in ("done", "skipped"):
+                            row.done_at = datetime.now(timezone.utc)
+                            finished += 1
+                except Exception:
+                    logger.exception("更新 download_watch 状态失败 | id={}", wid)
+            return finished
+        finally:
+            _close_channel(channel)
     finally:
         _lock.release()
 
@@ -293,21 +350,28 @@ def _watch_loop():
         if not cfg.get("url") or not cfg.get("token"):
             _stop_event.wait(10)
             continue
+        channel = None
         try:
-            stub, metadata = _make_client(cfg)
-            logger.info("CD2 PushTaskChange 订阅已连接 | url=%s", cfg.get("url"))
+            client = _make_client(cfg)
+            if len(client) == 3:
+                channel, stub, metadata = client
+            else:
+                stub, metadata = client
+            logger.info("CD2 PushTaskChange 订阅已连接 | url={}", cfg.get("url"))
             for _msg in stub.PushTaskChange(empty_pb2.Empty(), metadata=metadata):
                 attempt = 0
                 process_pending()  # 计数变化仅作唤醒信号
         except Exception as exc:
             if _is_unimplemented(exc):
-                logger.warning("CD2 PushTaskChange 未实现，降级为 %ss 轮询兜底 | url=%s",
+                logger.warning("CD2 PushTaskChange 未实现，降级为 {}s 轮询兜底 | url={}",
                                POLL_INTERVAL_SECONDS, cfg.get("url"))
             else:
                 logger.exception("PushTaskChange 断开，退避重连")
         else:
             # 流正常结束（服务端主动关闭）也走轮询兜底一次再重连
             pass
+        finally:
+            _close_channel(channel)
         # 推送不可用/断开：等一个轮询间隔后核对一次，再重试推送流（流恢复后优先推送）
         if _stop_event.wait(POLL_INTERVAL_SECONDS):
             break

@@ -96,6 +96,10 @@ import { Search } from '@/components/search'
 import { ServerLogDialog } from '@/components/server-log-dialog.tsx'
 import { ThemeSwitch } from '@/components/theme-switch'
 
+const AUTO_EXTRACT_DOWNLOADER_OPTIONS = [
+  { value: 'Downloader.clouddrive', label: 'CloudDrive' },
+] as const
+
 const STATUS_LABELS: Record<string, string> = {
   all: '全部状态',
   discovered: '已发现',
@@ -341,6 +345,20 @@ export function P115ExtractPage() {
     if (checked) next.add(sourceId)
     else next.delete(sourceId)
     setSettings({ ...settings, enabled_source_ids: Array.from(next) })
+  }
+
+  const handleToggleAutoExtractDownloader = (
+    downloader: string,
+    checked: boolean
+  ) => {
+    if (!settings) return
+    const current = settings.auto_extract_downloader ?? [
+      'Downloader.clouddrive',
+    ]
+    const next = new Set(current)
+    if (checked) next.add(downloader)
+    else next.delete(downloader)
+    setSettings({ ...settings, auto_extract_downloader: Array.from(next) })
   }
 
   const handleOverrideConfirm = (selected: P115DirRef) => {
@@ -1121,6 +1139,63 @@ export function P115ExtractPage() {
                         }
                       />
                     </div>
+                  </div>
+                  <div className='space-y-3 rounded-md border p-3'>
+                    <div className='space-y-1'>
+                      <Label>下载完成自动监测的下载器</Label>
+                      <p className='text-xs text-muted-foreground'>
+                        仅对已匹配的受管目录触发扫描，空选即关闭自动监测。
+                      </p>
+                    </div>
+                    <div className='flex flex-wrap gap-4'>
+                      {AUTO_EXTRACT_DOWNLOADER_OPTIONS.map((option) => {
+                        const checked = (
+                          settings.auto_extract_downloader ?? [
+                            'Downloader.clouddrive',
+                          ]
+                        ).includes(option.value)
+                        return (
+                          <div
+                            key={option.value}
+                            className='flex items-center gap-2'
+                          >
+                            <Checkbox
+                              id={`auto-dl-${option.value}`}
+                              checked={checked}
+                              onCheckedChange={(val) =>
+                                handleToggleAutoExtractDownloader(
+                                  option.value,
+                                  val === true
+                                )
+                              }
+                            />
+                            <Label
+                              htmlFor={`auto-dl-${option.value}`}
+                              className='cursor-pointer font-normal'
+                            >
+                              {option.label}
+                            </Label>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                  <div className='flex items-center justify-between'>
+                    <div>
+                      <Label>手动输入链接自动监测解压</Label>
+                      <p className='text-xs text-muted-foreground'>
+                        控制手动输入磁力链接下载完成后是否自动进入监测并触发云解压（仅限已匹配的受管目录）。
+                      </p>
+                    </div>
+                    <Switch
+                      checked={settings.manual_link_auto_extract ?? true}
+                      onCheckedChange={(val) =>
+                        setSettings({
+                          ...settings,
+                          manual_link_auto_extract: val,
+                        })
+                      }
+                    />
                   </div>
                   <div className='flex justify-end'>
                     <Button

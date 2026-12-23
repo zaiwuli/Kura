@@ -95,6 +95,8 @@ export interface P115ExtractSettings {
   delete_approved?: boolean
   delete_delay_hours?: number
   handoff_retention_days?: number
+  auto_extract_downloader?: string[]
+  manual_link_auto_extract?: boolean
 }
 
 export interface P115HandoffManifestSummary {

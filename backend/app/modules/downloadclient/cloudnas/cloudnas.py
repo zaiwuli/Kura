@@ -49,7 +49,13 @@ class CloudNas(BaseDownloader):
     def _reset_client(self):
         self.jwt_token = None if not self.config.get('token') else self.config.get('token')
         self.stub = None
+        channel = self.channel
         self.channel = None
+        if channel is not None:
+            try:
+                channel.close()
+            except Exception:
+                pass
         self._init_client()
 
     def _can_reauth(self):
@@ -170,50 +176,6 @@ class CloudNas(BaseDownloader):
                 return False
             parent_path = posixpath.join(parent_path, part)
         return True
-
-    def list_offline_files_by_path(self, path: str):
-        """按路径列出离线任务（OfflineFile 含 status/percendDone/infoHash）。
-
-        兼容旧接口：内部走 ListAllOfflineFiles 分页拉完（cloudName='115'）。
-        """
-        files = []
-        page = 1
-        while True:
-            batch = self.list_all_offline_files(page, path)
-            files.extend(batch)
-            if not batch:
-                break
-            page += 1
-            if page > 10000:  # 防御性上限，避免异常分页死循环
-                break
-        return files
-
-    def list_all_offline_files(self, page: int = 1, path: str = ''):
-        """ListAllOfflineFiles 单页查询（cloudName='115'）。返回本页 OfflineFile 列表。"""
-        if not self.stub or not self.jwt_token:
-            return []
-        request = clouddrive_pb2.OfflineFileListAllRequest(
-            cloudName='115', cloudAccountId='', page=int(page or 1), path=path or '')
-        response = self._call_with_reauth(
-            'list_all_offline_files',
-            lambda: self.stub.ListAllOfflineFiles(request, metadata=self._create_authorized_metadata()),
-            page=page, path=path,
-        )
-        return list(response.offlineFiles)
-
-    def get_sub_files(self, path: str):
-        """列目录文件（判包用），返回 CloudDriveFile 列表。"""
-        if not self.stub or not self.jwt_token:
-            return []
-        request = clouddrive_pb2.ListSubFileRequest(path=path)
-        files = []
-        for reply in self._call_with_reauth(
-            'get_sub_files',
-            lambda: self.stub.GetSubFiles(request, metadata=self._create_authorized_metadata()),
-            path=path,
-        ):
-            files.extend(reply.subFiles)
-        return files
 
     def analyze_size(self, magnet: str):
         return None
