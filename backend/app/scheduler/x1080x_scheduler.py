@@ -6,7 +6,7 @@ from app.utils.wrapper import task_monitor
 
 
 @task_monitor
-def sync_x1080_by_max_page(max_page, section_id_list=None, start_page=None):
+def sync_x1080_by_max_page(max_page=None, section_id_list=None, start_page=None):
     logger.info(f'开始执行 X1080X 抓取任务 | max_page={max_page}, section_id_list={section_id_list}, start_page={start_page}')
     result = sync_x1080(max_page=max_page, section_id_list=section_id_list, start_page=start_page)
     logger.info(f'X1080X 抓取任务完成 | section_count={len(result)}')

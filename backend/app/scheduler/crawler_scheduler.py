@@ -244,19 +244,3 @@ def destroy_session(session):
         safe_post(flare_url,
                   headers={"Content-Type": "application/json"},
                   json=payload)
-
-
-section_map = {
-    '2': "国产原创",
-    '36': "亚洲无码原创",
-    '38': "欧美无码",
-    '37': "亚洲有码原创",
-    '103': "高清中文字幕",
-    '104': "素人有码系列",
-    '151': "4K原版",
-    '152': "韩国主播",
-    "160": "VR视频区",
-    "39": "动漫原创",
-    "107": "三级写真",
-    "95": "综合讨论区"
-}

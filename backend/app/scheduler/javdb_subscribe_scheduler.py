@@ -15,7 +15,6 @@ from urllib.parse import quote
 from pyquery import PyQuery
 
 from app.core.database import session_scope
-from app.models.article import Article
 from app.models.movie import Movie
 from app.models.subscribe import Subscribe
 from app.modules.crawler import javdb_magnet, javdb_web
@@ -97,13 +96,13 @@ def _guess_section(html: str, title: str, number: str) -> str:
 
 
 @task_monitor
-def sync_javdb_by_subscribe(limit: int = 100, min_age_days: int = 0, sleep_sec: float = 3.0):
+def sync_javdb_by_subscribe(limit: int = 100, sleep_sec: float = 3.0):
     """按订阅番号搜索补抓磁力。默认基础间隔 3.0s，撞限流自动拉长退避。"""
     lim = max(1, int(limit))
     base_sleep = max(3.0, float(sleep_sec or 3.0))
     cur_sleep = base_sleep
 
-    logger.info(f'开始订阅番号补抓 | limit={lim}, min_age_days={min_age_days}, sleep_sec={base_sleep}')
+    logger.info(f'开始订阅番号补抓 | limit={lim}, sleep_sec={base_sleep}')
     with session_scope() as db:
         rows = (
             db.query(Movie.number)

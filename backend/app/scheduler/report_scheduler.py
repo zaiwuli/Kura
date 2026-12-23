@@ -173,20 +173,5 @@ def _dispatch_subscription_report(report_period: Any, **_kwargs) -> dict[str, An
 
 
 @task_monitor
-def push_subscription_report(report_period: Any = 'weekly', chat_ids: Any = None, _task_context=None):
-    return _dispatch_subscription_report(report_period, chat_ids=chat_ids, _task_context=_task_context)
-
-
-@task_monitor
-def push_daily_subscription_report(chat_ids: Any = None, _task_context=None):
-    return _dispatch_subscription_report('daily', chat_ids=chat_ids, _task_context=_task_context)
-
-
-@task_monitor
-def push_weekly_subscription_report(chat_ids: Any = None, _task_context=None):
-    return _dispatch_subscription_report('weekly', chat_ids=chat_ids, _task_context=_task_context)
-
-
-@task_monitor
-def push_monthly_subscription_report(chat_ids: Any = None, _task_context=None):
-    return _dispatch_subscription_report('monthly', chat_ids=chat_ids, _task_context=_task_context)
+def push_subscription_report(report_period: Any = 'weekly', _task_context=None):
+    return _dispatch_subscription_report(report_period, _task_context=_task_context)

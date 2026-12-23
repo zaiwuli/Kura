@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from app.modules.crawler import javdb_magnet, javdb_web
-from app.scheduler import javdb_favorites_scheduler, javdb_subscribe_scheduler
+from app.scheduler import javdb_subscribe_scheduler
 
 
 class _FakeResp:
@@ -58,17 +58,6 @@ class TestJavDBMagnet(unittest.TestCase):
         with patch.object(javdb_web, '_new_session', return_value=anon):
             with self.assertRaises(javdb_web.JavDBBlockedError):
                 javdb_magnet.fetch_movie_magnets('abc123')
-
-
-class TestJavDBFavoritesScheduler(unittest.TestCase):
-    def test_sync_javdb_favorites_raises_without_login(self):
-        with patch.object(
-            javdb_web,
-            'fetch_favorite_numbers',
-            side_effect=javdb_web.JavDBBlockedError('未登录'),
-        ):
-            with self.assertRaises(javdb_web.JavDBBlockedError):
-                javdb_favorites_scheduler.sync_javdb_favorites.__wrapped__()
 
 
 class TestJavDBSubscribeScheduler(unittest.TestCase):

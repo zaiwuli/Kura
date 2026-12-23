@@ -9,19 +9,16 @@ from app.core.database import session_scope
 from app.models.task import Task
 from app.modules.crawler.javdb import javdb
 from app.modules.crawler.library import library
-from app.scheduler.article_scheduler import sync_article
-from app.scheduler.download_scheduler import download_by_route, analyze_article_size
+from app.scheduler.download_scheduler import download_by_route
 from app.scheduler.cleanup_scheduler import cleanup_small_files
 from app.scheduler.avbase_scheduler import sync_avbase_daily, sync_avbase_recent
 from app.scheduler.avdb_sync_scheduler import sync_avdb_library
-from app.scheduler.javdb_favorites_scheduler import sync_javdb_favorites
 from app.scheduler.javdb_subscribe_scheduler import sync_javdb_by_subscribe
 from app.scheduler.actor_mapping_scheduler import sync_actor_mapping
 from app.scheduler.r18_sync_scheduler import sync_r18_posters
 from app.scheduler.p115_extract_scheduler import p115_extract_poll, p115_cloud_scan, p115_retention_cleanup
 from app.scheduler.movie_scheduler import sync_movies
-from app.scheduler.rank_scheduler import sync_library_top_movie, sync_javdb_top_movie, sync_library_top_cast, \
-    sync_shared_movie_rank
+from app.scheduler.rank_scheduler import sync_library_top_movie, sync_javdb_top_movie, sync_library_top_cast
 from app.scheduler.sht_sheduler import sync_sht_by_max_page, sht_section_list
 from app.scheduler.subscribe_scheduler import execute_subscribe, execute_rank_subscribe, execute_cast_subscribe, \
     execute_general_subscribe
@@ -53,11 +50,6 @@ MOVIE_RANK_NAME_OPTIONS = [
     {'label': 'JavDB-FC2月榜', 'value': f'javdb-3-{javdb.MONTHLY}'},
 ]
 
-SHARED_RANK_NAME_OPTIONS = [
-    *MOVIE_RANK_NAME_OPTIONS,
-    {'label': '图书馆-演员榜', 'value': f'library-{library.STAR_MOSTFAV}'},
-]
-
 FUNC_MAP = [
 
     {
@@ -84,40 +76,12 @@ FUNC_MAP = [
         ]
     },
     {
-        'func_name': 'analyze_article_size',
-        'func_label': '完善磁链体积任务',
-        'func': analyze_article_size,
-        'func_args_rule': [
-            {'label': '发布日期偏移量', 'key': 'offset_days', 'require': True, 'type': 'number'}
-        ]
-    },
-    {
         'func_name': 'download_by_route',
         'func_label': '规则入库任务',
         'func': download_by_route,
         'func_args_rule': [
             {'label': '发布日期偏移量', 'key': 'offset_days', 'require': True, 'type': 'number'},
             {'label': '规则ID列表', 'key': 'rule_id_list', 'require': True, 'type': 'multi-select'}
-        ]
-    },
-    {
-        'func_name': 'sync_article',
-        'func_label': '远程同步资源库任务',
-        'func': sync_article,
-        'func_args_rule': [
-            {'label': '分享URL', 'key': 'url', 'require': True, 'type': 'string'},
-            {'label': '令牌', 'key': 'token', 'require': True, 'type': 'string'}
-        ]
-    },
-    {
-        'func_name': 'sync_shared_movie_rank',
-        'func_label': '远程同步榜单任务',
-        'func': sync_shared_movie_rank,
-        'func_args_rule': [
-            {'label': '分享URL', 'key': 'url', 'require': True, 'type': 'string'},
-            {'label': '令牌', 'key': 'token', 'require': True, 'type': 'string'},
-            {'label': '本地榜单列表', 'key': 'rank_name_list', 'require': False, 'type': 'multi-select',
-             'options': SHARED_RANK_NAME_OPTIONS}
         ]
     },
     {
@@ -259,8 +223,7 @@ FUNC_MAP = [
                  {'label': '日报', 'value': 'daily'},
                  {'label': '周报', 'value': 'weekly'},
                  {'label': '月报', 'value': 'monthly'}
-             ]},
-            {'label': '兼容聊天ID列表', 'key': 'chat_ids', 'require': False, 'type': 'string'}
+             ]}
         ]
     },
     {
@@ -330,26 +293,11 @@ FUNC_MAP = [
         'func_args_rule': []
     },
     {
-        'func_name': 'sync_javdb_favorites',
-        'func_label': 'JavDB 个人收藏同步',
-        'func': sync_javdb_favorites,
-        'func_args_rule': [
-            {'label': '最大页码(默认5)', 'key': 'max_page', 'require': False, 'type': 'number'},
-            {'label': '单次处理上限(默认20)', 'key': 'limit', 'require': False, 'type': 'number'},
-            {'label': '收藏类型', 'key': 'source', 'require': False, 'type': 'select',
-             'options': [
-                 {'label': '想看', 'value': 'want_watch'},
-                 {'label': '收藏', 'value': 'collection_codes'},
-             ]},
-        ]
-    },
-    {
         'func_name': 'sync_javdb_by_subscribe',
         'func_label': 'JavDB 订阅番号补抓',
         'func': sync_javdb_by_subscribe,
         'func_args_rule': [
             {'label': '单次处理上限(默认100)', 'key': 'limit', 'require': False, 'type': 'number'},
-            {'label': '最小发行天数(默认0)', 'key': 'min_age_days', 'require': False, 'type': 'number'},
             {'label': '基础间隔秒数(默认3)', 'key': 'sleep_sec', 'require': False, 'type': 'number'},
         ]
     }

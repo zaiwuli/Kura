@@ -1,12 +1,11 @@
 ﻿from datetime import date, timedelta
 from typing import Any, List
 
-from sqlalchemy import exists, or_
+from sqlalchemy import exists
 
 from app.api.services import article_service
 from app.core.database import session_scope
 from app.models import Article, DownloadLog, Rule
-from app.modules.downloadclient.manager import downloadManager
 from app.utils.log import logger
 from app.utils.wrapper import task_monitor
 
@@ -116,45 +115,3 @@ def download_by_route(rule_id_list, offset_days):
 
     logger.info(f'规则入库任务完成 | result_count={len(results)}')
     return results
-
-
-@task_monitor
-def analyze_article_size(offset_days):
-    offset_days = int(offset_days)
-    logger.info(f'开始执行磁链体积分析任务 | offset_days={offset_days}')
-
-    end_date = date.today()
-    start_date = end_date - timedelta(days=offset_days - 1)
-    success_count = 0
-    fail_count = 0
-
-    with session_scope() as session:
-        articles = session.query(Article).filter(
-            Article.publish_date.between(start_date, end_date),
-            or_(
-                Article.size == 0,
-                Article.size.is_(None)
-            )
-        ).order_by(Article.publish_date.desc()).all()
-
-        logger.info(f'待分析文章数量 | count={len(articles)}')
-        for article in articles:
-            magnets = article.magnet
-            if magnets:
-                total_size = 0
-                for magnet in magnets:
-                    size = downloadManager.analyze_size(magnet)
-                    if size:
-                        total_size += size
-                if total_size > 0:
-                    article.size = total_size
-                    session.commit()
-                    success_count += 1
-                else:
-                    fail_count += 1
-
-    logger.info(f'磁链体积分析任务完成 | success_count={success_count}, fail_count={fail_count}')
-    return {
-        'success_count': success_count,
-        'fail_count': fail_count,
-    }
