@@ -9,7 +9,6 @@ from app.enums import SubscribeStatus
 from app.models import Cast, CastSubscribe, Movie, Subscribe
 from app.modules.crawler.avbase import av_base
 from app.modules.crawler.javdb import javdb
-from app.modules.mediaserver import mediaServerManager
 from app.schemas.movie import MovieRecommendParam, MovieSearchParam
 from app.schemas.response import paginated, success
 from app.utils import format_datetime
@@ -30,7 +29,7 @@ def _build_movie_search_items(rows, db: Session):
         max_workers = min(8, len(movie_numbers))
         with ThreadPoolExecutor(max_workers=max_workers) as executor:
             future_to_number = {
-                executor.submit(mediaServerManager.any_movie_exists_by_number, number): number
+                executor.submit(lambda _number: False, number): number
                 for number in movie_numbers
             }
             for future in as_completed(future_to_number):

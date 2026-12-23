@@ -5,7 +5,6 @@ from typing import List
 from jinja2 import Template
 
 from .base import BaseSender
-from .discord import DiscordNotifier
 from .telegram import TelegramNotifier
 from .wechat import WeChatNotifier
 from ...enums import PusherEnum
@@ -93,8 +92,6 @@ class PushManager:
             self.register(WeChatNotifier(config))
         if name == PusherEnum.TELEGRAM.value:
             self.register(TelegramNotifier(config))
-        if name == PusherEnum.DISCORD.value:
-            self.register(DiscordNotifier(config))
 
     def _shutdown_executor(self):
         self.executor.shutdown(wait=True)

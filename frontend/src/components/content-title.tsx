@@ -1,13 +1,15 @@
-import type { JSX } from 'react'
+import type { ReactNode } from 'react'
 
 export function ContentTitle({
   title,
   description,
   icon,
+  action,
 }: {
   title?: string
   description?: string
-  icon?: JSX.Element
+  icon?: ReactNode
+  action?: ReactNode
 }) {
   return (
     <div className='mb-2 flex flex-wrap items-end justify-between gap-2'>
@@ -18,6 +20,7 @@ export function ContentTitle({
         </div>
         <p className='text-sm text-muted-foreground'>{description}</p>
       </div>
+      {action}
     </div>
   )
 }

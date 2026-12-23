@@ -45,56 +45,14 @@ ENV TZ="Asia/Shanghai" \
     DOCKER_ENV=true \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    P115_EXTRACTOR_PATH="/usr/local/bin/7zz" \
     IMMORTAL_VERSION=${KURA_VERSION}
 
-# 配置时区为 Asia/Shanghai
+# 配置时区�?Asia/Shanghai
 RUN apt-get update \
     && apt-get install -y --no-install-recommends tzdata \
     && ln -snf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime \
     && echo "Asia/Shanghai" > /etc/timezone \
     && rm -rf /var/lib/apt/lists/*
-
-# 安装静态 7zzs（支持 amd64 / arm64 + SHA256 校验，来源参考 115tools 官方构建校验）
-RUN python - <<'PY'
-import hashlib
-import io
-import os
-import platform
-import shutil
-import tarfile
-import urllib.request
-from pathlib import Path
-
-RELEASES = {
-    "amd64": ("x64", "8ea0fc8a135e7b848e80a4116fe22dff56c8c4518dde1f43cce67f4e340b437a"),
-    "x86_64": ("x64", "8ea0fc8a135e7b848e80a4116fe22dff56c8c4518dde1f43cce67f4e340b437a"),
-    "arm64": ("arm64", "39f8c9070c300a63c7484d9a983119ef3edf841e1ddf69f1affae29fdec5f612"),
-    "aarch64": ("arm64", "39f8c9070c300a63c7484d9a983119ef3edf841e1ddf69f1affae29fdec5f612"),
-}
-arch = (os.environ.get("TARGETARCH") or platform.machine()).strip().lower()
-if arch not in RELEASES:
-    raise RuntimeError(f"不支持的架构: {arch}")
-pkg_arch, expected_sha256 = RELEASES[arch]
-url = f"https://www.7-zip.org/a/7z2601-linux-{pkg_arch}.tar.xz"
-with urllib.request.urlopen(url, timeout=60) as resp:
-    payload = resp.read(16 * 1024 * 1024)
-actual_sha256 = hashlib.sha256(payload).hexdigest()
-if actual_sha256 != expected_sha256:
-    raise RuntimeError(f"7zzs SHA256 校验失败: expected={expected_sha256}, actual={actual_sha256}")
-with tarfile.open(fileobj=io.BytesIO(payload), mode="r:xz") as archive:
-    for member, target in (
-        ("7zzs", Path("/usr/local/bin/7zz")),
-        ("License.txt", Path("/usr/local/share/licenses/7zip/License.txt")),
-    ):
-        entry = archive.getmember(member)
-        if not entry.isfile():
-            raise RuntimeError(f"7zzs 包内异常成员: {member}")
-        target.parent.mkdir(parents=True, exist_ok=True)
-        with archive.extractfile(entry) as src, target.open("wb") as dst:
-            shutil.copyfileobj(src, dst)
-Path("/usr/local/bin/7zz").chmod(0o755)
-PY
 
 COPY --from=backend-builder /usr/local /usr/local
 COPY --from=backend-builder /build/app /app/app

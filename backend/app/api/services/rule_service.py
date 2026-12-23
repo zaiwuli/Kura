@@ -60,6 +60,7 @@ def serialize_rule(rule: Rule) -> dict:
         'regex': rule.regex or '',
         'downloader': rule.downloader,
         'save_path': rule.save_path,
+        'auto_extract': bool(rule.auto_extract),
     }
 
 
@@ -75,8 +76,9 @@ def add_rule(db: Session, rule_form: RuleForm):
         section=normalize_rule_values(rule_form.section),
         category=normalize_rule_values(rule_form.category),
         regex=rule_form.regex or '',
-        downloader=rule_form.downloader,
+        downloader=rule_form.downloader or 'clouddrive',
         save_path=rule_form.save_path,
+        auto_extract=bool(rule_form.auto_extract),
     )
     db.add(rule)
     db.flush()
@@ -91,8 +93,9 @@ def update_rule(db: Session, rule_form: RuleForm):
         rule.section = normalize_rule_values(rule_form.section)
         rule.category = normalize_rule_values(rule_form.category)
         rule.regex = rule_form.regex or ''
-        rule.downloader = rule_form.downloader
+        rule.downloader = rule_form.downloader or 'clouddrive'
         rule.save_path = rule_form.save_path
+        rule.auto_extract = bool(rule_form.auto_extract)
     return success()
 
 

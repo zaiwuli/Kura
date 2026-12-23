@@ -98,7 +98,7 @@ def download_by_route(rule_id_list, offset_days):
 
         logger.info(f'规则待处理文章数量 | rule_id={rule.id}, count={len(articles)}')
         for article in articles:
-            is_success, _ = article_service.download_magnet(article, rule.downloader, rule.save_path)
+            is_success, _ = article_service.download_magnet(article, rule.downloader, rule.save_path, auto_extract=rule.auto_extract)
             if is_success:
                 success_count += 1
             else:

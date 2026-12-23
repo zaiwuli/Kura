@@ -30,7 +30,6 @@ import { Route as AuthenticatedHelpCenterIndexRouteImport } from './routes/_auth
 import { Route as AuthenticatedSettingsIndexRouteImport } from './routes/_authenticated/settings/index'
 import { Route as AuthenticatedSettingsAccountRouteImport } from './routes/_authenticated/settings/account'
 import { Route as AuthenticatedSettingsDownloaderRouteImport } from './routes/_authenticated/settings/downloader'
-import { Route as AuthenticatedSettingsMediaServerRouteImport } from './routes/_authenticated/settings/media-server'
 import { Route as AuthenticatedSettingsNotificationsRouteImport } from './routes/_authenticated/settings/notifications'
 import { Route as AuthenticatedSettingsRuleRouteImport } from './routes/_authenticated/settings/rule'
 import { Route as AuthenticatedSettingsStorageRouteImport } from './routes/_authenticated/settings/storage'
@@ -161,12 +160,6 @@ const AuthenticatedSettingsDownloaderRoute =
     path: '/downloader',
     getParentRoute: () => AuthenticatedSettingsRouteRoute,
   } as any)
-const AuthenticatedSettingsMediaServerRoute =
-  AuthenticatedSettingsMediaServerRouteImport.update({
-    id: '/media-server',
-    path: '/media-server',
-    getParentRoute: () => AuthenticatedSettingsRouteRoute,
-  } as any)
 const AuthenticatedSettingsNotificationsRoute =
   AuthenticatedSettingsNotificationsRouteImport.update({
     id: '/notifications',
@@ -273,7 +266,6 @@ export interface FileRoutesByFullPath {
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
   '/settings/account': typeof AuthenticatedSettingsAccountRoute
   '/settings/downloader': typeof AuthenticatedSettingsDownloaderRoute
-  '/settings/media-server': typeof AuthenticatedSettingsMediaServerRoute
   '/settings/notifications': typeof AuthenticatedSettingsNotificationsRoute
   '/settings/rule': typeof AuthenticatedSettingsRuleRoute
   '/settings/storage': typeof AuthenticatedSettingsStorageRoute
@@ -309,7 +301,6 @@ export interface FileRoutesByTo {
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
   '/settings/account': typeof AuthenticatedSettingsAccountRoute
   '/settings/downloader': typeof AuthenticatedSettingsDownloaderRoute
-  '/settings/media-server': typeof AuthenticatedSettingsMediaServerRoute
   '/settings/notifications': typeof AuthenticatedSettingsNotificationsRoute
   '/settings/rule': typeof AuthenticatedSettingsRuleRoute
   '/settings/storage': typeof AuthenticatedSettingsStorageRoute
@@ -349,7 +340,6 @@ export interface FileRoutesById {
   '/_authenticated/errors/$error': typeof AuthenticatedErrorsErrorRoute
   '/_authenticated/settings/account': typeof AuthenticatedSettingsAccountRoute
   '/_authenticated/settings/downloader': typeof AuthenticatedSettingsDownloaderRoute
-  '/_authenticated/settings/media-server': typeof AuthenticatedSettingsMediaServerRoute
   '/_authenticated/settings/notifications': typeof AuthenticatedSettingsNotificationsRoute
   '/_authenticated/settings/rule': typeof AuthenticatedSettingsRuleRoute
   '/_authenticated/settings/storage': typeof AuthenticatedSettingsStorageRoute
@@ -389,7 +379,6 @@ export interface FileRouteTypes {
     | '/errors/$error'
     | '/settings/account'
     | '/settings/downloader'
-    | '/settings/media-server'
     | '/settings/notifications'
     | '/settings/rule'
     | '/settings/storage'
@@ -425,7 +414,6 @@ export interface FileRouteTypes {
     | '/errors/$error'
     | '/settings/account'
     | '/settings/downloader'
-    | '/settings/media-server'
     | '/settings/notifications'
     | '/settings/rule'
     | '/settings/storage'
@@ -464,7 +452,6 @@ export interface FileRouteTypes {
     | '/_authenticated/errors/$error'
     | '/_authenticated/settings/account'
     | '/_authenticated/settings/downloader'
-    | '/_authenticated/settings/media-server'
     | '/_authenticated/settings/notifications'
     | '/_authenticated/settings/rule'
     | '/_authenticated/settings/storage'
@@ -648,13 +635,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSettingsDownloaderRouteImport
       parentRoute: typeof AuthenticatedSettingsRouteRoute
     }
-    '/_authenticated/settings/media-server': {
-      id: '/_authenticated/settings/media-server'
-      path: '/media-server'
-      fullPath: '/settings/media-server'
-      preLoaderRoute: typeof AuthenticatedSettingsMediaServerRouteImport
-      parentRoute: typeof AuthenticatedSettingsRouteRoute
-    }
     '/_authenticated/settings/notifications': {
       id: '/_authenticated/settings/notifications'
       path: '/notifications'
@@ -766,7 +746,6 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedSettingsRouteRouteChildren {
   AuthenticatedSettingsAccountRoute: typeof AuthenticatedSettingsAccountRoute
   AuthenticatedSettingsDownloaderRoute: typeof AuthenticatedSettingsDownloaderRoute
-  AuthenticatedSettingsMediaServerRoute: typeof AuthenticatedSettingsMediaServerRoute
   AuthenticatedSettingsNotificationsRoute: typeof AuthenticatedSettingsNotificationsRoute
   AuthenticatedSettingsRuleRoute: typeof AuthenticatedSettingsRuleRoute
   AuthenticatedSettingsStorageRoute: typeof AuthenticatedSettingsStorageRoute
@@ -778,8 +757,6 @@ const AuthenticatedSettingsRouteRouteChildren: AuthenticatedSettingsRouteRouteCh
   {
     AuthenticatedSettingsAccountRoute: AuthenticatedSettingsAccountRoute,
     AuthenticatedSettingsDownloaderRoute: AuthenticatedSettingsDownloaderRoute,
-    AuthenticatedSettingsMediaServerRoute:
-      AuthenticatedSettingsMediaServerRoute,
     AuthenticatedSettingsNotificationsRoute:
       AuthenticatedSettingsNotificationsRoute,
     AuthenticatedSettingsRuleRoute: AuthenticatedSettingsRuleRoute,

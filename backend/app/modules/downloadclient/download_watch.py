@@ -102,14 +102,14 @@ def _read_cd2_config() -> dict:
     return {}
 
 
-def register_watch(link, save_path, downloader, article_id=None, *, settings=None, manual=False) -> bool:
+def register_watch(link, save_path, downloader, article_id=None, *, settings=None, manual=False, auto_extract: bool | None = None) -> bool:
     """下载成功后登记一条 watch；非 CD2/未命中 auto_extract_downloader 列表则跳过。"""
     if not link or not save_path:
         return False
     cfg = _read_settings() if settings is None else settings
-    if not should_watch(downloader, cfg):
+    if auto_extract is False or (auto_extract is None and not should_watch(downloader, cfg)):
         return False
-    if manual and not bool(cfg.get("manual_link_auto_extract", True)):
+    if manual and auto_extract is None and not bool(cfg.get("manual_link_auto_extract", True)):
         return False
     try:
         with session_scope() as db:
@@ -158,20 +158,12 @@ def _resolve_source_ids(save_path: str) -> list[str]:
             storage = db.query(Config).filter(Config.key == "Storage.p115").first()
             if not storage or not storage.content:
                 return []
-            sources = json.loads(storage.content).get("managed_sources") or []
+            mapping = json.loads(storage.content).get("mount_mapping") or {}
     except Exception:
         return []
     norm = save_path.rstrip("/")
-    best = None
-    for src in sources:
-        if not isinstance(src, dict):
-            continue
-        raw_path = str(src.get("cd2_path") or "").strip() or str(src.get("path") or "").strip()
-        path = raw_path.rstrip("/")
-        if path and (norm == path or norm.startswith(path + "/")):
-            if best is None or len(path) > len(best[0]):
-                best = (path, str(src.get("id") or src.get("cid") or ""))
-    return [best[1]] if best and best[1] else []
+    root = str(mapping.get("cd2_root") or "/115open").rstrip("/")
+    return [root] if norm == root or norm.startswith(root + "/") else []
 
 
 def _trigger_extract(save_path: str) -> bool | str:
@@ -180,15 +172,27 @@ def _trigger_extract(save_path: str) -> bool | str:
     返回 True（成功）/ False（失败可重试）/ "skipped"（未命中受管来源，跳过不重试）。
     """
     from app.modules.p115_extract.services.archive_service import p115ArchiveService
-
-    source_ids = _resolve_source_ids(save_path)
-    if not source_ids:
+    from app.modules.p115_extract.domain.paths import CD2PathMapper
+    try:
+        with session_scope() as db:
+            storage = db.query(Config).filter(Config.key == "Storage.p115").first()
+            mapping = json.loads(storage.content).get("mount_mapping") if storage and storage.content else None
+        if not isinstance(mapping, dict) or not _resolve_source_ids(save_path):
+            raise ValueError("save_path outside mount_mapping")
+        resolved = p115ArchiveService.gateway.execute(
+            __import__('app.modules.p115_extract.adapter.gateway', fromlist=['P115Priority']).P115Priority.P1Triggered,
+            lambda client: CD2PathMapper(client, mapping).resolve(save_path),
+        )
+        if not resolved:
+            raise ValueError("save_path outside mount_mapping")
+        target_cid, target_path = resolved
+        res = p115ArchiveService.scan_directory(cid=target_cid, source_path=target_path,
+                                                priority=__import__('app.modules.p115_extract.adapter.gateway', fromlist=['P115Priority']).P115Priority.P1Triggered)
+    except Exception as exc:
         logger.warning(
-            "下载完成未命中任何受管来源目录，跳过扫描 | save_path={}", save_path
+            "下载完成未命中 mount_mapping，跳过云解压 | save_path={} error={}", save_path, exc
         )
         return "skipped"
-
-    res = p115ArchiveService.scan_enabled_sources(source_ids=source_ids)
     if res.get("error"):
         logger.warning("下载完成扫描来源失败 | save_path={} error={}", save_path, res["error"])
         return False

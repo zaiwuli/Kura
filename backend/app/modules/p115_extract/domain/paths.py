@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, timezone
 from pathlib import PurePosixPath
+from typing import Any, Callable
 
 # 匹配 {{密码}} 格式的内嵌解压密码
 _EMBEDDED_PWD_RE = re.compile(r"\{\{([^{}\r\n]{1,128})\}\}")
@@ -35,6 +36,79 @@ def normalize_posix_path(path: str) -> str:
             raise ValueError("检测到非法目录穿越路径")
         parts.append(seg)
     return "/" + "/".join(parts) if parts else "/"
+
+
+def relative_mount_parts(cd2_save_path: str, mount_mapping: dict[str, Any] | None) -> list[str] | None:
+    """Return path segments below the configured CD2 root, or ``None`` when outside it."""
+    if not isinstance(mount_mapping, dict):
+        return None
+    try:
+        save = normalize_posix_path(cd2_save_path)
+        root = normalize_posix_path(str(mount_mapping.get("cd2_root") or "/115open"))
+    except ValueError:
+        return None
+    if save != root and not save.startswith(root.rstrip("/") + "/"):
+        return None
+    rel = save[len(root):].strip("/")
+    return [segment for segment in rel.split("/") if segment] if rel else []
+
+
+def resolve_cd2_path(
+    cd2_save_path: str,
+    mount_mapping: dict[str, Any] | None,
+    ensure_folder_path: Callable[[str, list[str]], str] | None = None,
+) -> tuple[str, str] | None:
+    """Resolve a CD2 path to ``(115 cid, 115 path)``.
+
+    ``ensure_folder_path`` is injected by the adapter so this pure helper remains
+    easy to test. The returned path always uses POSIX separators.
+    """
+    parts = relative_mount_parts(cd2_save_path, mount_mapping)
+    if parts is None:
+        return None
+    mapping = mount_mapping or {}
+    base_cid = str(mapping.get("p115_cid") or "0")
+    base_path = normalize_posix_path(str(mapping.get("p115_path") or "/"))
+    target_cid = ensure_folder_path(base_cid, parts) if ensure_folder_path and parts else base_cid
+    target_path = base_path.rstrip("/") + ("/" + "/".join(parts) if parts else "")
+    return str(target_cid), target_path or "/"
+
+
+class CD2PathMapper:
+    """Process-local CD2 to 115 directory mapper with CID/path caching."""
+
+    def __init__(self, client, mount_mapping: dict[str, Any] | None):
+        self.client = client
+        self.mount_mapping = mount_mapping or {}
+        self._cache: dict[str, tuple[str, str]] = {}
+
+    def resolve(self, cd2_save_path: str) -> tuple[str, str] | None:
+        try:
+            key = normalize_posix_path(cd2_save_path)
+        except ValueError:
+            return None
+        if key in self._cache:
+            return self._cache[key]
+        cache_key = (str(self.mount_mapping.get("cd2_root") or "/115open"),
+                     str(self.mount_mapping.get("p115_cid") or "0"),
+                     str(self.mount_mapping.get("p115_path") or "/"), key)
+        if cache_key in _PROCESS_PATH_CACHE:
+            self._cache[key] = _PROCESS_PATH_CACHE[cache_key]
+            return self._cache[key]
+        parts = relative_mount_parts(key, self.mount_mapping)
+        if parts is None:
+            return None
+        base = str(self.mount_mapping.get("p115_cid") or "0")
+        cid = self.client.ensure_folder_path(base, parts) if parts else base
+        root_path = normalize_posix_path(str(self.mount_mapping.get("p115_path") or "/"))
+        path = root_path.rstrip("/") + ("/" + "/".join(parts) if parts else "")
+        result = (str(cid), path or "/")
+        self._cache[key] = result
+        _PROCESS_PATH_CACHE[cache_key] = result
+        return result
+
+
+_PROCESS_PATH_CACHE: dict[tuple[str, str, str, str], tuple[str, str]] = {}
 
 
 def sanitize_folder_name(name: str, fallback: str = "archive") -> str:
@@ -88,7 +162,7 @@ def extract_archive_stem(file_name: str) -> str:
 def build_output_relative_parts(
     file_name: str,
     *,
-    use_date_subdir: bool = True,
+    use_date_subdir: bool = False,
     now: datetime | None = None,
 ) -> list[str]:
     """构造 `YYYY-MM-DD/<stem>/`（或 `<stem>/`）双层防散落输出目录段。"""
@@ -104,7 +178,7 @@ def build_output_path(
     base_path: str,
     file_name: str,
     *,
-    use_date_subdir: bool = True,
+    use_date_subdir: bool = False,
     now: datetime | None = None,
 ) -> str:
     """拼接安全的目标输出绝对路径。"""

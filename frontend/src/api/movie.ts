@@ -27,7 +27,6 @@ export interface Movie {
   filter_id?: number | null
   priority_id?: number | null
   pre_download_enabled?: boolean
-  in_library?: boolean
 }
 
 interface MovieSearchParams {

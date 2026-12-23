@@ -12,7 +12,6 @@ export interface Article {
   category: string
   size: number
   in_stock: boolean
-  in_library?: boolean
   detail_url: string
   website: string
 }
@@ -143,12 +142,18 @@ export function batchManulDownloadArticle(
 export function manualLinkDownload(
   magnet: string,
   downloader: string,
-  savePath: string
+  savePath: string,
+  autoExtract = false
 ) {
   return request({
     url: '/articles/download/link',
     method: 'post',
-    data: { magnet, downloader, save_path: savePath },
+    data: {
+      magnet,
+      downloader,
+      save_path: savePath,
+      auto_extract: autoExtract,
+    },
   })
 }
 

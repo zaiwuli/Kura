@@ -3,11 +3,10 @@ import json
 from sqlalchemy.orm import Session
 
 from app.core.config import config_manager
-from app.enums import DownloadClientEnum, MediaServerEnum, PusherEnum, StorageEnum, SystemConfigEnum
+from app.enums import DownloadClientEnum, PusherEnum, StorageEnum, SystemConfigEnum
 from app.api.services import subscribe_preference_service
 from app.models import Config
 from app.modules.downloadclient.manager import downloadManager
-from app.modules.mediaserver import mediaServerManager
 from app.modules.notification.manager import pushManager
 from app.modules.p115_extract.adapter.gateway import p115Gateway
 from app.schemas.config import JsonPayload
@@ -32,8 +31,6 @@ def save_option(json_payload: JsonPayload, db: Session):
         downloadManager.reload(json_payload.key, payload)
     if json_payload.key in [item.value for item in PusherEnum]:
         pushManager.reload(json_payload.key, payload)
-    if json_payload.key in [item.value for item in MediaServerEnum]:
-        mediaServerManager.reload(json_payload.key, payload)
     if json_payload.key == SystemConfigEnum.SYSTEM_CONFIG.value:
         config_manager.reload(payload)
     if json_payload.key == StorageEnum.P115.value:

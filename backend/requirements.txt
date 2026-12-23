@@ -13,8 +13,6 @@ requests
 jinja2
 python-jose
 passlib
-qbittorrent-api
-transmission_rpc
 protobuf
 grpcio
 python-multipart
@@ -24,7 +22,6 @@ croniter
 pandas
 openpyxl
 xlrd
-discord.py
 PySocks
 aiohttp-socks
 pycryptodome

@@ -80,7 +80,6 @@ export function RecentReleaseSubscribes() {
   const items = useMemo(() => {
     const activeStatusRank = { active: 0, paused: 1 } as const
     return (data ?? [])
-      .filter((movie) => movie.in_library !== true)
       .filter((movie) => movie.status === 'active' || movie.status === 'paused')
       .sort((left, right) => {
         const releaseCompare = normalizeReleaseDate(

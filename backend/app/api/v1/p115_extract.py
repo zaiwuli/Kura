@@ -56,10 +56,6 @@ def list_folders(
     return p115_extract_service.list_folders(cid)
 
 
-@router.get("/storage/cd2-paths")
-def list_cd2_paths(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    return p115_extract_service.list_cd2_paths(db)
-
 
 @router.get("/settings")
 def get_settings(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
@@ -137,36 +133,9 @@ def delete_task(
     return p115_extract_service.delete_task(task_id, ignore=ignore)
 
 
-@router.post("/tasks/{task_id}/confirm-local")
-def confirm_local_task(task_id: int, user: User = Depends(get_current_user)):
-    return p115_extract_service.confirm_local_task(task_id)
-
-
-@router.post("/peek")
-def peek_archive(
-    payload: PeekArchivePayload,
-    db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
-):
-    return p115_extract_service.peek_archive(payload.model_dump(exclude_none=True), db)
-
 
 @router.post("/scan")
 def scan_sources(user: User = Depends(get_current_user)):
     return p115_extract_service.scan_sources()
 
 
-@router.get("/handoff/manifests")
-def list_handoff_manifests(
-    limit: int = Query(default=50, ge=1, le=200),
-    user: User = Depends(get_current_user),
-):
-    return p115_extract_service.list_handoff_manifests(limit=limit)
-
-
-@router.get("/handoff/manifests/{manifest_id}")
-def get_handoff_manifest(
-    manifest_id: str,
-    user: User = Depends(get_current_user),
-):
-    return p115_extract_service.get_handoff_manifest(manifest_id)

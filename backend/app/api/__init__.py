@@ -42,9 +42,6 @@ ROUTER_SPECS = [
 
 
 DOWNLOAD_CLIENT_SPECS = {
-    DownloadClientEnum.QBITTORRENT.value: ('app.modules.downloadclient.qbittorrent', 'QBitTorrentClient'),
-    DownloadClientEnum.TRANSMISSION.value: ('app.modules.downloadclient.transmission', 'TransmissionClient'),
-    DownloadClientEnum.THUNDER.value: ('app.modules.downloadclient.thunder', 'Thunder'),
     DownloadClientEnum.CLOUDDRIVE.value: ('app.modules.downloadclient.cloudnas.cloudnas', 'CloudNas'),
 }
 
@@ -52,7 +49,6 @@ DOWNLOAD_CLIENT_SPECS = {
 PUSHER_SPECS = {
     PusherEnum.WECHAT.value: ('app.modules.notification.wechat', 'WeChatNotifier'),
     PusherEnum.TELEGRAM.value: ('app.modules.notification.telegram', 'TelegramNotifier'),
-    PusherEnum.DISCORD.value: ('app.modules.notification.discord', 'DiscordNotifier'),
 }
 
 
@@ -186,24 +182,6 @@ def load_pusher_manager():
                 logger.exception(f'推送器注册失败，已跳过 | key={config.key}')
 
 
-def load_media_server_manager():
-    media_module = _safe_import('app.modules.mediaserver')
-    if media_module is None:
-        return
-    media_server_manager = getattr(media_module, 'mediaServerManager', None)
-    if media_server_manager is None:
-        logger.warning('媒体库管理器不可用，已跳过加载')
-        return
-
-    with session_scope() as session:
-        configs = session.query(Config).filter(Config.key.ilike('MediaServer.%')).all()
-        for config in configs:
-            try:
-                media_server_manager.reload(config.key, json.loads(config.content))
-            except Exception:
-                logger.exception(f'媒体库配置加载失败，已跳过 | key={config.key}')
-
-
 def load_p115_gateway():
     gateway_module = _safe_import('app.modules.p115_extract.adapter.gateway')
     if gateway_module is None:
@@ -251,7 +229,6 @@ async def lifespan(app: FastAPI):
     _safe_call('load_system_config', load_system_config)
     _safe_call('load_downloader_manager', load_downloader_manager)
     _safe_call('load_pusher_manager', load_pusher_manager)
-    _safe_call('load_media_server_manager', load_media_server_manager)
     _safe_call('load_p115_gateway', load_p115_gateway)
     _safe_call('start_download_watch', _start_download_watch)
 

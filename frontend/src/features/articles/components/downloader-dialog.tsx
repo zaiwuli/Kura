@@ -67,7 +67,7 @@ export function DownloaderDialog({
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      downloader: 'auto',
+      downloader: 'clouddrive',
       savePath: 'auto',
     },
   })
@@ -138,7 +138,7 @@ export function DownloaderDialog({
       const { downloader, savePath } = JSON.parse(raw)
 
       form.reset({
-        downloader: downloader ?? 'auto',
+        downloader: downloader ?? 'clouddrive',
         savePath: savePath ?? 'auto',
       })
     } catch {
@@ -314,9 +314,7 @@ export function DownloaderDialog({
                                     >
                                       <div className='flex items-center justify-between gap-2'>
                                         <span className='font-mono text-sm break-all'>
-                                          {currentDownloader.id === 'thunder'
-                                            ? pathObj.label
-                                            : pathObj.path}
+                                          {pathObj.path}
                                         </span>
                                         {field.value === pathObj.path && (
                                           <Check className='h-4 w-4 flex-shrink-0 text-primary' />

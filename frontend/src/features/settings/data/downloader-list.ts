@@ -1,6 +1,1 @@
-export const DOWNLOADER_META = [
-  { id: 'qbittorrent', name: 'qBittorrent' },
-  { id: 'transmission', name: 'Transmission' },
-  { id: 'clouddrive', name: 'CloudDrive' },
-  { id: 'thunder', name: '迅雷' },
-]
+export const DOWNLOADER_META = [{ id: 'clouddrive', name: 'CloudDrive2' }]

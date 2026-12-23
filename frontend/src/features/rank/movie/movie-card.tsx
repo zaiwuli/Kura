@@ -449,12 +449,6 @@ export function MovieCard({
             {movie.number}
           </span>
 
-          {movie.in_library === true && (
-            <span className='rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-500'>
-              已入库
-            </span>
-          )}
-
           {(!movie.banner || mode === 'hide') && (
             <span
               className={cn(

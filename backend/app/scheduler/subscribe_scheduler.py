@@ -17,7 +17,6 @@ from app.enums import SubscribeStatus
 from app.models import Cast, CastSubscribe, GeneralSubscribe, Subscribe, Movie, Article, Filter, Priority, RankMovie
 from app.utils.movie_number import extract_primary_movie_number
 from app.modules.crawler.avbase import av_base
-from app.modules.mediaserver import mediaServerManager
 from app.scheduler.movie_scheduler import sync_casts, upsert_movie
 from app.utils import logger
 from app.utils.db_lock import acquire_cast_movie_subscribe_write_lock, acquire_subscribe_write_lock
@@ -110,7 +109,7 @@ def _movie_exists_in_library(number: str | None, in_library_cache: dict[str, boo
         return False
     if in_library_cache is not None and normalized_number in in_library_cache:
         return in_library_cache[normalized_number]
-    exists = mediaServerManager.any_movie_exists_by_number(normalized_number)
+    exists = False
     if in_library_cache is not None:
         in_library_cache[normalized_number] = exists
     return exists

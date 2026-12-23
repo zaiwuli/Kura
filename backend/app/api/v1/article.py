@@ -36,12 +36,13 @@ def download_link(payload: dict, user: User = Depends(get_current_user)):
         payload.get('magnet') or payload.get('link'),
         payload.get('downloader'),
         payload.get('save_path') or payload.get('savePath'),
+        payload.get('auto_extract'),
     )
 
 
 @router.get("/download/manul")
-async def manul_download(article_id: int, downloader, save_path, user: User = Depends(get_current_user)):
-    return article_service.manul_download(article_id, downloader, save_path)
+async def manul_download(article_id: int, downloader, save_path, auto_extract: bool | None = None, user: User = Depends(get_current_user)):
+    return article_service.manul_download(article_id, downloader, save_path, auto_extract=auto_extract)
 
 
 @router.get("/download/batch")

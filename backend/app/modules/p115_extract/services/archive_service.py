@@ -31,12 +31,8 @@ from app.modules.p115_extract.domain.paths import (
 )
 from app.modules.p115_extract.domain.state import ACTIVE_STATUSES, ExtractTaskStatus
 from app.modules.p115_extract.domain.volumes import group_remote_volumes
-from app.modules.p115_extract.engine.router import (
-    DEFAULT_CLOUD_PASSWORD_LIMIT,
-    DEFAULT_MAX_CLOUD_SIZE_GB,
-    ROUTE_LOCAL_7ZZ,
-    decide_route,
-)
+from app.modules.p115_extract.services.cloud_flatten import flatten_output_root
+from app.modules.p115_extract.services.retention import apply_source_retention
 from ._common import (
     PASSWORDS_CONFIG_KEY,
     SETTINGS_CONFIG_KEY,
@@ -46,26 +42,10 @@ from ._common import (
     record_journal as _record_journal,
     utcnow as _utcnow,
 )
-from app.modules.p115_extract.services.fallback_service import p115FallbackService, run_post_process_pipeline
 
 MAX_CLOUD_PASSWORD_ATTEMPTS = 3
 RETRY_BACKOFF_SECONDS = (15, 60, 180, 300)
 _SINGLE_FLIGHT_LOCK = threading.Lock()
-
-
-def _resolve_target_for_source(
-    storage_cfg: dict[str, Any],
-    settings_cfg: dict[str, Any],
-    source_id: str,
-) -> tuple[str, str]:
-    """解析某来源目录最终生效的输出根目录 `(cid, path)`。"""
-    overrides = settings_cfg.get("source_output_overrides") or {}
-    if isinstance(overrides, dict):
-        override = overrides.get(source_id)
-        if isinstance(override, dict) and str(override.get("cid") or "").strip():
-            return str(override["cid"]).strip(), str(override.get("path") or "/")
-    default_out = storage_cfg.get("default_output_dir") or {}
-    return str(default_out.get("cid") or "0"), str(default_out.get("path") or "/")
 
 
 class P115ArchiveService:
@@ -87,19 +67,19 @@ class P115ArchiveService:
         *,
         priority: P115Priority = P115Priority.P2Background,
         source_ids: Optional[list[str]] = None,
+        directory: tuple[str, str] | None = None,
     ) -> dict[str, Any]:
         """扫描解压插件已勾选的系统级受管来源目录（可选仅定向扫描指定 `source_ids`）。"""
         with self._session_provider() as session:
             storage_cfg = _read_config_json(session, StorageEnum.P115.value, default={}) or {}
             settings_cfg = _read_config_json(session, SETTINGS_CONFIG_KEY, default={}) or {}
-            managed_sources = storage_cfg.get("managed_sources") or []
-            enabled_ids = set(str(x) for x in (settings_cfg.get("enabled_source_ids") or []))
-            if source_ids is not None:
-                target_filter = set(str(x) for x in source_ids if str(x).strip())
-                enabled_ids = enabled_ids & target_filter
-            targets = [s for s in managed_sources if isinstance(s, dict) and str(s.get("id") or "") in enabled_ids and str(s.get("cid") or "").strip()]
-            if not targets:
-                return {"scanned_sources": 0, "created": 0, "ignored": 0, "waiting_volumes": 0}
+            mapping = storage_cfg.get("mount_mapping") or {}
+            if directory:
+                targets = [{"id": "mount", "cid": str(directory[0]), "path": str(directory[1])}]
+            elif mapping:
+                targets = [{"id": "mount", "cid": str(mapping.get("p115_cid") or "0"), "path": str(mapping.get("p115_path") or "/")}]
+            else:
+                targets = []
 
             ignored_set = {
                 row.identity
@@ -118,8 +98,8 @@ class P115ArchiveService:
         for src in targets:
             src_cid = str(src["cid"]).strip()
             src_id = str(src.get("id") or src_cid)
-            out_cid, out_path = _resolve_target_for_source(storage_cfg, settings_cfg, src_id)
-            use_date_subdir = bool(settings_cfg.get("use_date_subdir", True))
+            out_cid, out_path = src_cid, str(src.get("path") or "/")
+            use_date_subdir = False
             try:
                 files = self.gateway.execute(
                     priority,
@@ -138,38 +118,16 @@ class P115ArchiveService:
             groups = group_remote_volumes(files)
 
             with self._session_provider() as session:
-                pwd_count = len(_load_passwords(session))
-                max_cloud_size_gb = float(settings_cfg.get("max_cloud_size_gb") or DEFAULT_MAX_CLOUD_SIZE_GB)
-                cloud_password_limit = int(
-                    settings_cfg.get("cloud_password_limit")
-                    if settings_cfg.get("cloud_password_limit") is not None
-                    else DEFAULT_CLOUD_PASSWORD_LIMIT
-                )
                 for grp in groups:
                     if grp.identity in ignored_set:
                         ignored += 1
                         continue
                     if grp.identity in existing_set:
                         continue
-                    decision = decide_route(
-                        grp.name,
-                        size_bytes=grp.total_size,
-                        is_multipart=(grp.family != "single"),
-                        password_count=pwd_count,
-                        max_cloud_size_gb=max_cloud_size_gb,
-                        cloud_password_limit=cloud_password_limit,
-                        known_encrypted=False if pwd_count == 0 else None,
-                    )
+                    route_value = "cloud"
                     if not grp.complete:
                         status = ExtractTaskStatus.WAITING_VOLUMES.value
                         waiting += 1
-                    elif decision.route == ROUTE_LOCAL_7ZZ:
-                        policy = str(settings_cfg.get("failure_policy") or "confirm_local").strip()
-                        status = (
-                            ExtractTaskStatus.LOCAL_QUEUED.value
-                            if policy == "auto_local"
-                            else ExtractTaskStatus.AWAITING_CONFIRM.value
-                        )
                     else:
                         status = ExtractTaskStatus.DISCOVERED.value
                     target_path = build_output_path(
@@ -188,10 +146,10 @@ class P115ArchiveService:
                         pickcode=grp.main.pickcode,
                         size_bytes=grp.total_size,
                         sha1=grp.main.sha1,
-                        route_decision=decision.route,
+                        route_decision=route_value,
                         output_cid=out_cid,
                         output_path=target_path,
-                        error_message=grp.missing_reason or (decision.reason if decision.route == ROUTE_LOCAL_7ZZ else ""),
+                        error_message=grp.missing_reason,
                     )
                     session.add(task)
                     session.flush()
@@ -201,7 +159,7 @@ class P115ArchiveService:
                         op_key=f"{grp.identity}:route:init",
                         op_type="route_decision",
                         state="completed",
-                        payload={"route": decision.route, "reason": decision.reason},
+                        payload={"route": route_value, "reason": "115 cloud extraction"},
                     )
                     existing_set.add(grp.identity)
                     created += 1
@@ -212,6 +170,10 @@ class P115ArchiveService:
             "ignored": ignored,
             "waiting_volumes": waiting,
         }
+
+    def scan_directory(self, *, cid: str, source_path: str, priority: P115Priority = P115Priority.P1Triggered) -> dict[str, Any]:
+        """Scan one dynamically resolved 115 directory without changing config."""
+        return self.scan_enabled_sources(priority=priority, directory=(str(cid), source_path or "/"))
 
     def start_cloud_extract_task(
         self,
@@ -234,7 +196,7 @@ class P115ArchiveService:
                     return {"status": task.status, "message": "任务已结束"}
 
                 settings_cfg = _read_config_json(session, SETTINGS_CONFIG_KEY, default={}) or {}
-                use_date_subdir = bool(settings_cfg.get("use_date_subdir", True))
+                use_date_subdir = False
                 password_book = _load_passwords(session)
                 embedded = extract_embedded_passwords(task.file_name, task.output_path)
                 candidates = list(dict.fromkeys([*embedded, *password_book]))[:MAX_CLOUD_PASSWORD_ATTEMPTS]
@@ -371,7 +333,57 @@ class P115ArchiveService:
                         task.next_poll_at = self._now() + timedelta(seconds=delay)
                 return {"status": ExtractTaskStatus.CLOUD_RETRY_WAIT.value, "retry_in": delay}
 
-        return p115FallbackService.handle_cloud_failure(task_id, str(exc), error_code=exc.code)
+        self._mark_cloud_failed(task_id, str(exc), exc.code)
+        return {"status": ExtractTaskStatus.FAILED.value, "message": str(exc)}
+
+    def _mark_cloud_failed(self, task_id: int, message: str, error_code: str = "") -> None:
+        with self._session_provider() as session:
+            task = session.query(P115ExtractTask).filter(P115ExtractTask.id == task_id).first()
+            if task is None:
+                return
+            identity, fid, cid = task.identity, task.fid, task.cid
+            file_name = task.file_name
+            storage = _read_config_json(session, StorageEnum.P115.value, default={}) or {}
+            settings = _read_config_json(session, SETTINGS_CONFIG_KEY, default={}) or {}
+        if settings.get("failure_policy") == "move_to_failed" and fid:
+            failed = storage.get("default_failed_dir") or {}
+            parent = str(failed.get("cid") or "0")
+            folder = str(failed.get("path") or "/").strip("/")
+            stem = file_name.rsplit(".", 1)[0]
+            parts = [part for part in folder.split("/") if part] + [stem]
+            target_cid = self.gateway.execute(P115Priority.P1ActiveTask,
+                lambda client: client.ensure_folder_path(parent, parts))
+            self.gateway.execute(P115Priority.P1ActiveTask,
+                lambda client: client.move_files([fid], target_cid))
+        with self._session_provider() as session:
+            task = session.query(P115ExtractTask).filter(P115ExtractTask.id == task_id).first()
+            if task:
+                task.status = ExtractTaskStatus.FAILED.value
+                task.error_code = error_code
+                task.error_message = message
+
+    def _post_process_cloud(self, *, task_id: int, identity: str, file_name: str, fid: str,
+                            cid: str, size_bytes: int, sha1: str, output_cid: str,
+                            output_path: str) -> dict[str, Any]:
+        with self._session_provider() as session:
+            settings = _read_config_json(session, SETTINGS_CONFIG_KEY, default={}) or {}
+            storage = _read_config_json(session, StorageEnum.P115.value, default={}) or {}
+        if bool(settings.get("flatten_single_dir", True)):
+            flatten_output_root(gateway=self.gateway, task_id=task_id, identity=identity,
+                                file_name=file_name, output_cid=output_cid,
+                                session_provider=self._session_provider,
+                                priority=P115Priority.P1ActiveTask)
+        archive = storage.get("default_archive_dir") or {}
+        cleanup = str(settings.get("source_cleanup_policy") or "archive_move")
+        return apply_source_retention(
+            gateway=self.gateway, task_id=task_id, identity=identity, file_name=file_name,
+            fid=fid, cid=cid, size_bytes=size_bytes, sha1=sha1,
+            source_cleanup_policy=cleanup, archive_cid=str(archive.get("cid") or "0"),
+            archive_path=str(archive.get("path") or "/"),
+            delay_delete_days=int(settings.get("delay_delete_days") or 0),
+            session_provider=self._session_provider, now_fn=self._now,
+            priority=P115Priority.P1ActiveTask,
+        )
 
     def poll_active_tasks(self) -> dict[str, Any]:
         """推进所有待执行/轮询中的云解压任务（供定时任务 `p115_extract_poll` 调用）。"""
@@ -473,7 +485,7 @@ class P115ArchiveService:
                     err_code = str(poll_res.get("error_code") or "")
                     err_msg = str(poll_res.get("error_message") or "云解压失败")
                     failed += 1
-                    p115FallbackService.handle_cloud_failure(tid, err_msg, error_code=err_code)
+                    self._mark_cloud_failed(tid, err_msg, err_code)
                 else:
                     task.next_poll_at = self._now() + timedelta(seconds=RETRY_BACKOFF_SECONDS[0])
                     completed_info = None
@@ -492,27 +504,14 @@ class P115ArchiveService:
                     c_out_cid,
                     c_out_path,
                 ) = completed_info
-                post_summary = run_post_process_pipeline(
-                    gateway=self.gateway,
-                    session_provider=self._session_provider,
-                    task_id=c_tid,
-                    identity=c_identity,
-                    file_name=c_name,
-                    fid=c_fid,
-                    cid=c_cid,
-                    size_bytes=c_size,
-                    sha1=c_sha1,
-                    route_decision=c_route,
-                    source_type=c_src_type,
-                    output_cid=c_out_cid,
+                post_summary = self._post_process_cloud(
+                    task_id=c_tid, identity=c_identity, file_name=c_name, fid=c_fid,
+                    cid=c_cid, size_bytes=c_size, sha1=c_sha1, output_cid=c_out_cid,
                     output_path=c_out_path,
-                    now_fn=self._now,
-                    priority=P115Priority.P1ActiveTask,
                 )
                 _notify(
                     "115 云解压完成",
-                    f"任务「{c_name}」已解压至：{c_out_path}"
-                    + (f"（清单 {post_summary['manifest_id']}）" if post_summary.get("manifest_id") else ""),
+                    f"任务「{c_name}」已解压至：{c_out_path}",
                 )
 
         return {"started": started, "completed": completed, "failed": failed}
@@ -562,7 +561,6 @@ class P115ArchiveService:
                 ExtractTaskStatus.WAITING_VOLUMES.value,
                 ExtractTaskStatus.CLOUD_RETRY_WAIT.value,
                 ExtractTaskStatus.NEED_PASSWORD.value,
-                ExtractTaskStatus.AWAITING_CONFIRM.value,
             ):
                 task.status = ExtractTaskStatus.CANCELLED.value
                 task.next_poll_at = None

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from app.modules.p115_extract.adapter.gateway import P115Priority
 from app.modules.p115_extract.services.archive_service import p115ArchiveService
-from app.modules.p115_extract.services.fallback_service import p115FallbackService
 from app.modules.p115_extract.services.retention import run_retention_cleanup
 from app.utils.wrapper import task_monitor
 
@@ -13,17 +12,14 @@ from app.utils.wrapper import task_monitor
 def p115_extract_poll():
     """轮询并推进待执行 / 进行中的 115 云解压与本地兜底任务（强串行）。"""
     result = p115ArchiveService.poll_active_tasks()
-    local_result = p115FallbackService.process_next_local_task()
-    local_done = 1 if (local_result and local_result.get("ok")) else 0
-    local_failed = 1 if (local_result and not local_result.get("ok")) else 0
     return {
         "started": result.get("started", 0),
-        "completed": result.get("completed", 0) + local_done,
-        "failed": result.get("failed", 0) + local_failed,
+        "completed": result.get("completed", 0),
+        "failed": result.get("failed", 0),
         "message": (
             f"启动 {result.get('started', 0)} 个，"
-            f"完成 {result.get('completed', 0) + local_done} 个，"
-            f"失败 {result.get('failed', 0) + local_failed} 个"
+            f"完成 {result.get('completed', 0)} 个，"
+            f"失败 {result.get('failed', 0)} 个"
         ),
     }
 
@@ -47,14 +43,12 @@ def p115_cloud_scan():
 
 @task_monitor
 def p115_retention_cleanup():
-    """执行到期延迟删除、过期本地临时缓存与过期 handoff/v1 清单清理。"""
+    """执行到期延迟删除队列。"""
     result = run_retention_cleanup(priority=P115Priority.P2Background)
     return {
         **result,
         "message": (
             f"延迟删除批次 {result.get('deleted_batches', 0)}，"
-            f"清理临时目录 {result.get('cleaned_temp_dirs', 0)}，"
-            f"清理交接清单 {result.get('handoff_removed', 0)}，"
-            f"清理孤儿 tmp {result.get('handoff_tmp_removed', 0)}"
+            f"跳过批次 {result.get('skipped_batches', 0)}"
         ),
     }

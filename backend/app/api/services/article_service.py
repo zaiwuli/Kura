@@ -23,7 +23,6 @@ from app.models.article import Article
 from app.utils.db_lock import acquire_subscribe_write_lock
 from app.modules.downloadclient.download_watch import register_watch
 from app.modules.downloadclient.manager import downloadManager
-from app.modules.mediaserver import mediaServerManager
 from app.modules.notification.manager import pushManager
 from app.schemas.article import ArticleQuery
 from app.api.services import rule_service
@@ -205,7 +204,7 @@ def _build_article_library_lookup(rows, timeout_seconds: float = 3.0) -> tuple[d
     executor = ThreadPoolExecutor(max_workers=max_workers)
     try:
         future_to_number = {
-            executor.submit(mediaServerManager.any_movie_exists_by_number, number): number
+            executor.submit(lambda _number: False, number): number
             for number in movie_numbers
         }
         try:
@@ -517,7 +516,7 @@ def convert_save_path(article: Article, original_save_path):
     return save_path
 
 
-def download_magnet(article: Article, downloader, save_path):
+def download_magnet(article: Article, downloader, save_path, auto_extract: bool | None = None):
     save_path = convert_save_path(article, save_path)
     success_count = 0
     errors = []
@@ -530,8 +529,7 @@ def download_magnet(article: Article, downloader, save_path):
                 succeeded_links.append(magnet)
             elif err:
                 errors.append(err)
-    if article.edk and f'Downloader.{downloader}' in [DownloadClientEnum.THUNDER.value,
-                                                      DownloadClientEnum.CLOUDDRIVE.value]:
+    if article.edk and f'Downloader.{downloader}' == DownloadClientEnum.CLOUDDRIVE.value:
         for edk in article.edk:
             is_success, err = downloadManager.download(f'Downloader.{downloader}', edk, save_path)
             if is_success:
@@ -548,13 +546,13 @@ def download_magnet(article: Article, downloader, save_path):
             download_log.downloader = downloader
             db.add(download_log)
         for link in succeeded_links:
-            register_watch(link, save_path, downloader, article_id=article.id)
+            register_watch(link, save_path, downloader, article_id=article.id, auto_extract=auto_extract)
         return True, None
     error_msg = errors[0] if errors else '下载失败'
     return False, error_msg
 
 
-def download_link(magnet: str, downloader: str, save_path: str):
+def download_link(magnet: str, downloader: str, save_path: str, auto_extract: bool | None = None):
     """手动输入链接下载（不关联文章）；成功后按 manual_link_auto_extract 登记监测。"""
     magnet = (magnet or '').strip()
     downloader = (downloader or '').strip()
@@ -568,7 +566,7 @@ def download_link(magnet: str, downloader: str, save_path: str):
     is_success, err = downloadManager.download(f'Downloader.{downloader}', magnet, save_path)
     if not is_success:
         return error(err or '创建下载任务失败')
-    register_watch(magnet, save_path, downloader, article_id=None, manual=True)
+    register_watch(magnet, save_path, downloader, article_id=None, manual=True, auto_extract=auto_extract)
     return success(message='成功创建下载任务')
 
 
@@ -612,7 +610,7 @@ def download_article(article_id: int, update_subscribe_state: bool = True):
 
     last_error = None
     for rule in best_rules:
-        is_success, err = download_magnet(article, rule.downloader, rule.save_path)
+        is_success, err = download_magnet(article, rule.downloader, rule.save_path, auto_extract=rule.auto_extract)
         if is_success:
             pushManager.send_event('download', convert_message_data(article, rule.downloader, rule.save_path))
             success_count += 1
@@ -626,15 +624,19 @@ def download_article(article_id: int, update_subscribe_state: bool = True):
     return error(last_error or "创建下载任务失败")
 
 
-def manul_download(article_id, downloader, save_path, update_subscribe_state: bool = True):
+def manul_download(article_id, downloader, save_path, update_subscribe_state: bool = True, auto_extract: bool | None = None):
     article_id = _normalize_article_id(article_id)
     with session_scope() as db:
         article = db.get(Article, article_id)
+        rules = db.query(Rule).all()
 
     if not article:
         return error('文章不存在')
 
-    is_success, err = download_magnet(article, downloader, save_path)
+    if auto_extract is None:
+        matched = match_best_rules(rules, article.website, article.section, article.category, article.title)
+        auto_extract = any(bool(rule.auto_extract) for rule in matched)
+    is_success, err = download_magnet(article, downloader, save_path, auto_extract=auto_extract)
     if is_success:
         pushManager.send_event('download', convert_message_data(article, downloader, save_path))
         if update_subscribe_state:

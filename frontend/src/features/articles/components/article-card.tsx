@@ -233,13 +233,6 @@ export function ArticleCard({
               已下载
             </span>
           )}
-
-          {article.in_library && (
-            <span className='flex items-center gap-1 rounded-full bg-sky-100 px-2.5 py-1 font-medium text-sky-700 dark:bg-sky-900/30 dark:text-sky-400'>
-              <CheckCircle2 className='h-3 w-3' />
-              已入库
-            </span>
-          )}
         </div>
         {quickPushMode && (
           <div className='mt-2 flex justify-end'>

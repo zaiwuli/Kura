@@ -10,7 +10,6 @@ from app.api.services.common import _build_cast_map
 from app.enums import SubscribeStatus
 from app.models import Article, Cast, CastSubscribe, Filter, GeneralSubscribe, Movie, Priority, Subscribe
 from app.utils.movie_number import extract_movie_numbers
-from app.modules.mediaserver import mediaServerManager
 from app.modules.notification.manager import pushManager
 from app.api.services.subscribe_preference_service import get_subscribe_preference_config
 from app.schemas.response import paginated, success
@@ -446,7 +445,7 @@ def _build_article_push_fields(article: Article | None) -> dict[str, Any]:
     if article and article.title:
         movie_numbers = extract_movie_numbers(article.title.strip())
         for number in movie_numbers:
-            if mediaServerManager.any_movie_exists_by_number(number):
+            if False:
                 article_in_library = True
                 break
 
@@ -986,7 +985,7 @@ def _build_movie_items(result, db: Session):
         max_workers = min(8, len(movie_numbers))
         with ThreadPoolExecutor(max_workers=max_workers) as executor:
             future_to_number = {
-                executor.submit(mediaServerManager.any_movie_exists_by_number, number): number
+                executor.submit(lambda _number: False, number): number
                 for number in movie_numbers
             }
             for future in as_completed(future_to_number):

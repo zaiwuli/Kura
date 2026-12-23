@@ -1,601 +1,279 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
-  ArrowRight,
   CheckCircle2,
   FolderOpen,
   HardDrive,
-  Import,
-  Loader2,
-  Plus,
   RotateCcw,
   ShieldAlert,
-  Trash2,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
-  type P115DirRef,
-  type P115ManagedSource,
-  type P115StorageConfig,
-  fetchCd2SavePaths,
   fetchP115Storage,
   resetP115Circuit,
   testP115Storage,
   updateP115Storage,
+  type P115DirRef,
+  type P115StorageConfig,
 } from '@/api/p115-extract'
-import { useUIStore } from '@/stores/ui-store'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
 import { P115FolderPickerDialog } from '@/components/p115-folder-picker-dialog'
 import { ContentSection } from '@/features/settings/components/content-section.tsx'
 
-type PickerTarget =
-  | { kind: 'default_output' }
-  | { kind: 'default_archive' }
-  | { kind: 'default_failed' }
-  | { kind: 'managed_source'; sourceId: string }
-  | null
-
-function genId() {
-  return Math.random().toString(36).slice(2, 10)
-}
-
+type PickTarget = 'mount' | 'archive' | 'failed' | null
 export function P115StoragePanel() {
-  const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState(false)
-  const [testing, setTesting] = useState(false)
-  const [importingCd2, setImportingCd2] = useState(false)
-  const [cookieInput, setCookieInput] = useState('')
   const [config, setConfig] = useState<P115StorageConfig | null>(null)
-  const [pickerTarget, setPickerTarget] = useState<PickerTarget>(null)
-
-  const loadData = useCallback(async () => {
-    setLoading(true)
-    try {
-      const res = await fetchP115Storage()
-      if (res.code === 0 && res.data) {
-        setConfig(res.data)
-      }
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
+  const [cookie, setCookie] = useState('')
+  const [target, setTarget] = useState<PickTarget>(null)
   useEffect(() => {
-    // 挂载时拉取初始数据，属外部数据同步
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void loadData()
-  }, [loadData])
-
-  const handleSave = async () => {
-    if (!config) return
-    setSaving(true)
-    try {
-      const res = await updateP115Storage({
-        cookie: cookieInput.trim() || undefined,
-        hourly_budget: config.hourly_budget,
-        daily_budget: config.daily_budget,
-        managed_sources: config.managed_sources,
-        default_output_dir: config.default_output_dir,
-        default_archive_dir: config.default_archive_dir,
-        default_failed_dir: config.default_failed_dir,
-        local_temp_dir: config.local_temp_dir,
-      })
-      if (res.code === 0 && res.data) {
-        setConfig(res.data)
-        setCookieInput('')
-        toast.success('115 网盘系统配置已保存并热重载')
-      }
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const handleTest = async () => {
-    setTesting(true)
-    try {
-      const res = await testP115Storage()
-      if (res.code === 0) {
-        toast.success(
-          res.data?.user_name
-            ? `连接成功：${res.data.user_name}`
-            : '115 登录态验证通过'
-        )
-      }
-    } finally {
-      setTesting(false)
-    }
-  }
-
-  const handleResetCircuit = async () => {
-    const res = await resetP115Circuit()
-    if (res.code === 0 && res.data) {
-      setConfig((prev) => (prev ? { ...prev, governor: res.data } : prev))
-      toast.success('熔断状态已解除')
-    }
-  }
-
-  const handleImportCd2 = async () => {
-    if (!config) return
-    setImportingCd2(true)
-    try {
-      const res = await fetchCd2SavePaths()
-      if (res.code !== 0 || !res.data) return
-      if (res.data.length === 0) {
-        toast.info('未在 CD2 下载器配置中发现 save_paths')
-        return
-      }
-      const existingPaths = new Set(
-        config.managed_sources.map((s) => s.cd2_path || s.path)
-      )
-      const added: P115ManagedSource[] = []
-      for (const item of res.data) {
-        if (existingPaths.has(item.path)) continue
-        added.push({
-          id: genId(),
-          label: item.label,
-          cid: '',
-          path: '/',
-          cd2_path: item.path,
-          origin: 'cd2',
-        })
-      }
-      if (added.length === 0) {
-        toast.info('CD2 保存路径已全部在受管目录池中')
-        return
-      }
+    void fetchP115Storage().then((r) => {
+      if (r.code === 0 && r.data) setConfig(r.data)
+    })
+  }, [])
+  if (!config)
+    return (
+      <div className='py-8 text-sm text-muted-foreground'>加载 115 配置…</div>
+    )
+  const onPick = (dir: P115DirRef) => {
+    if (target === 'mount')
       setConfig({
         ...config,
-        managed_sources: [...config.managed_sources, ...added],
-      })
-      toast.success(
-        `已导入 ${added.length} 个 CD2 路径，请点选目录绑定 115 文件夹后保存`
-      )
-    } finally {
-      setImportingCd2(false)
-    }
-  }
-
-  const handleAddSource = () => {
-    if (!config) return
-    setConfig({
-      ...config,
-      managed_sources: [
-        ...config.managed_sources,
-        {
-          id: genId(),
-          label: '新受管目录',
-          cid: '',
-          path: '/',
-          cd2_path: '',
-          origin: 'manual',
+        mount_mapping: {
+          ...config.mount_mapping,
+          p115_cid: dir.cid,
+          p115_path: dir.path,
         },
-      ],
-    })
-  }
-
-  const handleRemoveSource = (sourceId: string) => {
-    if (!config) return
-    setConfig({
-      ...config,
-      managed_sources: config.managed_sources.filter((s) => s.id !== sourceId),
-    })
-  }
-
-  const handleUpdateSource = (
-    sourceId: string,
-    patch: Partial<P115ManagedSource>
-  ) => {
-    if (!config) return
-    setConfig({
-      ...config,
-      managed_sources: config.managed_sources.map((s) =>
-        s.id === sourceId ? { ...s, ...patch } : s
-      ),
-    })
-  }
-
-  const handlePickerConfirm = (selected: P115DirRef) => {
-    if (!config || !pickerTarget) return
-    if (pickerTarget.kind === 'default_output') {
-      setConfig({ ...config, default_output_dir: selected })
-    } else if (pickerTarget.kind === 'default_archive') {
-      setConfig({ ...config, default_archive_dir: selected })
-    } else if (pickerTarget.kind === 'default_failed') {
-      setConfig({ ...config, default_failed_dir: selected })
-    } else if (pickerTarget.kind === 'managed_source') {
-      handleUpdateSource(pickerTarget.sourceId, {
-        cid: selected.cid,
-        path: selected.path,
       })
-    }
-    setPickerTarget(null)
+    if (target === 'archive') setConfig({ ...config, default_archive_dir: dir })
+    if (target === 'failed') setConfig({ ...config, default_failed_dir: dir })
+    setTarget(null)
   }
-
-  const pickerInitialCid = (() => {
-    if (!config || !pickerTarget) return '0'
-    if (pickerTarget.kind === 'default_output')
-      return config.default_output_dir.cid
-    if (pickerTarget.kind === 'default_archive')
-      return config.default_archive_dir.cid
-    if (pickerTarget.kind === 'default_failed')
-      return config.default_failed_dir.cid
-    const found = config.managed_sources.find(
-      (s) => s.id === pickerTarget.sourceId
-    )
-    return found?.cid || '0'
-  })()
-
+  const dirRow = (
+    label: string,
+    dir: P115DirRef,
+    kind: 'archive' | 'failed'
+  ) => (
+    <div className='space-y-1.5'>
+      <Label>{label}</Label>
+      <div className='flex gap-2'>
+        <Input
+          readOnly
+          value={(dir?.path || '/') + ' · CID ' + (dir?.cid || '0')}
+        />
+        <Button variant='outline' onClick={() => setTarget(kind)}>
+          <FolderOpen className='me-2 h-4 w-4' />
+          选择目录
+        </Button>
+      </div>
+    </div>
+  )
   return (
     <>
-      {loading || !config ? (
-        <div className='flex items-center gap-2 py-8 text-sm text-muted-foreground'>
-          <Loader2 className='h-4 w-4 animate-spin' />
-          正在加载 115 网盘配置...
-        </div>
-      ) : (
-        <div className='space-y-6 pb-8'>
-          {/* 风控与熔断状态 */}
-          <div className='space-y-3 rounded-lg border bg-card p-4'>
-            <div className='flex flex-wrap items-center justify-between gap-2'>
-              <div className='flex items-center gap-2'>
-                {config.governor.circuit_open ? (
-                  <ShieldAlert className='h-5 w-5 text-destructive' />
-                ) : (
-                  <CheckCircle2 className='h-5 w-5 text-primary' />
-                )}
-                <span className='font-medium'>风控与熔断状态</span>
-                <Badge
-                  variant={
-                    config.governor.circuit_open ? 'destructive' : 'secondary'
-                  }
-                >
-                  {config.governor.circuit_open ? '熔断中' : '运行正常'}
-                </Badge>
-              </div>
-              <Button
-                type='button'
-                variant='outline'
-                size='sm'
-                disabled={!config.governor.circuit_open}
-                onClick={() => void handleResetCircuit()}
+      <div className='space-y-4'>
+        <section className='space-y-3 rounded-lg border bg-card p-4'>
+          <div className='flex flex-wrap items-center justify-between gap-2'>
+            <div className='flex items-center gap-2'>
+              {config.governor.circuit_open ? (
+                <ShieldAlert className='h-5 w-5 text-destructive' />
+              ) : (
+                <CheckCircle2 className='h-5 w-5 text-primary' />
+              )}
+              <b>115 登录与风控状态</b>
+              <Badge
+                variant={
+                  config.governor.circuit_open ? 'destructive' : 'secondary'
+                }
               >
-                <RotateCcw className='me-1.5 h-3.5 w-3.5' />
+                {config.governor.circuit_open
+                  ? '熔断中'
+                  : config.has_cookie
+                    ? '正常'
+                    : '未配置凭证'}
+              </Badge>
+            </div>
+            <div className='flex gap-2'>
+              <Button
+                size='sm'
+                variant='outline'
+                disabled={!config.has_cookie}
+                onClick={async () => {
+                  const r = await testP115Storage()
+                  if (r.code === 0)
+                    toast.success(
+                      r.data?.user_name
+                        ? '登录有效：' + r.data.user_name
+                        : '登录态有效'
+                    )
+                }}
+              >
+                测试登录态
+              </Button>
+              <Button
+                size='sm'
+                variant='outline'
+                disabled={!config.governor.circuit_open}
+                onClick={async () => {
+                  const r = await resetP115Circuit()
+                  if (r.code === 0 && r.data) {
+                    setConfig({ ...config, governor: r.data })
+                    toast.success('熔断已解除')
+                  }
+                }}
+              >
+                <RotateCcw className='me-1 h-4 w-4' />
                 解除熔断
               </Button>
             </div>
-            <div className='grid grid-cols-2 gap-3 text-xs text-muted-foreground sm:grid-cols-4'>
-              <div>
-                连接凭证：
-                {config.has_cookie
-                  ? config.cookie_preview || '已加密存储'
-                  : '未配置'}
-              </div>
-              <div>
-                小时配额：{config.governor.hour_count} /{' '}
-                {config.governor.hourly_budget}
-              </div>
-              <div>
-                今日配额：{config.governor.day_count} /{' '}
-                {config.governor.daily_budget}
-              </div>
-              <div>队列深度：{config.governor.queue_depth}</div>
-            </div>
-            {config.governor.circuit_open && (
-              <p className='text-xs text-destructive'>
-                原因：{config.governor.reason || config.governor.error_code}
-                （剩余 {config.governor.remaining_seconds} 秒）
-              </p>
-            )}
           </div>
-
-          {/* 凭证与预算 */}
-          <div className='space-y-4 rounded-lg border bg-card p-4'>
-            <div className='space-y-2'>
-              <div className='flex items-center justify-between gap-2'>
-                <Label htmlFor='p115-cookie'>
-                  115 Cookie（AES-256-GCM 加密存储）
-                </Label>
-                <Button
-                  type='button'
-                  variant='outline'
-                  size='sm'
-                  disabled={testing || !config.has_cookie}
-                  onClick={() => void handleTest()}
-                >
-                  {testing && (
-                    <Loader2 className='me-1.5 h-3.5 w-3.5 animate-spin' />
-                  )}
-                  测试登录态
-                </Button>
-              </div>
-              <Textarea
-                id='p115-cookie'
-                value={cookieInput}
-                onChange={(e) => setCookieInput(e.target.value)}
-                rows={3}
-                placeholder={
-                  config.has_cookie
-                    ? '已配置加密 Cookie（留空保存将保留原凭证，粘贴新值可覆盖）'
-                    : '粘贴 UID=...; CID=...; SEID=...;'
-                }
-              />
-            </div>
-
-            <div className='grid gap-4 sm:grid-cols-2'>
-              <div className='space-y-1.5'>
-                <Label htmlFor='p115-hourly-budget'>小时请求预算</Label>
-                <Input
-                  id='p115-hourly-budget'
-                  type='number'
-                  min={10}
-                  value={config.hourly_budget}
-                  onChange={(e) =>
-                    setConfig({
-                      ...config,
-                      hourly_budget: Number(e.target.value) || 600,
-                    })
-                  }
-                />
-              </div>
-              <div className='space-y-1.5'>
-                <Label htmlFor='p115-daily-budget'>每日请求预算</Label>
-                <Input
-                  id='p115-daily-budget'
-                  type='number'
-                  min={50}
-                  value={config.daily_budget}
-                  onChange={(e) =>
-                    setConfig({
-                      ...config,
-                      daily_budget: Number(e.target.value) || 4000,
-                    })
-                  }
-                />
-              </div>
-            </div>
+          <div className='grid grid-cols-2 gap-3 text-xs text-muted-foreground sm:grid-cols-4'>
+            <span>
+              凭证{' '}
+              {config.has_cookie
+                ? config.cookie_preview || '已加密保存'
+                : '未配置'}
+            </span>
+            <span>
+              小时 {config.governor.hour_count}/{config.governor.hourly_budget}
+            </span>
+            <span>
+              今日 {config.governor.day_count}/{config.governor.daily_budget}
+            </span>
+            <span>队列 {config.governor.queue_depth}</span>
           </div>
-
-          {/* 默认目录与临时工作区 */}
-          <div className='space-y-4 rounded-lg border bg-card p-4'>
-            <h3 className='font-medium'>默认目录配置</h3>
-            <div className='grid gap-3'>
-              <DirFieldRow
-                label='默认输出根目录'
-                value={config.default_output_dir}
-                onPick={() => setPickerTarget({ kind: 'default_output' })}
-              />
-              <DirFieldRow
-                label='默认原包归档目录'
-                value={config.default_archive_dir}
-                onPick={() => setPickerTarget({ kind: 'default_archive' })}
-              />
-              <DirFieldRow
-                label='默认失败隔离目录'
-                value={config.default_failed_dir}
-                onPick={() => setPickerTarget({ kind: 'default_failed' })}
-              />
-            </div>
+        </section>
+        <section className='space-y-3 rounded-lg border bg-card p-4'>
+          <Label htmlFor='p115-cookie'>115 Cookie（加密存储）</Label>
+          <Input
+            id='p115-cookie'
+            value={cookie}
+            onChange={(e) => setCookie(e.target.value)}
+            placeholder={
+              config.has_cookie
+                ? '留空保持当前凭证，粘贴新 Cookie 可覆盖'
+                : '粘贴 UID=...; CID=...; SEID=...;'
+            }
+          />
+          <div className='grid gap-3 sm:grid-cols-2'>
+            <Input
+              aria-label='小时请求预算'
+              type='number'
+              value={config.hourly_budget}
+              onChange={(e) =>
+                setConfig({ ...config, hourly_budget: +e.target.value })
+              }
+            />
+            <Input
+              aria-label='每日请求预算'
+              type='number'
+              value={config.daily_budget}
+              onChange={(e) =>
+                setConfig({ ...config, daily_budget: +e.target.value })
+              }
+            />
+          </div>
+        </section>
+        <section className='space-y-3 rounded-lg border bg-card p-4'>
+          <div>
+            <h3 className='font-medium'>CD2 ↔ 115 顶层根映射</h3>
+            <p className='text-xs text-muted-foreground'>
+              绑定后自动解压规则将按相对路径查找或创建 115 目录，并映射 CID。
+            </p>
+          </div>
+          <div className='grid gap-3 sm:grid-cols-[1fr_auto_1fr] sm:items-end'>
             <div className='space-y-1.5'>
-              <Label htmlFor='p115-temp-dir'>本地 7zz 临时工作目录</Label>
+              <Label>CD2 挂载根路径</Label>
               <Input
-                id='p115-temp-dir'
-                value={config.local_temp_dir}
+                value={config.mount_mapping.cd2_root}
                 onChange={(e) =>
-                  setConfig({ ...config, local_temp_dir: e.target.value })
+                  setConfig({
+                    ...config,
+                    mount_mapping: {
+                      ...config.mount_mapping,
+                      cd2_root: e.target.value,
+                    },
+                  })
                 }
-                placeholder='/tmp/kura-p115-extract'
+                placeholder='/115open'
               />
             </div>
-          </div>
-
-          {/* 受管来源目录池 */}
-          <div className='space-y-4 rounded-lg border bg-card p-4'>
-            <div className='flex flex-wrap items-center justify-between gap-2'>
-              <div>
-                <h3 className='font-medium'>受管来源目录池</h3>
-                <p className='text-xs text-muted-foreground'>
-                  可从 CD2 下载器一键导入保存路径并绑定真实 115
-                  CID，解压插件仅需勾选启用。
-                </p>
-              </div>
-              <div className='flex items-center gap-2'>
-                <Button
-                  type='button'
-                  variant='outline'
-                  size='sm'
-                  disabled={importingCd2}
-                  onClick={() => void handleImportCd2()}
-                >
-                  {importingCd2 ? (
-                    <Loader2 className='me-1.5 h-3.5 w-3.5 animate-spin' />
-                  ) : (
-                    <Import className='me-1.5 h-3.5 w-3.5' />
-                  )}
-                  从 CD2 一键导入
-                </Button>
-                <Button
-                  type='button'
-                  variant='outline'
-                  size='sm'
-                  onClick={handleAddSource}
-                >
-                  <Plus className='me-1.5 h-3.5 w-3.5' />
-                  新增目录
+            <span className='hidden pb-2 sm:block'>↔</span>
+            <div className='space-y-1.5'>
+              <Label>115 对应根目录</Label>
+              <div className='flex gap-2'>
+                <Input
+                  readOnly
+                  value={
+                    (config.mount_mapping.p115_path || '/') +
+                    ' · CID ' +
+                    (config.mount_mapping.p115_cid || '0')
+                  }
+                />
+                <Button variant='outline' onClick={() => setTarget('mount')}>
+                  <FolderOpen className='me-2 h-4 w-4' />
+                  选择
                 </Button>
               </div>
             </div>
-
-            {config.managed_sources.length === 0 ? (
-              <div className='rounded-md border border-dashed py-6 text-center text-xs text-muted-foreground'>
-                暂无受管来源目录，点击「从 CD2 一键导入」或「新增目录」。
-              </div>
-            ) : (
-              <div className='space-y-2.5'>
-                {config.managed_sources.map((src) => {
-                  const unbound = !src.cid
-                  return (
-                    <div
-                      key={src.id}
-                      className={`space-y-2 rounded-md border p-3 ${
-                        unbound ? 'border-amber-500/70 bg-amber-500/5' : ''
-                      }`}
-                    >
-                      <div className='flex flex-wrap items-center gap-2'>
-                        <Input
-                          value={src.label}
-                          onChange={(e) =>
-                            handleUpdateSource(src.id, {
-                              label: e.target.value,
-                            })
-                          }
-                          placeholder='目录别名'
-                          className='sm:w-44'
-                        />
-                        {src.origin === 'cd2' && (
-                          <Badge variant='secondary'>CD2</Badge>
-                        )}
-                        {unbound && (
-                          <Badge className='border-amber-500/60 bg-amber-500/10 text-amber-600 dark:text-amber-400'>
-                            未绑定 115 目录
-                          </Badge>
-                        )}
-                        <Button
-                          type='button'
-                          variant='ghost'
-                          size='icon'
-                          className='ms-auto'
-                          onClick={() => handleRemoveSource(src.id)}
-                          title='移除目录'
-                        >
-                          <Trash2 className='h-4 w-4 text-destructive' />
-                        </Button>
-                      </div>
-                      <div className='flex flex-col gap-2 md:flex-row md:items-end'>
-                        <div className='min-w-0 flex-1 space-y-1.5'>
-                          <Label className='text-xs text-muted-foreground'>
-                            CD2 保存路径
-                          </Label>
-                          <div className='flex h-9 items-center rounded-md border bg-muted/40 px-3 font-mono text-xs break-all'>
-                            {src.cd2_path || '手动目录'}
-                          </div>
-                        </div>
-                        <ArrowRight className='hidden h-4 w-4 shrink-0 text-muted-foreground md:block' />
-                        <div className='flex-1 space-y-1.5'>
-                          <Label className='text-xs text-muted-foreground'>
-                            115 目录
-                          </Label>
-                          <div className='flex items-center gap-1.5'>
-                            <Input
-                              readOnly
-                              value={src.path || '/'}
-                              placeholder='选择 115 目录后显示路径'
-                              className='min-w-0 flex-1 bg-muted/40 font-mono text-xs'
-                            />
-                            <Input
-                              value={src.cid}
-                              onChange={(e) =>
-                                handleUpdateSource(src.id, {
-                                  cid: e.target.value,
-                                })
-                              }
-                              placeholder='115 CID'
-                              className='w-24 shrink-0 font-mono'
-                            />
-                            <Button
-                              type='button'
-                              variant='outline'
-                              size='sm'
-                              className='shrink-0'
-                              onClick={() =>
-                                setPickerTarget({
-                                  kind: 'managed_source',
-                                  sourceId: src.id,
-                                })
-                              }
-                            >
-                              <FolderOpen className='me-1 h-3.5 w-3.5' />
-                              选目录
-                            </Button>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
           </div>
-
-          <div className='flex justify-end'>
-            <Button
-              type='button'
-              disabled={saving}
-              onClick={() => void handleSave()}
-            >
-              {saving && <Loader2 className='me-2 h-4 w-4 animate-spin' />}
-              保存系统级 115 配置
-            </Button>
-          </div>
+        </section>
+        <section className='space-y-3 rounded-lg border bg-card p-4'>
+          <h3 className='font-medium'>归档与隔离目录</h3>
+          {dirRow(
+            '原压缩包按日期归档根目录（成功后移入 YYYY-MM-DD/）',
+            config.default_archive_dir,
+            'archive'
+          )}
+          {dirRow('失败隔离目录', config.default_failed_dir, 'failed')}
+        </section>
+        <div className='flex justify-end'>
+          <Button
+            onClick={async () => {
+              const r = await updateP115Storage({
+                cookie: cookie.trim() || undefined,
+                hourly_budget: config.hourly_budget,
+                daily_budget: config.daily_budget,
+                mount_mapping: config.mount_mapping,
+                default_archive_dir: config.default_archive_dir,
+                default_failed_dir: config.default_failed_dir,
+              })
+              if (r.code === 0 && r.data) {
+                setConfig(r.data)
+                setCookie('')
+                toast.success('115 配置已保存')
+              }
+            }}
+          >
+            保存配置
+          </Button>
         </div>
-      )}
-
+      </div>
       <P115FolderPickerDialog
-        open={Boolean(pickerTarget)}
+        open={Boolean(target)}
         onOpenChange={(open) => {
-          if (!open) setPickerTarget(null)
+          if (!open) setTarget(null)
         }}
-        initialCid={pickerInitialCid}
-        onConfirm={handlePickerConfirm}
+        initialCid={
+          target === 'mount'
+            ? config.mount_mapping.p115_cid || '0'
+            : target === 'archive'
+              ? config.default_archive_dir?.cid || '0'
+              : config.default_failed_dir?.cid || '0'
+        }
+        onConfirm={onPick}
       />
     </>
   )
 }
-
 export function SettingsStorage() {
-  const routeNamingMode = useUIStore((s) => s.routeNamingMode)
-  const isSimple = routeNamingMode === 'simple'
-
   return (
     <ContentSection
-      title={isSimple ? '115 网盘' : '灵库凭证'}
-      desc={
-        isSimple
-          ? '集中管理 115 Cookie、风控预算、熔断状态与受管目录池。'
-          : '统御 115 凭证、风控护符与洞府目录池，供解印阁等法阵共享。'
-      }
+      title='115 网盘'
+      desc='配置 115 凭证、配额、根映射与归档目录。'
       icon={<HardDrive className='h-5 w-5 text-primary' />}
     >
       <P115StoragePanel />
     </ContentSection>
-  )
-}
-
-function DirFieldRow({
-  label,
-  value,
-  onPick,
-}: {
-  label: string
-  value: P115DirRef
-  onPick: () => void
-}) {
-  return (
-    <div className='flex flex-col gap-1.5 sm:flex-row sm:items-center'>
-      <Label className='shrink-0 sm:w-32'>{label}</Label>
-      <div className='flex flex-1 items-center gap-2'>
-        <Input
-          readOnly
-          value={`${value.path || '/'} (CID: ${value.cid || '0'})`}
-          className='bg-muted/40 font-mono text-xs'
-        />
-        <Button type='button' variant='outline' size='sm' onClick={onPick}>
-          <FolderOpen className='me-1 h-3.5 w-3.5' />
-          选择
-        </Button>
-      </div>
-    </div>
   )
 }

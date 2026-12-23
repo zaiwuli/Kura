@@ -5,7 +5,6 @@ from sqlalchemy.orm import Session
 
 from app.api.services.common import _build_cast_map
 from app.models import RankMovie, Movie, Subscribe, RankCast
-from app.modules.mediaserver import mediaServerManager
 from app.schemas.response import success
 from app.utils import format_datetime
 
@@ -113,7 +112,7 @@ def rank_movie(db: Session, rank_name, page: int = 1, library_filter: str = 'all
             max_workers = min(8, len(movie_numbers))
             with ThreadPoolExecutor(max_workers=max_workers) as executor:
                 future_to_number = {
-                    executor.submit(mediaServerManager.any_movie_exists_by_number, number): number
+                    executor.submit(lambda _number: False, number): number
                     for number in movie_numbers
                 }
 
@@ -160,7 +159,7 @@ def rank_movie(db: Session, rank_name, page: int = 1, library_filter: str = 'all
         max_workers = min(8, len(movie_numbers))
         with ThreadPoolExecutor(max_workers=max_workers) as executor:
             future_to_number = {
-                executor.submit(mediaServerManager.any_movie_exists_by_number, number): number
+                executor.submit(lambda _number: False, number): number
                 for number in movie_numbers
             }
 

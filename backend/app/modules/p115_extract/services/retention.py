@@ -1,25 +1,14 @@
-"""原压缩包保留策略、延迟审批删除队列与留存清理服务（Phase 3）。
-
-策略三态：
-- `archive`（默认）：移动原包（含多分卷兄弟卷）至系统级「默认原包归档目录」；
-- `keep`：原位保留；
-- `delete`：**必须同时开启 `delete_approved=True` 且超过 `delete_delay_hours`（默认 24h）**，
-  删前复核 `verify_locator` 且无其他活跃任务引用，否则仅登记待延迟删除队列，由 `p115_retention_cleanup` 到期执行。
-"""
+"""原压缩包归档、延迟删除和保留策略。"""
 
 from __future__ import annotations
 
 import json
-import shutil
-import time
 from datetime import datetime, timedelta
-from pathlib import Path
 from typing import Any, Callable, Optional
 
 from sqlalchemy.orm import Session
 
 from app.core.database import session_scope
-from app.enums import StorageEnum
 from app.models.p115_extract_task import P115ExtractTask
 from app.models.p115_operation_journal import P115OperationJournal
 from app.modules.p115_extract.adapter.gateway import P115Gateway, P115Priority, p115Gateway
@@ -31,11 +20,6 @@ from ._common import (
     read_config_json as _read_config_json,
     record_journal as _record_journal,
     utcnow as _utcnow,
-)
-from app.modules.p115_extract.services.handoff import (
-    DEFAULT_HANDOFF_DIR,
-    DEFAULT_RETENTION_DAYS,
-    cleanup_handoff_dir,
 )
 from app.utils.log import logger
 
@@ -105,18 +89,18 @@ def apply_source_retention(
     cid: str,
     size_bytes: int = 0,
     sha1: str = "",
-    source_policy: str = "archive",
+    source_cleanup_policy: str = "archive_move",
     archive_cid: str = "0",
-    delete_approved: bool = False,
-    delete_delay_hours: int = DEFAULT_DELETE_DELAY_HOURS,
+    archive_path: str = "/",
+    delay_delete_days: int = 7,
     session_provider: Optional[Callable] = None,
     now_fn: Callable[[], datetime] = _utcnow,
     priority: P115Priority = P115Priority.P1ActiveTask,
 ) -> dict[str, Any]:
-    """根据 `source_policy` 处理解压完成后的原压缩包（含多分卷全部兄弟卷）。"""
+    """处理解压完成后的原压缩包及全部分卷。"""
     gw = gateway or p115Gateway
     sp = session_provider or session_scope
-    policy = str(source_policy or "archive").strip()
+    policy = str(source_cleanup_policy or "archive_move").strip()
 
     if policy == "keep":
         with sp() as session:
@@ -142,9 +126,13 @@ def apply_source_retention(
     )
     fids = [e.fid for e in entries if e.fid]
 
-    if policy == "archive":
+    if policy == "archive_move":
         target_cid = str(archive_cid or "0").strip()
-        if not target_cid or target_cid == "0" or target_cid == str(cid):
+        archive_date = now_fn().strftime("%Y-%m-%d")
+        if target_cid:
+            segments = [part for part in str(archive_path or "/").split("/") if part] + [archive_date]
+            target_cid = gw.execute(priority, lambda client: client.ensure_folder_path(target_cid, segments))
+        if not target_cid or target_cid == str(cid):
             with sp() as session:
                 _record_journal(
                     session,
@@ -153,9 +141,9 @@ def apply_source_retention(
                     op_type="retention",
                     state="skipped",
                     remote_ref=target_cid,
-                    payload={"policy": "archive", "reason": "archive_dir_unconfigured_or_same"},
+                    payload={"policy": policy, "reason": "archive_dir_unconfigured_or_same"},
                 )
-            return {"ok": True, "policy": "archive", "action": "skipped", "reason": "archive_dir_unconfigured"}
+            return {"ok": True, "policy": policy, "action": "skipped", "reason": "archive_dir_unconfigured"}
 
         moved = gw.execute(
             priority,
@@ -169,25 +157,12 @@ def apply_source_retention(
                 op_type="retention",
                 state="completed",
                 remote_ref=target_cid,
-                payload={"policy": "archive", "moved": moved, "fids": fids},
+                payload={"policy": policy, "moved": moved, "fids": fids},
             )
-        return {"ok": True, "policy": "archive", "action": "archived", "moved": moved, "fids": fids}
+        return {"ok": True, "policy": policy, "action": "archived", "moved": moved, "fids": fids}
 
-    if policy == "delete":
-        if not delete_approved:
-            with sp() as session:
-                _record_journal(
-                    session,
-                    task_id=task_id,
-                    op_key=f"{identity}:retention:delete_blocked",
-                    op_type="retention",
-                    state="blocked_unapproved",
-                    remote_ref=str(fid),
-                    payload={"policy": "delete", "reason": "未开启审批删除开关 delete_approved"},
-                )
-            return {"ok": True, "policy": "delete", "action": "blocked_unapproved"}
-
-        delay_hours = max(0, int(delete_delay_hours))
+    if policy == "delay_delete":
+        delay_hours = max(0, int(delay_delete_days) * 24)
         now = now_fn()
         items_payload = [
             {"fid": e.fid, "cid": e.cid, "size": int(e.size or 0), "sha1": e.sha1, "name": e.name}
@@ -219,7 +194,7 @@ def apply_source_retention(
                 "fids": fids,
             }
 
-        # delay_hours == 0 时仍强制校验无活跃任务引用与 verify_locator
+        # Zero-day cleanup still verifies the source and checks active references.
         with sp() as session:
             if _has_other_active_task_referencing(session, fids, task_id):
                 return {"ok": False, "policy": "delete", "action": "blocked_referenced"}
@@ -252,21 +227,15 @@ def run_retention_cleanup(
     gateway: Optional[P115Gateway] = None,
     session_provider: Optional[Callable] = None,
     now_fn: Callable[[], datetime] = _utcnow,
-    handoff_dir: Path | str = DEFAULT_HANDOFF_DIR,
-    local_temp_dir: Optional[Path | str] = None,
     priority: P115Priority = P115Priority.P2Background,
 ) -> dict[str, Any]:
-    """执行到期延迟删除队列、过期临时缓存与过期 `handoff/v1` 清单清理。"""
+    """执行到期延迟删除队列。"""
     gw = gateway or p115Gateway
     sp = session_provider or session_scope
     now = now_fn()
 
     with sp() as session:
-        settings_cfg = _read_config_json(session, SETTINGS_CONFIG_KEY, default={}) or {}
-        storage_cfg = _read_config_json(session, StorageEnum.P115.value, default={}) or {}
-        delete_approved = bool(settings_cfg.get("delete_approved", False))
-        handoff_days = int(settings_cfg.get("handoff_retention_days") or DEFAULT_RETENTION_DAYS)
-        temp_root = Path(str(local_temp_dir or storage_cfg.get("local_temp_dir") or "/tmp/kura-p115-extract"))
+        _read_config_json(session, SETTINGS_CONFIG_KEY, default={})
         pending_rows = (
             session.query(P115OperationJournal)
             .filter(
@@ -298,10 +267,6 @@ def run_retention_cleanup(
             continue
         if now < execute_after:
             continue
-        if not delete_approved:
-            skipped_batches += 1
-            continue
-
         items = payload.get("items") or []
         fids = [str(x.get("fid") or "") for x in items if isinstance(x, dict) and x.get("fid")]
         with sp() as session:
@@ -334,31 +299,7 @@ def run_retention_cleanup(
                 if row:
                     row.state = "failed"
 
-    # 清理过期本地临时缓存目录（> 24h）
-    cleaned_temp_dirs = 0
-    if temp_root.exists() and temp_root.is_dir():
-        cutoff_ts = time.time() - 24 * 3600
-        for child in temp_root.iterdir():
-            if not child.is_dir() or not child.name.startswith("task-"):
-                continue
-            try:
-                if child.stat().st_mtime < cutoff_ts:
-                    shutil.rmtree(child, ignore_errors=True)
-                    cleaned_temp_dirs += 1
-            except OSError:
-                continue
-
-    # 清理过期 handoff 清单与孤儿 .tmp 文件
-    handoff_res = cleanup_handoff_dir(
-        retention_days=handoff_days,
-        base_dir=handoff_dir,
-        now=now,
-    )
-
     return {
         "deleted_batches": deleted_batches,
         "skipped_batches": skipped_batches,
-        "cleaned_temp_dirs": cleaned_temp_dirs,
-        "handoff_removed": handoff_res.get("removed_manifests", 0),
-        "handoff_tmp_removed": handoff_res.get("removed_tmp", 0),
     }

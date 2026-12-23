@@ -249,19 +249,14 @@ class TriggerExtractScopeTests(unittest.TestCase):
             finally:
                 s.close()
 
-        sources = [
-            {"id": "src-cd2", "cd2_path": "/cd2/downloads", "path": "/115/downloads"},
-            {"id": "src-cd2-sub", "cd2_path": "/cd2/downloads/anime", "path": "/115/anime"},
-            {"id": "src-fallback", "cd2_path": "", "path": "/115/manual"},
-        ]
         with scope() as s:
-            s.add(Config(key="Storage.p115", content=json.dumps({"managed_sources": sources})))
+            s.add(Config(key="Storage.p115", content=json.dumps({"mount_mapping": {"cd2_root": "/cd2/downloads", "p115_cid": "500", "p115_path": "/115/downloads"}})))
 
         with patch.object(dw, "session_scope", scope):
-            self.assertEqual(dw._resolve_source_ids("/cd2/downloads/item"), ["src-cd2"])
-            self.assertEqual(dw._resolve_source_ids("/cd2/downloads/anime/ep1"), ["src-cd2-sub"])
+            self.assertEqual(dw._resolve_source_ids("/cd2/downloads/item"), ["/cd2/downloads"])
+            self.assertEqual(dw._resolve_source_ids("/cd2/downloads/anime/ep1"), ["/cd2/downloads"])
             self.assertEqual(dw._resolve_source_ids("/115/downloads/item"), [])
-            self.assertEqual(dw._resolve_source_ids("/115/manual/pkg"), ["src-fallback"])
+            self.assertEqual(dw._resolve_source_ids("/115/manual/pkg"), [])
 
     def test_check_watch_unmatched_save_path_returns_skipped(self):
         stub = FakeStub(

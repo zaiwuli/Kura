@@ -4,8 +4,6 @@ import { ScrollArea } from '@/components/ui/scroll-area.tsx'
 import { Separator } from '@/components/ui/separator.tsx'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DOWNLOADER_META } from '@/features/settings/data/downloader-list'
-import { CommonDownloader } from '@/features/settings/downloader/common-downloader'
-import { Thunder } from '@/features/settings/downloader/thunder'
 import { P115StoragePanel } from '@/features/settings/storage'
 import { CloudNas } from './cloudnas'
 
@@ -16,7 +14,7 @@ const VALID_TAB_IDS = new Set([
 ])
 
 function resolveTabId(tab?: string): string {
-  return tab && VALID_TAB_IDS.has(tab) ? tab : 'qbittorrent'
+  return tab && VALID_TAB_IDS.has(tab) ? tab : 'clouddrive'
 }
 
 export function DownloaderForm({ initialTab }: { initialTab?: string }) {
@@ -54,11 +52,7 @@ export function DownloaderForm({ initialTab }: { initialTab?: string }) {
       <Separator />
       {DOWNLOADER_META.map((d) => (
         <TabsContent key={d.id} value={d.id}>
-          {d.id === 'thunder' && <Thunder downloaderId={d.id} />}
           {d.id === 'clouddrive' && <CloudNas downloaderId={d.id} />}
-          {(d.id === 'qbittorrent' || d.id === 'transmission') && (
-            <CommonDownloader key={d.id} downloaderId={d.id} />
-          )}
         </TabsContent>
       ))}
       <TabsContent value={P115_TAB_ID} className='pt-4'>

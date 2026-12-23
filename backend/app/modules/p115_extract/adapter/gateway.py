@@ -23,6 +23,7 @@ class P115Priority(IntEnum):
 
     P0Interactive = 0
     P1ActiveTask = 1
+    P1Triggered = 1
     P2Background = 2
 
 

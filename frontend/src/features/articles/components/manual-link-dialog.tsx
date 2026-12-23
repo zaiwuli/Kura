@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { z } from 'zod'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -6,6 +7,7 @@ import { Download, FolderOpen, HardDrive, Check, Link2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { manualLinkDownload } from '@/api/article'
 import { fetchDownloaderList } from '@/api/config'
+import { fetchP115Settings } from '@/api/p115-extract'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -26,6 +28,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { Switch } from '@/components/ui/switch'
 
 const formSchema = z.object({
   magnet: z.string().min(1, '请输入 magnet / 链接'),
@@ -50,10 +53,20 @@ export function ManualLinkDialog({
     staleTime: 5 * 60 * 1000,
     enabled: open,
   })
+  const { data: extractSettings } = useQuery({
+    queryKey: ['p115-settings'],
+    queryFn: async () => (await fetchP115Settings()).data,
+    enabled: open,
+  })
+  const [autoExtractOverride, setAutoExtractOverride] = useState<
+    boolean | null
+  >(null)
+  const autoExtract =
+    autoExtractOverride ?? extractSettings?.manual_link_auto_extract ?? false
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
-    defaultValues: { magnet: '', downloader: '', savePath: '' },
+    defaultValues: { magnet: '', downloader: 'clouddrive', savePath: '' },
   })
   const selectedDownloader = useWatch({
     control: form.control,
@@ -68,7 +81,8 @@ export function ManualLinkDialog({
       manualLinkDownload(
         values.magnet.trim(),
         values.downloader,
-        values.savePath
+        values.savePath,
+        autoExtract
       ),
     onSuccess: (res) => {
       if (res.code === 0) {
@@ -251,6 +265,13 @@ export function ManualLinkDialog({
                 />
               )}
 
+              <label className='flex items-center gap-2 text-sm'>
+                <Switch
+                  checked={autoExtract}
+                  onCheckedChange={setAutoExtractOverride}
+                />
+                下载后自动云解压
+              </label>
               <div className='flex justify-end gap-2'>
                 <Button
                   type='submit'

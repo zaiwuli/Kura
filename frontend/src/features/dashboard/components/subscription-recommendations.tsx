@@ -38,10 +38,7 @@ export function SubscriptionRecommendations() {
     staleTime: 5 * 60 * 1000,
   })
 
-  const items = useMemo(
-    () => (data?.items || []).filter((movie) => movie.in_library !== true),
-    [data?.items]
-  )
+  const items = useMemo(() => data?.items || [], [data?.items])
 
   return (
     <>

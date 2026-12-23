@@ -7,6 +7,7 @@ import {
   Loader2,
   Upload,
   Zap,
+  Link2,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { downloadData, uploadArticle } from '@/api/article.ts'
@@ -25,10 +26,12 @@ import { ThemeSwitch } from '@/components/theme-switch'
 import { ArticlesDesktop } from '@/features/articles/components/articles-desktop.tsx'
 import { ArticlesMobile } from '@/features/articles/components/articles-mobile.tsx'
 import { ArticlesTable } from '@/features/articles/components/articles-table.tsx'
+import { ManualLinkDialog } from '@/features/articles/components/manual-link-dialog.tsx'
 
 export function Articles() {
   const isMobile = useIsMobile()
   const [view, setView] = useState<'grid' | 'list'>('grid')
+  const [manualLinkOpen, setManualLinkOpen] = useState(false)
   const [importing, setImporting] = useState(false)
   const [exporting, setExporting] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -142,6 +145,14 @@ export function Articles() {
               : '收录诸篇卷册，可检索、导入、导出与翻阅。'
           }
           icon={<Library className='h-8 w-8 text-primary' />}
+          action={
+            !isMobile ? (
+              <Button className='h-9' onClick={() => setManualLinkOpen(true)}>
+                <Link2 className='me-2 h-4 w-4' />
+                手动输入链接
+              </Button>
+            ) : undefined
+          }
         />
 
         {isMobile ? (
@@ -152,6 +163,19 @@ export function Articles() {
           <ArticlesTable />
         )}
       </Main>
+      {isMobile && (
+        <Button
+          className='fixed right-5 bottom-[calc(1.5rem+env(safe-area-inset-bottom))] z-40 h-12 rounded-full px-4 shadow-lg'
+          onClick={() => setManualLinkOpen(true)}
+        >
+          <Link2 className='me-2 h-4 w-4' />
+          手动输入链接
+        </Button>
+      )}
+      <ManualLinkDialog
+        open={manualLinkOpen}
+        onOpenChange={setManualLinkOpen}
+      />
     </>
   )
 }

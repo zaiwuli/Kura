@@ -72,6 +72,16 @@ export function RuleTableMobile({
               </div>
               <div className='flex justify-between gap-4'>
                 <dt className='shrink-0 text-sm text-muted-foreground'>
+                  自动解压
+                </dt>
+                <dd>
+                  <Badge variant={rule.auto_extract ? 'default' : 'secondary'}>
+                    {rule.auto_extract ? '自动解压' : '关闭'}
+                  </Badge>
+                </dd>
+              </div>
+              <div className='flex justify-between gap-4'>
+                <dt className='shrink-0 text-sm text-muted-foreground'>
                   保存路径
                 </dt>
                 <dd className='min-w-0 text-right text-sm break-all'>

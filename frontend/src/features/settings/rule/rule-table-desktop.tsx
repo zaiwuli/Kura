@@ -47,20 +47,21 @@ export function RuleTableDesktop({
             <TableHead>正则</TableHead>
             <TableHead>下载器</TableHead>
             <TableHead>保存路径</TableHead>
+            <TableHead>自动解压</TableHead>
             <TableHead>操作</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {isLoading && (
             <TableRow>
-              <TableCell colSpan={8} className='text-center'>
+              <TableCell colSpan={9} className='text-center'>
                 加载中...
               </TableCell>
             </TableRow>
           )}
           {data?.length === 0 && (
             <TableRow>
-              <TableCell colSpan={8} className='text-center'>
+              <TableCell colSpan={9} className='text-center'>
                 暂无数据
               </TableCell>
             </TableRow>
@@ -77,6 +78,11 @@ export function RuleTableDesktop({
               <TableCell>{item.downloader}</TableCell>
               <TableCell className='max-w-[320px] break-all'>
                 {item.save_path}
+              </TableCell>
+              <TableCell>
+                <Badge variant={item.auto_extract ? 'default' : 'secondary'}>
+                  {item.auto_extract ? '自动解压' : '关闭'}
+                </Badge>
               </TableCell>
               <TableCell>
                 <Button

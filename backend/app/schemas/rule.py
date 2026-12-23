@@ -9,5 +9,6 @@ class RuleForm(BaseModel):
     section: list[str] = Field(default_factory=lambda: ['ALL'])
     category: list[str] = Field(default_factory=lambda: ['ALL'])
     regex: Optional[str] = None
-    downloader: str
+    downloader: str = 'clouddrive'
     save_path: str
+    auto_extract: bool = False

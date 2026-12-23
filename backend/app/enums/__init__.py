@@ -3,9 +3,6 @@ from enum import Enum, unique
 
 @unique
 class DownloadClientEnum(Enum):
-    QBITTORRENT = "Downloader.qbittorrent"
-    TRANSMISSION = "Downloader.transmission"
-    THUNDER = "Downloader.thunder"
     CLOUDDRIVE = "Downloader.clouddrive"
 
 
@@ -13,7 +10,6 @@ class DownloadClientEnum(Enum):
 class PusherEnum(Enum):
     WECHAT = "Notification.wechat"
     TELEGRAM = "Notification.telegram"
-    DISCORD = "Notification.discord"
 
 
 @unique
@@ -28,14 +24,6 @@ class SubscribeStatus(Enum):
     PAUSED = "paused"
     CANCELED = "canceled"
     COMPLETED = "completed"
-
-
-@unique
-class MediaServerEnum(Enum):
-    EMBY = "MediaServer.emby"
-    JELLYFIN = "MediaServer.jellyfin"
-    PLEX = "MediaServer.plex"
-    ZSPACE = "MediaServer.zspace"
 
 
 @unique

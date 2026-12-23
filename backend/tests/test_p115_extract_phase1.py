@@ -266,8 +266,7 @@ class P115ExtractPhase1Tests(unittest.TestCase):
                     key=StorageEnum.P115.value,
                     content=json.dumps(
                         {
-                            "managed_sources": [{"id": "src1", "label": "下载", "cid": "500", "path": "/downloads"}],
-                            "default_output_dir": {"cid": "900", "name": "解压", "path": "/extracted"},
+                            "mount_mapping": {"cd2_root": "/115open", "p115_cid": "500", "p115_path": "/downloads"},
                         }
                     ),
                 )
@@ -277,8 +276,6 @@ class P115ExtractPhase1Tests(unittest.TestCase):
                     key="P115Extract.settings",
                     content=json.dumps(
                         {
-                            "enabled_source_ids": ["src1"],
-                            "use_date_subdir": True,
                         }
                     ),
                 )
@@ -291,13 +288,13 @@ class P115ExtractPhase1Tests(unittest.TestCase):
         with scope() as session:
             task = session.query(P115ExtractTask).first()
             self.assertIsNotNone(task)
-            self.assertEqual(task.output_path, "/extracted/2026-12-21/movie_pack")
+            self.assertEqual(task.output_path, "/downloads/movie_pack")
             task_id = task.id
 
         # 2. 发起云解压 -> 双层目录 + operation_journal
         start_res = service.start_cloud_extract_task(task_id)
         self.assertEqual(start_res["status"], "cloud_running")
-        self.assertEqual(fake_client.created_paths, [("900", ["2026-12-21", "movie_pack"])])
+        self.assertEqual(fake_client.created_paths, [("500", ["movie_pack"])])
         self.assertEqual(fake_client.started_extracts, [("pc-1", "out-999", "")])
 
         with scope() as session:

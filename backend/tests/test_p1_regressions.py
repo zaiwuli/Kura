@@ -39,7 +39,6 @@ from app.models.priority import Priority
 from app.models.rule import Rule
 from app.models.user import User
 from app.modules.crawler.sht import SHT
-from app.modules.downloadclient.thunder import Thunder
 from app.modules.p115_extract.adapter.client import P115RemoteError
 from app.modules.p115_extract.adapter.gateway import P115Gateway, P115Priority
 from app.modules.p115_extract.adapter.governor import P115Governor
@@ -463,28 +462,6 @@ class TestP115GatewayAndVolumesAndArchive(unittest.TestCase):
 
 
 class TestCrawlerThunderAndRouterImports(unittest.TestCase):
-    def test_thunder_invalid_file_size_returns_tuple(self):
-        client = Thunder.__new__(Thunder)
-        client.config = {"url": "http://127.0.0.1"}
-        client.device_id = "dev"
-        client.build_log_context = lambda *a, **k: "ctx"
-        client._request_with_reauth = mock.Mock(return_value=mock.Mock())
-        client._parse_json_response = mock.Mock(
-            return_value={
-                "resources": [
-                    {
-                        "name": "sample.mp4",
-                        "file_size": "bad-size",
-                        "dir": {"resources": []},
-                    }
-                ]
-            }
-        )
-        client._extract_primary_resource = lambda payload: payload["resources"][0]
-        ok, msg = client.download("magnet:?xt=urn:btih:1234", "parent-id")
-        self.assertFalse(ok)
-        self.assertEqual(msg, "资源文件大小无效")
-
     def test_sht_instance_headers_and_error_guards(self):
         a = SHT()
         b = SHT()

@@ -8,13 +8,12 @@
 from __future__ import annotations
 
 import json
-import uuid
 from typing import Any, Optional
 
 from sqlalchemy.orm import Session
 
 from app.core.secret_box import encrypt_secret
-from app.enums import DownloadClientEnum, StorageEnum
+from app.enums import StorageEnum
 from app.models.p115_extract_task import P115ExtractTask
 from app.models.p115_operation_journal import P115OperationJournal
 from app.modules.p115_extract.adapter.client import P115RemoteError
@@ -25,16 +24,6 @@ from app.modules.p115_extract.adapter.governor import (
     P115BudgetExceededError,
     P115CircuitOpenError,
 )
-from app.modules.p115_extract.engine.extract_worker import (
-    DEFAULT_MAX_DICT_MB,
-    DEFAULT_MAX_STAGING_GB,
-)
-from app.modules.p115_extract.engine.router import (
-    DEFAULT_CLOUD_PASSWORD_LIMIT,
-    DEFAULT_MAX_CLOUD_SIZE_GB,
-    decide_route,
-)
-from app.modules.p115_extract.engine.zip_range import probe_remote_zip
 from app.modules.p115_extract.services._common import (
     load_passwords,
     read_config_json,
@@ -46,14 +35,6 @@ from app.modules.p115_extract.services.archive_service import (
     SETTINGS_CONFIG_KEY,
     p115ArchiveService,
 )
-from app.modules.p115_extract.services.fallback_service import p115FallbackService
-from app.modules.p115_extract.services.handoff import (
-    DEFAULT_RETENTION_DAYS,
-    clamp_retention_days,
-    get_handoff_manifest as _get_handoff_manifest,
-    list_handoff_manifests as _list_handoff_manifests,
-)
-from app.modules.p115_extract.services.retention import DEFAULT_DELETE_DELAY_HOURS
 from app.schemas.response import error, success
 
 
@@ -66,32 +47,20 @@ def _default_storage_config() -> dict[str, Any]:
         "cookie_encrypted": "",
         "hourly_budget": DEFAULT_HOURLY_BUDGET,
         "daily_budget": DEFAULT_DAILY_BUDGET,
-        "managed_sources": [],
-        "default_output_dir": _default_dir("/"),
+        "mount_mapping": {"cd2_root": "/115open", "p115_cid": "0", "p115_path": "/"},
         "default_archive_dir": _default_dir("/"),
         "default_failed_dir": _default_dir("/"),
-        "local_temp_dir": "/tmp/kura-p115-extract",
     }
 
 
 def _default_settings_config() -> dict[str, Any]:
     return {
-        "enabled_source_ids": [],
-        "source_output_overrides": {},
-        "use_date_subdir": True,
-        "failure_policy": "confirm_local",  # confirm_local | auto_local | move_failed
-        "source_policy": "archive",  # archive | keep | delete
-        "max_cloud_size_gb": DEFAULT_MAX_CLOUD_SIZE_GB,
-        "cloud_password_limit": DEFAULT_CLOUD_PASSWORD_LIMIT,
-        "max_dict_mb": DEFAULT_MAX_DICT_MB,
-        "max_staging_gb": DEFAULT_MAX_STAGING_GB,
-        # Phase 3 自动化收口配置
-        "flatten_enabled": True,
-        "delete_approved": False,
-        "delete_delay_hours": DEFAULT_DELETE_DELAY_HOURS,
-        "handoff_retention_days": DEFAULT_RETENTION_DAYS,
-        "auto_extract_downloader": [DownloadClientEnum.CLOUDDRIVE.value],
         "manual_link_auto_extract": True,
+        "source_cleanup_policy": "archive_move",
+        "delay_delete_days": 7,
+        "failure_policy": "mark_only",
+        "flatten_single_dir": True,
+        # Phase 3 自动化收口配置
     }
 
 
@@ -116,31 +85,6 @@ def _safe_decrypt(token: str) -> str:
     return safe_decrypt(token)
 
 
-def _normalize_managed_sources(raw_sources: Any) -> list[dict[str, Any]]:
-    if not isinstance(raw_sources, list):
-        return []
-    result: list[dict[str, Any]] = []
-    seen_ids: set[str] = set()
-    for item in raw_sources:
-        if not isinstance(item, dict):
-            continue
-        source_id = str(item.get("id") or "").strip() or uuid.uuid4().hex[:12]
-        if source_id in seen_ids:
-            continue
-        seen_ids.add(source_id)
-        result.append(
-            {
-                "id": source_id,
-                "label": str(item.get("label") or item.get("name") or "未命名目录").strip(),
-                "cid": str(item.get("cid") or "").strip(),
-                "path": str(item.get("path") or "/").strip() or "/",
-                "cd2_path": str(item.get("cd2_path") or "").strip(),
-                "origin": str(item.get("origin") or "manual").strip(),
-            }
-        )
-    return result
-
-
 def _normalize_dir_obj(raw: Any, fallback_path: str = "/") -> dict[str, str]:
     if not isinstance(raw, dict):
         return _default_dir(fallback_path)
@@ -148,6 +92,15 @@ def _normalize_dir_obj(raw: Any, fallback_path: str = "/") -> dict[str, str]:
         "cid": str(raw.get("cid") or "0").strip() or "0",
         "name": str(raw.get("name") or "").strip(),
         "path": str(raw.get("path") or fallback_path).strip() or fallback_path,
+    }
+
+
+def _normalize_mount_mapping(raw: Any) -> dict[str, str]:
+    raw = raw if isinstance(raw, dict) else {}
+    return {
+        "cd2_root": str(raw.get("cd2_root") or "/115open").strip() or "/115open",
+        "p115_cid": str(raw.get("p115_cid") or "0").strip() or "0",
+        "p115_path": str(raw.get("p115_path") or "/").strip() or "/",
     }
 
 
@@ -159,7 +112,7 @@ def _load_task_extras(db: Session, task_ids: list[int]) -> dict[int, dict[str, A
         db.query(P115OperationJournal)
         .filter(
             P115OperationJournal.task_id.in_(task_ids),
-            P115OperationJournal.op_type.in_(["route_decision", "local_extract"]),
+            P115OperationJournal.op_type == "route_decision",
         )
         .order_by(P115OperationJournal.id.asc())
         .all()
@@ -174,10 +127,6 @@ def _load_task_extras(db: Session, task_ids: list[int]) -> dict[int, dict[str, A
         if row.op_type == "route_decision" and isinstance(payload, dict):
             if payload.get("reason"):
                 info["route_reason"] = str(payload["reason"])
-        elif row.op_type == "local_extract" and isinstance(payload, dict):
-            nm = payload.get("name_mapping")
-            if isinstance(nm, dict):
-                info["name_mapping"] = nm
     return extras
 
 
@@ -215,7 +164,7 @@ def get_storage(db: Session):
     raw = _read_json(db, StorageEnum.P115.value, default={})
     cfg = _default_storage_config()
     if isinstance(raw, dict):
-        cfg.update(raw)
+        cfg.update({key: value for key, value in raw.items() if key in cfg})
     plain_cookie = _safe_decrypt(str(cfg.get("cookie_encrypted") or ""))
     gov = p115Gateway.status()
     return success(
@@ -224,11 +173,9 @@ def get_storage(db: Session):
             "cookie_preview": _mask_cookie(plain_cookie),
             "hourly_budget": int(cfg.get("hourly_budget") or DEFAULT_HOURLY_BUDGET),
             "daily_budget": int(cfg.get("daily_budget") or DEFAULT_DAILY_BUDGET),
-            "managed_sources": _normalize_managed_sources(cfg.get("managed_sources")),
-            "default_output_dir": _normalize_dir_obj(cfg.get("default_output_dir")),
+            "mount_mapping": _normalize_mount_mapping(cfg.get("mount_mapping")),
             "default_archive_dir": _normalize_dir_obj(cfg.get("default_archive_dir")),
             "default_failed_dir": _normalize_dir_obj(cfg.get("default_failed_dir")),
-            "local_temp_dir": str(cfg.get("local_temp_dir") or "/tmp/kura-p115-extract"),
             "governor": gov,
         }
     )
@@ -238,7 +185,7 @@ def save_storage(payload: dict[str, Any], db: Session):
     raw = _read_json(db, StorageEnum.P115.value, default={})
     cfg = _default_storage_config()
     if isinstance(raw, dict):
-        cfg.update(raw)
+        cfg.update({key: value for key, value in raw.items() if key in cfg})
 
     # Cookie 留空不覆盖已有密文
     new_cookie = payload.get("cookie")
@@ -249,16 +196,12 @@ def save_storage(payload: dict[str, Any], db: Session):
         cfg["hourly_budget"] = max(10, int(payload["hourly_budget"]))
     if payload.get("daily_budget") is not None:
         cfg["daily_budget"] = max(50, int(payload["daily_budget"]))
-    if "managed_sources" in payload:
-        cfg["managed_sources"] = _normalize_managed_sources(payload.get("managed_sources"))
-    if "default_output_dir" in payload:
-        cfg["default_output_dir"] = _normalize_dir_obj(payload.get("default_output_dir"))
+    if "mount_mapping" in payload:
+        cfg["mount_mapping"] = _normalize_mount_mapping(payload.get("mount_mapping"))
     if "default_archive_dir" in payload:
         cfg["default_archive_dir"] = _normalize_dir_obj(payload.get("default_archive_dir"))
     if "default_failed_dir" in payload:
         cfg["default_failed_dir"] = _normalize_dir_obj(payload.get("default_failed_dir"))
-    if isinstance(payload.get("local_temp_dir"), str) and payload["local_temp_dir"].strip():
-        cfg["local_temp_dir"] = payload["local_temp_dir"].strip()
 
     _write_json(db, StorageEnum.P115.value, cfg)
     db.commit()
@@ -289,33 +232,16 @@ def list_folders(cid: str = "0"):
         return error(str(exc))
 
 
-def list_cd2_paths(db: Session):
-    raw = _read_json(db, DownloadClientEnum.CLOUDDRIVE.value, default={})
-    if not isinstance(raw, dict):
-        return success([])
-    save_paths = raw.get("save_paths") or []
-    result: list[dict[str, str]] = []
-    if isinstance(save_paths, list):
-        for item in save_paths:
-            if not isinstance(item, dict):
-                continue
-            path = str(item.get("path") or "").strip()
-            if not path:
-                continue
-            label = str(item.get("label") or path).strip()
-            result.append({"label": label, "path": path})
-    return success(result)
-
-
 def _public_settings_view(cfg: dict[str, Any]) -> dict[str, Any]:
-    return dict(cfg)
+    keys = ("manual_link_auto_extract", "source_cleanup_policy", "delay_delete_days", "failure_policy", "flatten_single_dir")
+    return {key: cfg.get(key) for key in keys}
 
 
 def get_settings(db: Session):
     raw = _read_json(db, SETTINGS_CONFIG_KEY, default={})
     cfg = _default_settings_config()
     if isinstance(raw, dict):
-        cfg.update(raw)
+        cfg.update({key: value for key, value in raw.items() if key in cfg})
     return success(_public_settings_view(cfg))
 
 
@@ -323,57 +249,21 @@ def save_settings(payload: dict[str, Any], db: Session):
     raw = _read_json(db, SETTINGS_CONFIG_KEY, default={})
     cfg = _default_settings_config()
     if isinstance(raw, dict):
-        cfg.update(raw)
-    if "enabled_source_ids" in payload and isinstance(payload["enabled_source_ids"], list):
-        cfg["enabled_source_ids"] = [str(x).strip() for x in payload["enabled_source_ids"] if str(x).strip()]
-    if "source_output_overrides" in payload and isinstance(payload["source_output_overrides"], dict):
-        normalized_overrides: dict[str, dict[str, str]] = {}
-        for k, v in payload["source_output_overrides"].items():
-            if isinstance(v, dict) and str(v.get("cid") or "").strip():
-                normalized_overrides[str(k)] = _normalize_dir_obj(v)
-        cfg["source_output_overrides"] = normalized_overrides
-    if "use_date_subdir" in payload:
-        cfg["use_date_subdir"] = bool(payload["use_date_subdir"])
-    if payload.get("failure_policy") in ("confirm_local", "auto_local", "move_failed"):
+        cfg.update({key: value for key, value in raw.items() if key in cfg})
+    if payload.get("failure_policy") in ("mark_only", "move_to_failed"):
         cfg["failure_policy"] = payload["failure_policy"]
-    if payload.get("source_policy") in ("archive", "keep", "delete"):
-        cfg["source_policy"] = payload["source_policy"]
-    if payload.get("max_cloud_size_gb") is not None:
-        cfg["max_cloud_size_gb"] = max(1, int(payload["max_cloud_size_gb"]))
-    if payload.get("cloud_password_limit") is not None:
-        cfg["cloud_password_limit"] = max(0, int(payload["cloud_password_limit"]))
-    if payload.get("max_dict_mb") is not None:
-        cfg["max_dict_mb"] = max(16, int(payload["max_dict_mb"]))
-    if payload.get("max_staging_gb") is not None:
-        cfg["max_staging_gb"] = max(1, int(payload["max_staging_gb"]))
-    if "flatten_enabled" in payload:
-        cfg["flatten_enabled"] = bool(payload["flatten_enabled"])
-    if "delete_approved" in payload:
-        cfg["delete_approved"] = bool(payload["delete_approved"])
-    if payload.get("delete_delay_hours") is not None:
-        cfg["delete_delay_hours"] = max(0, min(720, int(payload["delete_delay_hours"])))
-    if payload.get("handoff_retention_days") is not None:
-        cfg["handoff_retention_days"] = clamp_retention_days(payload["handoff_retention_days"])
-    if "auto_extract_downloader" in payload and isinstance(payload["auto_extract_downloader"], list):
-        cfg["auto_extract_downloader"] = [str(x).strip() for x in payload["auto_extract_downloader"] if str(x).strip()]
     if "manual_link_auto_extract" in payload:
         cfg["manual_link_auto_extract"] = bool(payload["manual_link_auto_extract"])
+    if payload.get("source_cleanup_policy") in ("archive_move", "delay_delete", "keep"):
+        cfg["source_cleanup_policy"] = payload["source_cleanup_policy"]
+    if payload.get("delay_delete_days") is not None:
+        cfg["delay_delete_days"] = max(0, min(3650, int(payload["delay_delete_days"])) )
+    if "flatten_single_dir" in payload:
+        cfg["flatten_single_dir"] = bool(payload["flatten_single_dir"])
 
     _write_json(db, SETTINGS_CONFIG_KEY, cfg)
     db.commit()
     return success(_public_settings_view(cfg))
-
-
-def list_handoff_manifests(limit: int = 50):
-    items = _list_handoff_manifests(limit=limit)
-    return success({"items": items, "total": len(items)})
-
-
-def get_handoff_manifest(manifest_id: str):
-    data = _get_handoff_manifest(manifest_id)
-    if data is None:
-        return error("交接清单不存在或 ID 非法")
-    return success(data)
 
 
 def _read_password_items(db: Session) -> list[str]:
@@ -437,84 +327,6 @@ def get_task(task_id: int, db: Session):
         return error("任务不存在")
     extras_map = _load_task_extras(db, [task.id])
     return success(_serialize_task(task, extras_map.get(task.id)))
-
-
-def confirm_local_task(task_id: int):
-    res = p115FallbackService.confirm_local(task_id)
-    if not res.get("ok"):
-        return error(res.get("message") or "切换本地 7zzs 解压失败")
-    return success(res, message="已确认切换至本地 7zzs 解压队列")
-
-
-def peek_archive(payload: dict[str, Any], db: Session, *, probe_fn=probe_remote_zip):
-    """通过 HTTP Range 零整包预探测压缩包内容与智能路由建议。"""
-    task_id = payload.get("task_id")
-    pickcode = str(payload.get("pickcode") or "").strip()
-    file_name = str(payload.get("file_name") or "").strip()
-    size_bytes = int(payload.get("size_bytes") or 0)
-    task = None
-
-    if task_id is not None:
-        task = db.query(P115ExtractTask).filter(P115ExtractTask.id == int(task_id)).first()
-        if task is None:
-            return error("任务不存在")
-        pickcode = pickcode or str(task.pickcode or "")
-        file_name = file_name or str(task.file_name or "")
-        size_bytes = size_bytes or int(task.size_bytes or 0)
-
-    if not pickcode:
-        return error("缺少 pickcode，无法获取预探测直链")
-
-    try:
-        dl_url = p115Gateway.execute(
-            P115Priority.P0Interactive,
-            lambda client, pc=pickcode: client.get_download_url(pc),
-        )
-    except (P115CircuitOpenError, P115BudgetExceededError, P115RemoteError) as exc:
-        return error(f"获取预探测直链失败：{exc}")
-
-    settings_cfg = _read_json(db, SETTINGS_CONFIG_KEY, default={}) or {}
-    merged = _default_settings_config()
-    if isinstance(settings_cfg, dict):
-        merged.update(settings_cfg)
-    pwd_count = len(_read_password_items(db))
-
-    probe = probe_fn(dl_url)
-    decision = decide_route(
-        file_name or "archive.zip",
-        size_bytes=size_bytes or probe.total_size,
-        password_count=pwd_count,
-        max_cloud_size_gb=float(merged.get("max_cloud_size_gb") or DEFAULT_MAX_CLOUD_SIZE_GB),
-        cloud_password_limit=int(
-            merged.get("cloud_password_limit")
-            if merged.get("cloud_password_limit") is not None
-            else DEFAULT_CLOUD_PASSWORD_LIMIT
-        ),
-        probe=probe,
-    )
-
-    if task is not None and probe.supported:
-        task.is_encrypted = bool(probe.is_encrypted)
-        task.non_utf8 = bool(probe.non_utf8)
-        task.route_decision = decision.route
-        db.commit()
-
-    return success(
-        {
-            "file_name": file_name,
-            "supported": probe.supported,
-            "total_size": probe.total_size,
-            "entry_count": probe.entry_count,
-            "entries": [entry.to_dict() for entry in probe.entries],
-            "is_encrypted": probe.is_encrypted,
-            "non_utf8": probe.non_utf8,
-            "total_uncompressed_bytes": probe.total_uncompressed_bytes,
-            "bytes_read": probe.bytes_read,
-            "reason": probe.reason,
-            "route_decision": decision.route,
-            "route_reason": decision.reason,
-        }
-    )
 
 
 def retry_task(task_id: int):

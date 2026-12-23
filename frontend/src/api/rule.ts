@@ -8,6 +8,7 @@ export interface Rule {
   regex: string
   downloader: string
   save_path: string
+  auto_extract: boolean
 }
 
 export function getRules() {

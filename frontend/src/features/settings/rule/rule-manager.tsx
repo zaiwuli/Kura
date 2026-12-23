@@ -46,6 +46,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select.tsx'
+import { Switch } from '@/components/ui/switch'
 import { RuleTableDesktop } from '@/features/settings/rule/rule-table-desktop.tsx'
 import { RuleTableMobile } from '@/features/settings/rule/rule-table-mobile.tsx'
 
@@ -57,6 +58,7 @@ const formSchema = z.object({
   section: z.array(z.string()).min(1, '至少选择一个板块'),
   category: z.array(z.string()).min(1, '至少选择一个分类'),
   regex: z.string(),
+  auto_extract: z.boolean(),
   downloader: z.string().min(1, '请选择下载器'),
   save_path: z.string().min(1, '请选择保存路径'),
 })
@@ -75,7 +77,8 @@ const defaultValues: FormValues = {
   section: [ALL_VALUE],
   category: [ALL_VALUE],
   regex: '',
-  downloader: '',
+  downloader: 'clouddrive',
+  auto_extract: false,
   save_path: '',
 }
 
@@ -347,7 +350,7 @@ export default function RulesManager() {
 
   useEffect(() => {
     if (editRule) {
-      form.reset(editRule)
+      form.reset({ ...editRule, auto_extract: Boolean(editRule.auto_extract) })
       return
     }
     if (isFormOpen) {
@@ -546,6 +549,26 @@ export default function RulesManager() {
                       </SelectContent>
                     </Select>
                     <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name='auto_extract'
+                render={({ field }) => (
+                  <FormItem className='flex items-start justify-between gap-4 rounded-md border p-3'>
+                    <div className='space-y-1'>
+                      <FormLabel>下载后自动云解压</FormLabel>
+                      <p className='text-xs text-muted-foreground'>
+                        开启后，命中该规则的压缩包下载完成将自动解压到当前目录，原包按日期归档
+                      </p>
+                    </div>
+                    <FormControl>
+                      <Switch
+                        checked={field.value}
+                        onCheckedChange={field.onChange}
+                      />
+                    </FormControl>
                   </FormItem>
                 )}
               />
