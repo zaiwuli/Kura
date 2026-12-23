@@ -1,4 +1,6 @@
-﻿from typing import Dict
+﻿import json
+from datetime import datetime, timedelta, timezone
+from typing import Dict
 
 from sqlalchemy import or_
 from sqlalchemy.dialects.postgresql import insert
@@ -6,12 +8,16 @@ from sqlalchemy.orm import Session
 
 from app.core.database import session_scope
 from app.models.cast import Cast
+from app.models.config import Config
 from app.models.movie import Movie
+from app.modules.crawler import metatube
 from app.modules.crawler.avbase import av_base
 from app.modules.crawler.javdb import javdb
 from app.utils import logger
 from app.utils.db_lock import acquire_cast_movie_write_lock
 from app.utils.wrapper import task_monitor
+
+AVATAR_MISS_CACHE_KEY = 'MetaTube.avatar_miss_cache'
 
 
 def get_incomplete_movies(db: Session) -> list[type[Movie]]:
@@ -290,11 +296,13 @@ def _merge_movie(primary_movie: dict | None, fallback_movie: dict | None) -> dic
     merged = dict(primary_movie)
     for key in [
         'title',
+        'description',
         'release_date',
         'duration',
         'poster',
         'banner',
         'still_photos',
+        'genres',
         'series',
         'producer',
         'publisher',
@@ -343,8 +351,15 @@ def sync_movies():
         primary_movie = avbase_movies[0] if avbase_movies else None
         combined_casts = list(avbase_casts or [])
 
+        if _movie_needs_fallback(primary_movie, bool(combined_casts)) and metatube.is_configured():
+            logger.info(f'AvBase 信息不足，尝试使用 MetaTube 兜底 | number={number}')
+            mt_movies, mt_casts = metatube.get_movie(number)
+            mt_movie = mt_movies[0] if mt_movies else None
+            primary_movie = _merge_movie(primary_movie, mt_movie)
+            combined_casts.extend(mt_casts or [])
+
         if _movie_needs_fallback(primary_movie, bool(combined_casts)):
-            logger.info(f'AvBase 信息不足，尝试使用 JavDB 兜底 | number={number}')
+            logger.info(f'信息仍不足，尝试使用 JavDB 兜底 | number={number}')
             javdb_movies, javdb_casts = javdb.get_movie(number)
             fallback_movie = javdb_movies[0] if javdb_movies else None
             primary_movie = _merge_movie(primary_movie, fallback_movie)
@@ -368,4 +383,197 @@ def sync_movies():
         'completed': completed_count,
         'failed': len(incomplete_movies) - completed_count,
         'message': '影片元数据补全任务完成',
+    }
+
+
+def _parse_iso_utc(raw: str | None) -> datetime | None:
+    if not raw or not isinstance(raw, str):
+        return None
+    text = raw.strip()
+    if not text:
+        return None
+    if text.endswith('Z'):
+        text = text[:-1] + '+00:00'
+    try:
+        dt = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def _load_avatar_miss_cache(session: Session) -> dict[str, str]:
+    row = session.query(Config).filter(Config.key == AVATAR_MISS_CACHE_KEY).first()
+    if not row or not row.content:
+        return {}
+    try:
+        data = json.loads(str(row.content))
+    except (TypeError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {str(k): str(v) for k, v in data.items() if isinstance(v, str)}
+
+
+def _save_avatar_miss_cache(session: Session, cache: dict[str, str]) -> None:
+    payload = json.dumps(cache, ensure_ascii=False)
+    row = session.query(Config).filter(Config.key == AVATAR_MISS_CACHE_KEY).first()
+    if row is None:
+        session.add(Config(key=AVATAR_MISS_CACHE_KEY, content=payload))
+    else:
+        row.content = payload
+
+
+def _merge_cast_former_names(existing: list[str] | None, additions: list[str] | None, cast_name: str) -> list[str]:
+    merged: list[str] = []
+    seen: set[str] = set()
+    main_key = (cast_name or '').strip().lower()
+    for value in [*(existing or []), *(additions or [])]:
+        alias = (value or '').strip()
+        if not alias:
+            continue
+        lowered = alias.lower()
+        if lowered == main_key or lowered in seen:
+            continue
+        seen.add(lowered)
+        merged.append(alias)
+    return merged
+
+
+@task_monitor
+def sync_missing_cast_avatars(limit: int = 100, cooldown_days: int = 7):
+    logger.info(f'开始执行缺失演员头像补全任务 | limit={limit}, cooldown_days={cooldown_days}')
+    max_items = max(0, int(limit or 0))
+    cd_days = max(0, int(cooldown_days if cooldown_days is not None else 7))
+    now = datetime.now(timezone.utc)
+    cutoff = now - timedelta(days=cd_days)
+
+    with session_scope() as session:
+        raw_cache = _load_avatar_miss_cache(session)
+        missing_rows = (
+            session.query(Cast)
+            .filter(or_(Cast.avatar.is_(None), Cast.avatar == ''))
+            .order_by(Cast.id.asc())
+            .all()
+        )
+        candidates = [
+            {
+                'id': cast.id,
+                'name': cast.name,
+                'cn_name': cast.cn_name,
+                'former_name': list(cast.former_name or []),
+            }
+            for cast in missing_rows
+        ]
+
+    missing_id_keys = {str(item['id']) for item in candidates}
+    miss_cache: dict[str, str] = {}
+    cache_dirty = False
+
+    # 清理已命中/已删除记录以及已过期的冷却项
+    for key, ts_raw in raw_cache.items():
+        if key not in missing_id_keys:
+            cache_dirty = True
+            continue
+        ts = _parse_iso_utc(ts_raw)
+        if ts is None or ts <= cutoff:
+            cache_dirty = True
+            continue
+        miss_cache[key] = ts_raw
+
+    scanned = 0
+    updated = 0
+    cooled_down = 0
+    skipped_cooldown = 0
+    failed = 0
+    metatube_ready = metatube.is_configured()
+
+    for item in candidates:
+        cast_key = str(item['id'])
+        if cast_key in miss_cache:
+            skipped_cooldown += 1
+            continue
+        if scanned >= max_items:
+            continue
+
+        scanned += 1
+        cast_name = (item['name'] or '').strip()
+        if not cast_name:
+            failed += 1
+            continue
+
+        found_avatar: str | None = None
+        new_aliases: list[str] = []
+        avbase_transient_error = False
+
+        try:
+            talent = av_base.get_talent(cast_name)
+            if isinstance(talent, dict):
+                candidate_avatar = (talent.get('avatar') or '').strip()
+                if candidate_avatar and metatube.is_valid_public_image_url(candidate_avatar):
+                    found_avatar = candidate_avatar
+                new_aliases.extend(talent.get('former_name') or [])
+        except Exception as exc:
+            avbase_transient_error = True
+            logger.warning(f'AvBase 演员头像查询异常 | name={cast_name}, error={exc}')
+
+        mt_definitive_miss = False
+        if not found_avatar and metatube_ready:
+            alias_queries = [item.get('cn_name'), *(item.get('former_name') or [])]
+            mt_actor, mt_definitive_miss = metatube.get_actor(cast_name, aliases=alias_queries)
+            if isinstance(mt_actor, dict):
+                candidate_avatar = (mt_actor.get('avatar') or '').strip()
+                if candidate_avatar and metatube.is_valid_public_image_url(candidate_avatar):
+                    found_avatar = candidate_avatar
+                new_aliases.extend(mt_actor.get('former_name') or [])
+
+        if found_avatar:
+            with session_scope() as session:
+                cast_row = session.query(Cast).filter(Cast.id == item['id']).first()
+                if cast_row is not None:
+                    row_changed = False
+                    if not (cast_row.avatar or '').strip():
+                        cast_row.avatar = found_avatar[:255]
+                        row_changed = True
+                    merged_aliases = _merge_cast_former_names(
+                        cast_row.former_name,
+                        new_aliases,
+                        cast_row.name,
+                    )
+                    if merged_aliases != list(cast_row.former_name or []):
+                        cast_row.former_name = merged_aliases
+                        row_changed = True
+                    if row_changed:
+                        updated += 1
+            if cast_key in miss_cache:
+                miss_cache.pop(cast_key, None)
+                cache_dirty = True
+            logger.info(f'演员头像补全成功 | name={cast_name}')
+            continue
+
+        if metatube_ready and mt_definitive_miss and not avbase_transient_error:
+            miss_cache[cast_key] = now.isoformat()
+            cache_dirty = True
+            cooled_down += 1
+            logger.info(f'演员头像未命中，已写入冷却 | name={cast_name}, cooldown_days={cd_days}')
+        else:
+            failed += 1
+
+    if cache_dirty:
+        with session_scope() as session:
+            _save_avatar_miss_cache(session, miss_cache)
+
+    message = (
+        f'缺失演员头像补全完成：扫描 {scanned} 条，更新 {updated} 条，'
+        f'冷却 {cooled_down} 条，跳过冷却 {skipped_cooldown} 条，失败 {failed} 条'
+    )
+    logger.info(message)
+    return {
+        'scanned': scanned,
+        'updated': updated,
+        'cooled_down': cooled_down,
+        'skipped_cooldown': skipped_cooldown,
+        'failed': failed,
+        'message': message,
     }

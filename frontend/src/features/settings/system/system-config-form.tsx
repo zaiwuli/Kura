@@ -1,11 +1,11 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import * as z from 'zod'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Save } from 'lucide-react'
+import { Loader2, PlugZap, Save } from 'lucide-react'
 import { toast } from 'sonner'
-import { getConfig, postConfig } from '@/api/config.ts'
+import { getConfig, postConfig, testMetaTubeConfig } from '@/api/config.ts'
 import { Button } from '@/components/ui/button.tsx'
 import {
   Form,
@@ -21,21 +21,28 @@ const formScheme = z.object({
   FLARE_SOLVERR_URL: z.string(),
   PROXY: z.string(),
   JAVDB_API_HOST: z.string(),
+  METATUBE_URL: z.string(),
+  METATUBE_TOKEN: z.string(),
 })
 
 type formValues = z.infer<typeof formScheme>
 const CONFIG_KEY = 'SystemConfig'
 const CONFIG_QUERY_KEY = [CONFIG_KEY] as const
 
+const DEFAULT_VALUES: formValues = {
+  FLARE_SOLVERR_URL: '',
+  PROXY: '',
+  JAVDB_API_HOST: '',
+  METATUBE_URL: '',
+  METATUBE_TOKEN: '',
+}
+
 export function SystemConfigForm() {
   const queryClient = useQueryClient()
+  const [isTesting, setIsTesting] = useState(false)
   const form = useForm<formValues>({
     resolver: zodResolver(formScheme),
-    defaultValues: {
-      FLARE_SOLVERR_URL: '',
-      PROXY: '',
-      JAVDB_API_HOST: '',
-    },
+    defaultValues: DEFAULT_VALUES,
   })
 
   const handleSubmit = async (data: formValues) => {
@@ -44,13 +51,36 @@ export function SystemConfigForm() {
       queryKey: CONFIG_QUERY_KEY,
       exact: true,
     })
-    toast.success(res.message)
+    if (res.code === 0) {
+      toast.success(res.message)
+    }
+  }
+
+  const handleTestMetaTube = async () => {
+    const { METATUBE_URL, METATUBE_TOKEN } = form.getValues()
+    setIsTesting(true)
+    try {
+      const res = await testMetaTubeConfig({
+        url: METATUBE_URL,
+        token: METATUBE_TOKEN,
+      })
+      if (res.code === 0) {
+        const app = res.data?.app || 'metatube'
+        const rawVersion = res.data?.version || ''
+        const version = rawVersion
+          ? ` ${rawVersion.startsWith('v') ? rawVersion : `v${rawVersion}`}`
+          : ''
+        toast.success(res.message || `连接成功：${app}${version}`)
+      }
+    } finally {
+      setIsTesting(false)
+    }
   }
 
   const { data } = useQuery({
     queryKey: CONFIG_QUERY_KEY,
     queryFn: async () => {
-      const res = await getConfig<formValues>(CONFIG_KEY)
+      const res = await getConfig<Partial<formValues>>(CONFIG_KEY)
       return res.data
     },
     staleTime: 5 * 60 * 1000,
@@ -58,7 +88,12 @@ export function SystemConfigForm() {
 
   useEffect(() => {
     if (data) {
-      form.reset(data)
+      form.reset({
+        ...DEFAULT_VALUES,
+        ...data,
+        METATUBE_URL: data.METATUBE_URL ?? '',
+        METATUBE_TOKEN: data.METATUBE_TOKEN ?? '',
+      })
     }
   }, [data, form])
 
@@ -107,10 +142,54 @@ export function SystemConfigForm() {
             </FormItem>
           )}
         />
-        <Button type='submit'>
-          <Save />
-          保存配置
-        </Button>
+        <FormField
+          control={form.control}
+          name='METATUBE_URL'
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>MetaTube Server 地址</FormLabel>
+              <FormControl>
+                <Input
+                  placeholder='如 http://127.0.0.1:8080（留空不启用）'
+                  {...field}
+                />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+        <FormField
+          control={form.control}
+          name='METATUBE_TOKEN'
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>MetaTube Token</FormLabel>
+              <FormControl>
+                <Input
+                  type='password'
+                  placeholder='可选，无密码可留空'
+                  {...field}
+                />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+        <div className='flex items-center gap-2'>
+          <Button type='submit'>
+            <Save />
+            保存配置
+          </Button>
+          <Button
+            type='button'
+            variant='outline'
+            disabled={isTesting}
+            onClick={handleTestMetaTube}
+          >
+            {isTesting ? <Loader2 className='animate-spin' /> : <PlugZap />}
+            测试连接
+          </Button>
+        </div>
       </form>
     </Form>
   )

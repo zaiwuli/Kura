@@ -10,15 +10,17 @@ env_path = os.path.join(data_path, 'app.env')
 
 
 class Settings(BaseSettings):
-    DATABASE_URL: str | None
-    PROXY: str | None
-    FLARE_SOLVERR_URL: str | None
-    JAVDB_API_HOST: str | None
-    POSTGRES_HOST: str | None
-    POSTGRES_PORT: str | None
-    POSTGRES_USER: str | None
-    POSTGRES_PASSWORD: str | None
-    POSTGRES_DB: str | None
+    DATABASE_URL: str | None = None
+    PROXY: str | None = None
+    FLARE_SOLVERR_URL: str | None = None
+    JAVDB_API_HOST: str | None = None
+    METATUBE_URL: str | None = None
+    METATUBE_TOKEN: str | None = None
+    POSTGRES_HOST: str | None = None
+    POSTGRES_PORT: str | None = None
+    POSTGRES_USER: str | None = None
+    POSTGRES_PASSWORD: str | None = None
+    POSTGRES_DB: str | None = None
 
     class Config:
         env_file = os.path.join(env_path)
@@ -35,7 +37,9 @@ class ConfigManager:
         return self._settings
 
     def reload(self, data):
-        self._settings = Settings(**data)
+        with self._lock:
+            payload = dict(data or {})
+            self._settings = Settings(**payload)
 
 
 config_manager = ConfigManager()
