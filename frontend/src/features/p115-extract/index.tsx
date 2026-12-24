@@ -115,6 +115,22 @@ export function P115ExtractPage() {
     })
     if (r.code === 0 && r.data) setTasks(r.data.items || [])
   }
+  const runTaskAction = async (
+    action: '取消' | '重试' | '删除',
+    request: () => Promise<{ code: number; message: string }>
+  ) => {
+    try {
+      const r = await request()
+      if (r.code === 0) {
+        toast.success(r.message || `任务${action}成功`)
+        await refreshTasks().catch(() => toast.error('刷新任务列表失败'))
+      } else {
+        toast.error(r.message || `任务${action}失败`)
+      }
+    } catch {
+      toast.error(`任务${action}失败，请检查网络后重试`)
+    }
+  }
   const saveSettings = async (next: P115ExtractSettings) => {
     try {
       const r = await updateP115Settings(next)
@@ -259,13 +275,11 @@ export function P115ExtractPage() {
                           />
                           <Button
                             size='sm'
-                            onClick={async () => {
-                              const r = await retryP115Task(
-                                task.id,
-                                taskPasswords[task.id]
+                            onClick={() =>
+                              runTaskAction('重试', () =>
+                                retryP115Task(task.id, taskPasswords[task.id])
                               )
-                              if (r.code === 0) void refreshTasks()
-                            }}
+                            }
                           >
                             重试
                           </Button>
@@ -276,25 +290,44 @@ export function P115ExtractPage() {
                         </span>
                       )}
                       <div className='flex gap-1'>
-                        <Button
-                          size='icon'
-                          variant='ghost'
-                          title='取消'
-                          onClick={async () => {
-                            await cancelP115Task(task.id)
-                            void refreshTasks()
-                          }}
-                        >
-                          ×
-                        </Button>
+                        {['failed', 'cancelled'].includes(task.status) && (
+                          <Button
+                            size='sm'
+                            variant='outline'
+                            onClick={() =>
+                              runTaskAction('重试', () =>
+                                retryP115Task(task.id)
+                              )
+                            }
+                          >
+                            重试
+                          </Button>
+                        )}
+                        {!['completed', 'failed', 'cancelled'].includes(
+                          task.status
+                        ) && (
+                          <Button
+                            size='icon'
+                            variant='ghost'
+                            title='取消'
+                            aria-label='取消'
+                            onClick={() =>
+                              runTaskAction('取消', () =>
+                                cancelP115Task(task.id)
+                              )
+                            }
+                          >
+                            ×
+                          </Button>
+                        )}
                         <Button
                           size='icon'
                           variant='ghost'
                           title='删除'
-                          onClick={async () => {
-                            await deleteP115Task(task.id)
-                            void refreshTasks()
-                          }}
+                          aria-label='删除'
+                          onClick={() =>
+                            runTaskAction('删除', () => deleteP115Task(task.id))
+                          }
                         >
                           <Trash2 className='h-4 w-4' />
                         </Button>

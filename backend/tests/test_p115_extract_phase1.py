@@ -5,9 +5,9 @@ import threading
 import time
 import unittest
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 
 try:
     import p115_sqlite_compat  # noqa: F401
@@ -32,7 +32,7 @@ from app.models.p115_archive_ignore import P115ArchiveIgnore
 from app.models.p115_extract_task import P115ExtractTask
 from app.models.p115_idempotency import P115Idempotency
 from app.models.p115_operation_journal import P115OperationJournal
-from app.modules.p115_extract.adapter.client import P115ClientAdapter
+from app.modules.p115_extract.adapter.client import P115ClientAdapter, P115RemoteError
 from app.modules.p115_extract.adapter.gateway import P115Gateway, P115Priority
 from app.modules.p115_extract.adapter.governor import (
     AUTH_WAF_BREAK_SECONDS,
@@ -108,6 +108,186 @@ class _FakeExtractClient:
     def start_cloud_extract(self, pickcode, output_cid, password=""):
         self.started_extracts.append((pickcode, output_cid, password))
         return {"extract_id": f"ext-{pickcode}"}
+
+
+class CloudExtractProtocolTests(unittest.TestCase):
+    def setUp(self):
+        self.raw = Mock(spec=["extract_push", "extract_push_progress", "extract_file", "extract_progress"])
+        self.adapter = P115ClientAdapter("", raw_client=self.raw)
+        self.raw.extract_push.return_value = {"state": True, "data": {"unzip_status": 1}}
+        self.raw.extract_push_progress.return_value = {"state": True, "data": {"unzip_status": 4}}
+        self.raw.extract_file.return_value = {"state": True, "data": {"extract_id": 987}}
+        self.raw.extract_progress.return_value = {"state": True, "data": {"percent": "100"}}
+
+    def test_ready_push_submits_all_files_then_polls_real_id(self):
+        self.raw.extract_push.return_value = {"data": {"unzip_status": "4"}}
+        start = self.adapter.start_cloud_extract("pc", "42")
+        self.assertEqual(start, {"phase": "extract", "extract_id": "987", "raw": self.raw.extract_file.return_value})
+        result = self.adapter.poll_cloud_extract(start["extract_id"])
+        self.assertEqual(result, {"status": "completed", "percent": 100, "error_code": "", "error_message": ""})
+        self.assertEqual(self.raw.mock_calls, [
+            call.extract_push({"pick_code": "pc"}),
+            call.extract_file("pc", to_pid="42"),
+            call.extract_progress({"extract_id": "987"}),
+        ])
+
+    def test_pending_or_empty_push_is_nonblocking_and_does_not_store_password(self):
+        for data in (None, [], {}, {"unzip_status": 0}, {"unzip_status": "1"}):
+            with self.subTest(data=data):
+                self.raw.extract_push.return_value = self.raw.extract_push_progress.return_value = {"data": data}
+                start = self.adapter.start_cloud_extract("pc", "0", "pw")
+                self.raw.extract_push.assert_called_with({"pick_code": "pc", "secret": "pw"})
+                self.assertEqual(start["phase"], "push")
+                self.assertEqual(start["extract_id"], "push:pc:0")
+                self.assertEqual(self.adapter.poll_cloud_extract(start["extract_id"]), {
+                    "status": "running", "percent": 0, "error_code": "", "error_message": "",
+                })
+        self.raw.extract_file.assert_not_called()
+        self.raw.extract_progress.assert_not_called()
+
+    def test_push_password_errors_are_recognized_before_status_defaults(self):
+        for response in (
+            {"data": {"unzip_status": "6"}},
+            {"state": False, "errno": 990009},
+            {"state": True, "data": {"unzip_status": 1, "error_code": "990009"}},
+            {"state": False, "error": "密码不正确"},
+            {"data": {"extract_status": {"unzip_status": 6}}},
+        ):
+            with self.subTest(response=response):
+                self.raw.extract_push.return_value = self.raw.extract_push_progress.return_value = response
+                with self.assertRaisesRegex(P115RemoteError, "解压密码错误或需要密码") as caught:
+                    self.adapter.start_cloud_extract("pc", "42")
+                self.assertEqual(caught.exception.code, "990009")
+                result = self.adapter.poll_cloud_extract("push:pc:42")
+                self.assertEqual(result["status"], "need_password")
+                self.assertEqual(result["error_code"], "990009")
+                self.assertIn("密码", result["error_message"])
+        self.raw.extract_file.assert_not_called()
+
+    def test_failed_push_never_submits(self):
+        for status in (2, 3, 5, -1):
+            with self.subTest(status=status):
+                data = {"unzip_status": status, "err_code": 123}
+                self.raw.extract_push.return_value = self.raw.extract_push_progress.return_value = {"data": data}
+                with self.assertRaisesRegex(P115RemoteError, f"unzip_status={status}") as caught:
+                    self.adapter.start_cloud_extract("pc", "42")
+                self.assertEqual(caught.exception.code, "123")
+                result = self.adapter.poll_cloud_extract("push:pc:42")
+                self.assertEqual(result["status"], "failed")
+                self.assertEqual(result["error_code"], "123")
+                self.assertIn(f"unzip_status={status}", result["error_message"])
+        self.raw.extract_file.assert_not_called()
+
+    def test_empty_archive_or_missing_task_id_never_polls_pickcode(self):
+        self.raw.extract_push.return_value = {"data": {"unzip_status": 4}}
+        for response in ({"data": None}, {"data": []}, {"data": {"list": []}},
+                         {"state": False, "errno": 990002, "error": "参数错误"}):
+            with self.subTest(response=response):
+                self.raw.extract_file.return_value = response
+                with self.assertRaisesRegex(P115RemoteError, "可解压的文件"):
+                    self.adapter.start_cloud_extract("pc", "42")
+        self.raw.extract_progress.assert_not_called()
+
+    def test_progress_status_mapping(self):
+        for data, expected in (({"percent": 33}, "running"), ({"extract_status": 4}, "completed"),
+                               ({"extract_status": 2}, "failed"), ({"errno": 990009}, "need_password")):
+            self.raw.extract_progress.return_value = {"data": data}
+            self.assertEqual(self.adapter.poll_cloud_extract("987")["status"], expected)
+
+    def _prepare_task(self):
+        _, self.scope = _make_sqlite_session_factory()
+        self.now = datetime(2026, 12, 24, tzinfo=timezone.utc)
+        self.gateway = P115Gateway(governor=P115Governor(session_provider=self.scope), min_interval_ms=0, jitter_ms=0)
+        self.gateway.set_client_for_test(self.adapter)
+        self.ensure_folder = self.enterContext(patch.object(self.adapter, "ensure_folder_path", return_value="42"))
+        self.enterContext(patch("app.modules.p115_extract.services.archive_service._notify"))
+        self.enterContext(patch.object(P115ArchiveService, "_post_process_cloud"))
+        with self.scope() as session:
+            session.add(P115ExtractTask(id=1, identity="archive", file_name="book.zip", pickcode="pc", output_cid="10"))
+        return self._service()
+
+    def _service(self):
+        return P115ArchiveService(gateway=self.gateway, session_provider=self.scope, now_fn=lambda: self.now)
+
+    def test_async_push_persists_handoff_and_resumes_after_restart(self):
+        service = self._prepare_task()
+        self.raw.extract_push_progress.side_effect = [{"data": {"unzip_status": 1}}, {"data": {"unzip_status": 4}}]
+        self.assertEqual(service.start_cloud_extract_task(1)["extract_id"], "push:pc:42")
+        for expected in ("push:pc:42", "987"):
+            self.now += timedelta(minutes=1)
+            service.poll_active_tasks()
+            with self.scope() as session:
+                journal = session.query(P115OperationJournal).filter_by(op_type="extract_start").one()
+                self.assertEqual(journal.remote_ref, expected)
+                self.assertEqual(session.get(P115ExtractTask, 1).status, "cloud_running")
+        self.now += timedelta(minutes=1)
+        self.assertEqual(self._service().poll_active_tasks()["completed"], 1)
+        with self.scope() as session:
+            self.assertEqual(session.get(P115ExtractTask, 1).status, "completed")
+        self.assertEqual(self.raw.mock_calls, [
+            call.extract_push({"pick_code": "pc"}),
+            call.extract_push_progress({"pick_code": "pc"}),
+            call.extract_push_progress({"pick_code": "pc"}),
+            call.extract_file("pc", to_pid="42"),
+            call.extract_progress({"extract_id": "987"}),
+        ])
+
+    def test_password_book_retries_on_push_and_stops_at_success(self):
+        service = self._prepare_task()
+        self.raw.extract_push.side_effect = [
+            {"data": {"unzip_status": 6}}, {"state": False, "errno": 990009}, {"data": {"unzip_status": 4}},
+        ]
+        with patch("app.modules.p115_extract.services.archive_service._load_passwords", return_value=["bad", "good"]):
+            self.assertEqual(service.start_cloud_extract_task(1)["extract_id"], "987")
+        self.assertEqual(self.raw.extract_push.call_args_list, [
+            call({"pick_code": "pc"}), call({"pick_code": "pc", "secret": "bad"}),
+            call({"pick_code": "pc", "secret": "good"}),
+        ])
+        self.raw.extract_file.assert_called_once_with("pc", to_pid="42")
+
+    def test_password_during_poll_or_submission_and_retry_uses_same_directory(self):
+        service = self._prepare_task()
+        self.raw.extract_push_progress.side_effect = [{"data": {"unzip_status": 6}}, {"data": {"unzip_status": 4}}]
+        self.raw.extract_file.return_value = {"state": False, "errno": 990009, "error": "密码错误"}
+        for _ in range(2):
+            self.assertEqual(service.start_cloud_extract_task(1)["extract_id"], "push:pc:42")
+            self.now += timedelta(minutes=1)
+            self.assertEqual(service.poll_active_tasks()["failed"], 0)
+            with self.scope() as session:
+                task = session.get(P115ExtractTask, 1)
+                self.assertEqual(task.status, "need_password")
+                self.assertTrue(task.is_encrypted)
+                self.assertEqual(task.error_code, "990009")
+                self.assertIsNone(task.next_poll_at)
+            self.assertTrue(service.retry_task(1)["ok"])
+        self.assertEqual(self.ensure_folder.call_args_list, [call("10", ["book"])] * 2)
+        self.raw.extract_file.assert_called_once_with("pc", to_pid="42")
+
+    def test_circuit_pause_keeps_pending_handle_until_recovery(self):
+        service = self._prepare_task()
+        service.start_cloud_extract_task(1)
+        self.now += timedelta(minutes=1)
+        with patch.object(self.gateway.governor, "before_request", side_effect=P115CircuitOpenError("暂停")):
+            self.assertEqual(service.poll_active_tasks()["failed"], 0)
+        self.raw.extract_file.assert_not_called()
+        with self.scope() as session:
+            self.assertEqual(session.get(P115ExtractTask, 1).status, "cloud_running")
+            self.assertEqual(session.query(P115OperationJournal).filter_by(op_type="extract_start").one().remote_ref,
+                             "push:pc:42")
+        service.poll_active_tasks()
+        self.raw.extract_file.assert_called_once_with("pc", to_pid="42")
+
+    def test_submission_remote_error_preserves_retry_policy(self):
+        service = self._prepare_task()
+        service.start_cloud_extract_task(1)
+        self.now += timedelta(minutes=1)
+        self.raw.extract_file.return_value = {"state": False, "errno": 51012, "error": "稍后重试"}
+        service.poll_active_tasks()
+        with self.scope() as session:
+            task = session.get(P115ExtractTask, 1)
+            self.assertEqual(task.status, "cloud_retry_wait")
+            self.assertEqual(task.cloud_retries, 1)
+            self.assertEqual(task.error_code, "51012")
 
 
 class P115ExtractPhase1Tests(unittest.TestCase):

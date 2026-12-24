@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import json
 import threading
 from collections import deque
 from datetime import datetime, timedelta
@@ -330,6 +331,10 @@ class P115ArchiveService:
                 embedded = extract_embedded_passwords(task.file_name, task.output_path)
                 candidates = list(dict.fromkeys([*embedded, *password_book]))[:MAX_CLOUD_PASSWORD_ATTEMPTS]
                 base_output_cid = task.output_cid or "0"
+                # 已启动的任务保存的是目标子目录，重试仍从原父目录确认路径。
+                mkdir = session.query(P115OperationJournal).filter_by(task_id=task_id, op_type="mkdir").first()
+                if mkdir and mkdir.remote_ref == base_output_cid:
+                    base_output_cid = json.loads(mkdir.payload_json or "{}").get("base_cid") or base_output_cid
                 rel_parts = build_output_relative_parts(
                     task.file_name,
                     use_date_subdir=use_date_subdir,
@@ -390,7 +395,9 @@ class P115ArchiveService:
                             priority,
                             lambda client, pc=pickcode, oc=target_cid, pw=pwd: client.start_cloud_extract(pc, oc, pw),
                         )
-                        extract_id = str(res.get("extract_id") or pickcode)
+                        extract_id = str(res.get("extract_id") or "")
+                        if not extract_id:
+                            raise P115RemoteError("115 未返回解压任务 ID")
                         last_error = None
                         break
                     except P115RemoteError as exc:
@@ -424,10 +431,14 @@ class P115ArchiveService:
                     task.error_code = ""
                     task.error_message = ""
                     task.next_poll_at = self._now() + timedelta(seconds=RETRY_BACKOFF_SECONDS[0])
+                    # 相同压缩包重试会复用 push 句柄，每次启动都要成为最新记录。
+                    previous_id = session.query(func.max(P115OperationJournal.id)).filter_by(
+                        task_id=task_id, op_type="extract_start",
+                    ).scalar()
                     _record_journal(
                         session,
                         task_id=task_id,
-                        op_key=f"{identity}:extract:{extract_id}",
+                        op_key=f"{identity}:extract:after:{previous_id or 0}",
                         op_type="extract_start",
                         state="running",
                         remote_ref=extract_id,
@@ -584,6 +595,7 @@ class P115ArchiveService:
                     .first()
                 )
                 extract_id = journal.remote_ref if (journal and journal.remote_ref) else pickcode
+                journal_id = journal.id if journal else None
             try:
                 poll_res = self.gateway.execute(
                     P115Priority.P1ActiveTask,
@@ -593,9 +605,12 @@ class P115ArchiveService:
                 _notify("115 云解压风控暂停", f"轮询暂停：{exc}")
                 break
             except P115RemoteError as exc:
-                result = self._handle_cloud_retry_or_fail(tid, exc, retries)
-                failed += int(result["status"] == ExtractTaskStatus.FAILED.value)
-                continue
+                if exc.code == "990009" or "密码" in str(exc):
+                    poll_res = {"status": "need_password", "error_code": "990009", "error_message": str(exc)}
+                else:
+                    result = self._handle_cloud_retry_or_fail(tid, exc, retries)
+                    failed += int(result["status"] == ExtractTaskStatus.FAILED.value)
+                    continue
             except Exception as exc:
                 logger.exception("云解压轮询异常 | task_id={}", tid)
                 self._mark_cloud_failed(tid, str(exc))
@@ -607,6 +622,12 @@ class P115ArchiveService:
                 task = session.query(P115ExtractTask).filter(P115ExtractTask.id == tid).first()
                 if not task or task.status != ExtractTaskStatus.CLOUD_RUNNING.value:
                     continue
+                next_id = poll_res.get("next_extract_id")
+                if next_id and journal_id is not None:
+                    # 与 next_poll_at 一起提交，重启后直接查询目标目录解压进度。
+                    session.query(P115OperationJournal).filter_by(
+                        id=journal_id, task_id=tid, remote_ref=extract_id,
+                    ).update({"remote_ref": str(next_id)})
                 if status == "completed":
                     task.status = ExtractTaskStatus.COMPLETED.value
                     task.error_code = ""

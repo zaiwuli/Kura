@@ -144,18 +144,21 @@ export const fetchP115Tasks = (params?: {
 export const retryP115Task = (taskId: number, password?: string) =>
   request<{ ok: boolean; status: string }>({
     url: '/p115-extract/tasks/' + taskId + '/retry',
+    showErrorToast: false,
     method: 'post',
     data: password ? { password } : {},
   })
 export const cancelP115Task = (taskId: number) =>
   request<{ ok: boolean; status: string }>({
     url: '/p115-extract/tasks/' + taskId + '/cancel',
+    showErrorToast: false,
     method: 'post',
   })
 export const deleteP115Task = (taskId: number, ignore = true) =>
   request<{ deleted: boolean; ignored: boolean }>({
     url: '/p115-extract/tasks/' + taskId,
     method: 'delete',
+    showErrorToast: false,
     params: { ignore },
   })
 export const triggerP115Scan = (data?: {

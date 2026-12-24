@@ -8,13 +8,16 @@ interface ApiResponse<T> {
   data: T
 }
 
-export function request<T>(
-  config: AxiosRequestConfig
-): Promise<ApiResponse<T>> {
+export function request<T>({
+  showErrorToast = true,
+  ...config
+}: AxiosRequestConfig & {
+  showErrorToast?: boolean
+}): Promise<ApiResponse<T>> {
   return axios<ApiResponse<T>>(config).then((response) => {
     const body = response.data
 
-    if (body.code !== 0) {
+    if (showErrorToast && body.code !== 0) {
       toast.error(body.message)
     }
     return body

@@ -38,7 +38,7 @@ class P115RemoteError(RuntimeError):
 
 def _extract_error_code(resp: Any) -> str:
     if isinstance(resp, dict):
-        for key in ("errno", "errNo", "code", "state_code"):
+        for key in ("errno", "errNo", "code", "state_code", "error_code", "err_code"):
             val = resp.get(key)
             if val not in (None, "", 0, "0", False):
                 return str(val)
@@ -47,11 +47,35 @@ def _extract_error_code(resp: Any) -> str:
 
 def _extract_error_message(resp: Any, default: str = "115 接口返回失败") -> str:
     if isinstance(resp, dict):
-        for key in ("error", "message", "msg", "error_msg"):
+        for key in ("error", "message", "msg", "error_msg", "error_message", "err_msg"):
             val = resp.get(key)
             if val:
                 return str(val)
     return default
+
+
+def _needs_password(code: str, message: str) -> bool:
+    return code in ("990009", "need_password") or "密码" in message
+
+
+def _push_status(resp: dict[str, Any]) -> tuple[int, str, str]:
+    data = resp.get("data") if isinstance(resp.get("data"), dict) else {}
+    nested = data.get("extract_status")
+    info = nested if isinstance(nested, dict) else {}
+    code = _extract_error_code(info) or _extract_error_code(data) or _extract_error_code(resp)
+    message = (
+        _extract_error_message(info, "") or _extract_error_message(data, "") or _extract_error_message(resp, "")
+    )
+    raw = info.get("unzip_status", data.get("unzip_status"))
+    try:
+        status = int(raw or 0)
+    except (TypeError, ValueError):
+        status = -1
+    if status == 6 or _needs_password(code, message):
+        return 6, code or "990009", message or "需要解压密码"
+    if status not in (0, 1, 4):
+        message = message or f"115 云端解析压缩包失败(unzip_status={status})"
+    return status, code, message
 
 
 def _is_ok(resp: Any) -> bool:
@@ -166,6 +190,11 @@ class P115ClientAdapter:
         if not _is_ok(resp):
             err_code = _extract_error_code(resp)
             err_msg = _extract_error_message(resp)
+            if method_name in ("extract_push", "extract_push_progress") and isinstance(resp, dict):
+                status, code, message = _push_status(resp)
+                if status == 6 or (status not in (0, 1, 4) and not code):
+                    return resp  # 业务状态由启动和轮询入口分别处理。
+                err_code, err_msg = code, message or err_msg
             # 20130827：115 分页偏移或空结果兼容提示
             if err_code == "20130827":
                 return {"state": True, "data": [], "count": 0, "path": []}
@@ -382,30 +411,67 @@ class P115ClientAdapter:
         return moved
 
     def start_cloud_extract(self, pickcode: str, output_cid: str, password: str = "") -> dict[str, Any]:
-        """发起 115 云解压任务。"""
-        payload: dict[str, Any] = {
-            "pick_code": pickcode,
-            "to_pid": str(output_cid),
-            "extract_dir_id": str(output_cid),
-        }
+        """先解析压缩包。尚未就绪时只保存续跑所需的提取码和目标目录。"""
+        payload = {"pick_code": pickcode}
         if password:
             payload["secret"] = password
-        resp = self._call("extract_add_file", payload)
-        data = resp.get("data") if isinstance(resp.get("data"), dict) else resp
-        extract_id = str(data.get("extract_id") or data.get("id") or data.get("task_id") or pickcode)
-        return {"extract_id": extract_id, "raw": resp}
+        resp = self._call("extract_push", payload)
+        status, code, message = _push_status(resp)
+        if status == 6:
+            raise P115RemoteError("解压密码错误或需要密码", code="990009")
+        if status == 4:
+            return self._submit_extract_to_dir(pickcode, output_cid)
+        if status in (0, 1):
+            return {"extract_id": f"push:{pickcode}:{output_cid}", "phase": "push", "raw": resp}
+        raise P115RemoteError(message, code=code)
+
+    def _submit_extract_to_dir(self, pickcode: str, output_cid: str) -> dict[str, Any]:
+        # 由 SDK 枚举压缩包目录，补齐 paths 和 extract_file[] / extract_dir[]。
+        try:
+            resp = self._call("extract_file", pickcode, to_pid=output_cid)
+        except P115RemoteError as exc:
+            if exc.code == "990002":
+                raise P115RemoteError(f"{exc}，请检查压缩包内是否有可解压的文件", code=exc.code) from exc
+            raise
+        data = resp.get("data") if isinstance(resp.get("data"), dict) else {}
+        code = _extract_error_code(data) or _extract_error_code(resp)
+        message = _extract_error_message(data, "") or _extract_error_message(resp, "")
+        if _needs_password(code, message):
+            raise P115RemoteError("解压密码错误或需要密码", code="990009")
+        extract_id = str(data.get("extract_id") or "").strip()
+        if not extract_id:
+            raise P115RemoteError(message or "115 未返回解压任务 ID，请检查压缩包内是否有可解压的文件", code=code)
+        return {"extract_id": extract_id, "phase": "extract", "raw": resp}
 
     def poll_cloud_extract(self, extract_id: str) -> dict[str, Any]:
         """轮询云解压状态，标准化返回 `status` (`running` | `completed` | `need_password` | `failed`)。"""
+        if str(extract_id).startswith("push:"):
+            pickcode, _, output_cid = str(extract_id)[5:].partition(":")
+            if not pickcode or not output_cid or ":" in output_cid:
+                raise P115RemoteError("云解压解析任务标识无效", code="INVALID_PARAMS")
+            resp = self._call("extract_push_progress", {"pick_code": pickcode})
+            status, code, message = _push_status(resp)
+            if status not in (0, 1, 4):
+                return {
+                    "status": "need_password" if status == 6 else "failed",
+                    "percent": 0,
+                    "error_code": code,
+                    "error_message": message,
+                }
+            result = {"status": "running", "percent": 0, "error_code": "", "error_message": ""}
+            if status == 4:
+                result["next_extract_id"] = self._submit_extract_to_dir(pickcode, output_cid)["extract_id"]
+            return result
+
         resp = self._call("extract_progress", {"extract_id": extract_id})
         data = resp.get("data") if isinstance(resp.get("data"), dict) else resp
         percent = int(data.get("percent") or data.get("progress") or 0)
         state = str(data.get("extract_status") or data.get("status") or "").lower()
         err_code = _extract_error_code(data) or _extract_error_code(resp)
-        err_msg = _extract_error_message(data, default="")
+        err_msg = _extract_error_message(data, default="") or _extract_error_message(resp, "")
         if percent >= 100 or state in ("success", "completed", "done", "4"):
             return {"status": "completed", "percent": 100, "error_code": "", "error_message": ""}
-        if err_code in ("990009", "need_password") or "密码" in err_msg:
+        if _needs_password(err_code, err_msg):
             return {"status": "need_password", "percent": percent, "error_code": err_code or "990009", "error_message": err_msg or "需要解压密码"}
         if state in ("failed", "error", "2", "3"):
             return {"status": "failed", "percent": percent, "error_code": err_code, "error_message": err_msg or "云解压失败"}
