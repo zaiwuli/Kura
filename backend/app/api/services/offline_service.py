@@ -180,6 +180,11 @@ def _submit(normalized: dict) -> dict:
     return success(data, f'共解析 {total} 条，已提交 {submitted} 条，跳过重复 {duplicated} 条，失败 {failed} 条')
 
 
+def import_offline_links(text: str) -> dict:
+    """Import direct bot links through the existing parser and CD2 submit path."""
+    return _submit(_normalize_payload({"text": text}, []))
+
+
 def _submit_idempotent(normalized: dict, key: str | None, scope) -> dict:
     if key is None:
         return _submit(normalized)

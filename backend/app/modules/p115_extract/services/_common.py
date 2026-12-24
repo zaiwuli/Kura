@@ -113,9 +113,28 @@ def load_passwords(session: Session) -> list[str]:
     return result
 
 
-def notify(title: str, message: str) -> None:
+def readable_size(size: int | None) -> str:
+    value = max(0, int(size or 0))
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if value < 1024 or unit == "TB":
+            return f"{value:.2f} {unit}" if unit != "B" else f"{value} B"
+        value /= 1024
+
+
+def notify(title: str, message: str, *, event: str = "circuit_open", task=None,
+           error_code: str = "", error_message: str = "", archive_action: str = "") -> None:
+    labels = {"completed": "解压完成", "failed": "解压失败", "need_password": "需要密码", "circuit_open": "风控暂停"}
+    get = task.get if isinstance(task, dict) else lambda key, default=None: getattr(task, key, default)
+    payload = {
+        "extract_event": event, "extract_status_label": labels.get(event, event), "extract_title": title,
+        "extract_file_name": str(get("file_name", "") or ""), "extract_output_path": str(get("output_path", "") or ""),
+        "extract_size": readable_size(get("size_bytes", 0)),
+        "extract_error_code": error_code or str(get("error_code", "") or ""),
+        "extract_error_message": error_message or str(get("error_message", "") or ""),
+        "extract_archive_action": archive_action, "message": message,
+    }
     try:
-        pushManager.send(message=message, title=title)
+        pushManager.send_event("p115_extract", payload)
     except Exception as exc:
         logger.warning(f"115 云解压通知发送失败 | title={title}, error={exc}")
 

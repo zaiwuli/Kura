@@ -9,7 +9,14 @@ import {
 } from '@/components/ui/card.tsx'
 
 export type NotificationTemplateEventName =
-  'download' | 'movie_subscribe' | 'subscribe_completed' | 'cast_subscribe'
+  | 'download'
+  | 'movie_subscribe'
+  | 'subscribe_completed'
+  | 'cast_subscribe'
+  | 'p115_extract'
+
+export const p115ExtractTemplate =
+  '📦 115 云解压通知\n状态：{{ extract_status_label }}\n文件：{{ extract_file_name }}\n输出：{{ extract_output_path }}\n大小：{{ extract_size }}\n错误码：{{ extract_error_code }}\n错误：{{ extract_error_message }}\n归档操作：{{ extract_archive_action }}\n{{ message }}'
 
 export const downloadTemplate = `🚀 下载开始
 
@@ -237,6 +244,52 @@ type TemplateDocConfig = {
 }
 
 const DOCS: Record<NotificationTemplateEventName, TemplateDocConfig> = {
+  p115_extract: {
+    title: '115 云解压节点',
+    description: '云端解压完成、失败、需要密码或风控暂停时触发。',
+    groups: [
+      {
+        title: '事件字段',
+        fields: [
+          {
+            key: 'extract_event',
+            label: '状态代码',
+            description: 'completed、failed、need_password 或 circuit_open。',
+          },
+          {
+            key: 'extract_status_label / extract_title',
+            label: '状态与标题',
+            description: '状态中文名和通知标题。',
+          },
+          {
+            key: 'extract_file_name / extract_output_path',
+            label: '文件与输出目录',
+            description: '压缩文件名和云端输出路径。',
+          },
+          {
+            key: 'extract_size',
+            label: '文件大小',
+            description: '人类可读大小。',
+          },
+          {
+            key: 'extract_error_code / extract_error_message',
+            label: '错误信息',
+            description: '错误码和错误说明。',
+          },
+          {
+            key: 'extract_archive_action',
+            label: '归档操作',
+            description: '归档处理结果。',
+          },
+          {
+            key: 'message',
+            label: '纯文本兜底',
+            description: '用于默认通知消息。',
+          },
+        ],
+      },
+    ],
+  },
   download: {
     title: '下载开始节点',
     description:

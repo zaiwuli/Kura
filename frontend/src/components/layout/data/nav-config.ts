@@ -103,13 +103,38 @@ const simpleNavGroups: SidebarData['navGroups'] = [
 
 export function useSidebarData(): SidebarData {
   const routeNamingMode = useUIStore((state) => state.routeNamingMode)
+  const navigation = useUIStore((state) => state.navigation)
   const username = useAuthStore((state) => state.auth.username)
   const navGroups =
     routeNamingMode === 'simple' ? simpleNavGroups : fantasyNavGroups
+  const idFor = (item: SidebarData['navGroups'][number]['items'][number]) => {
+    if ('items' in item && item.items) return 'tasks'
+    const urls: Record<string, string> = {
+      '/': 'dashboard',
+      '/rank/movie': 'rank-overview',
+      '/download-log': 'download-log',
+      '/subscribes': 'subscribes',
+      '/subscribes/search': 'database-search',
+      '/articles': 'articles',
+      '/p115-extract': 'p115-extract',
+      '/sub-config': 'sub-config',
+      '/settings': 'settings',
+      '/tokens': 'tokens',
+      '/help-center': 'help-center',
+    }
+    return urls[String('url' in item ? item.url : '')]
+  }
+  const all = navGroups
+    .flatMap((group) => group.items)
+    .filter((item) => !navigation.hidden.includes(idFor(item)))
+  all.sort(
+    (a, b) =>
+      navigation.order.indexOf(idFor(a)) - navigation.order.indexOf(idFor(b))
+  )
   return {
     user: {
       name: username,
     },
-    navGroups,
+    navGroups: [{ ...navGroups[0], items: all }],
   }
 }

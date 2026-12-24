@@ -23,7 +23,7 @@ class PushManager:
     def _build_message(self, sender: BaseSender, data: dict | str, template_key: str = 'template',
                        event_name: str | None = None):
         if isinstance(data, dict):
-            template_text = sender.conf.get(template_key) or sender.conf.get('template') or ''
+            template_text = sender.conf.get(template_key) or (sender.conf.get('template') if template_key == 'template' or event_name == 'download' else '') or ''
             if template_text:
                 try:
                     message = SandboxedEnvironment().from_string(template_text).render(**data)
@@ -73,12 +73,13 @@ class PushManager:
                 logger.warning(f"跳过模板渲染失败的通知渠道 | sender={sender.name}, event={event_name}")
                 continue
             if sender.name == PusherEnum.WECHAT.value:
-                if event_name in ['download', 'movie_subscribe', 'subscribe_completed', 'cast_subscribe']:
+                if event_name in ['download', 'movie_subscribe', 'subscribe_completed', 'cast_subscribe', 'p115_extract']:
                     title_map = {
                         'download': '📥 新下载任务',
                         'movie_subscribe': '🔔 影片订阅成功',
                         'subscribe_completed': '✅ 订阅任务完成',
-                        'cast_subscribe': '🎭 演员订阅成功'
+                        'cast_subscribe': '🎭 演员订阅成功',
+                        'p115_extract': data.get('extract_title') or '📦 115 云解压通知'
                     }
 
                     title = title_map.get(event_name, '📢 新消息')

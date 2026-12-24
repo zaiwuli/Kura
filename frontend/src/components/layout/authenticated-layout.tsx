@@ -1,4 +1,8 @@
+import { useEffect } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Outlet } from '@tanstack/react-router'
+import { getConfig } from '@/api/config'
+import { useUIStore } from '@/stores/ui-store'
 import { getCookie } from '@/lib/cookies'
 import { cn } from '@/lib/utils'
 import { LayoutProvider, useLayout } from '@/context/layout-provider'
@@ -14,6 +18,14 @@ type AuthenticatedLayoutProps = {
 }
 
 function AuthenticatedLayoutContent({ children }: AuthenticatedLayoutProps) {
+  const setNavigation = useUIStore((state) => state.setNavigation)
+  const navigationQuery = useQuery({
+    queryKey: ['UI.navigation'],
+    queryFn: async () => (await getConfig('UI.navigation')).data,
+  })
+  useEffect(() => {
+    if (navigationQuery.data) setNavigation(navigationQuery.data)
+  }, [navigationQuery.data, setNavigation])
   const defaultOpen = getCookie('sidebar_state') !== 'false'
   const isMobile = useIsMobile()
   const { mobileNavigation } = useLayout()

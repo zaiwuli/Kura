@@ -210,7 +210,7 @@ def check_downloadclient_registration() -> list[str]:
             if name.startswith("_"):
                 continue
             stem = py_file.stem
-            if stem in ("base", "manager", "download_watch"):
+            if stem in ("base", "manager", "download_watch", "telegram_bot"):
                 continue
             # protobuf 文件
             if stem.endswith("_pb2") or stem.endswith("_pb2_grpc"):
@@ -258,7 +258,7 @@ def check_notification_registration() -> list[str]:
             if name.startswith("_"):
                 continue
             stem = py_file.stem
-            if stem in ("base", "manager"):
+            if stem in ("base", "manager", "telegram_bot"):
                 continue
             # WXBizMsgCrypt3 是企业微信加密库，不是推送器
             if stem.startswith("WXBizMsgCrypt"):

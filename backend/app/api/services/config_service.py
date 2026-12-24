@@ -13,9 +13,25 @@ from app.schemas.config import JsonPayload
 from app.schemas.response import success
 
 
+def normalize_navigation_config(payload):
+    payload = payload if isinstance(payload, dict) else {}
+    clean = lambda values: list(dict.fromkeys(item for item in values if isinstance(item, str))) if isinstance(values, list) else []
+    return {"order": clean(payload.get("order")), "hidden": [item for item in clean(payload.get("hidden")) if item != "settings"]}
+
+
+def normalize_navigation_config(payload):
+    payload = payload if isinstance(payload, dict) else {}
+    clean = lambda values: list(dict.fromkeys(item for item in values if isinstance(item, str))) if isinstance(values, list) else []
+    return {"order": clean(payload.get("order")), "hidden": [item for item in clean(payload.get("hidden")) if item != "settings"]}
+
+
 def save_option(json_payload: JsonPayload, db: Session):
     key = json_payload.key
     payload = json_payload.payload
+    if key == "UI.navigation":
+        payload = normalize_navigation_config(payload)
+    if key == "UI.navigation":
+        payload = normalize_navigation_config(payload)
     if key == SystemConfigEnum.SUBSCRIBE_PREFERENCE_CONFIG.value:
         payload = subscribe_preference_service.normalize_subscribe_preference_config(payload)
     config = db.query(Config).filter(Config.key == key).first()
@@ -31,6 +47,12 @@ def save_option(json_payload: JsonPayload, db: Session):
         downloadManager.reload(json_payload.key, payload)
     if json_payload.key in [item.value for item in PusherEnum]:
         pushManager.reload(json_payload.key, payload)
+        if json_payload.key == PusherEnum.TELEGRAM.value:
+            from app.modules.notification.telegram_bot import telegram_bot
+            telegram_bot.reload(payload)
+        if json_payload.key == PusherEnum.TELEGRAM.value:
+            from app.modules.notification.telegram_bot import telegram_bot
+            telegram_bot.reload(payload)
     if json_payload.key == SystemConfigEnum.SYSTEM_CONFIG.value:
         config_manager.reload(payload)
     if json_payload.key == StorageEnum.P115.value:
@@ -44,7 +66,13 @@ def get_option(key, db: Session):
         data = json.loads(str(config.content))
         if key == SystemConfigEnum.SUBSCRIBE_PREFERENCE_CONFIG.value:
             data = subscribe_preference_service.normalize_subscribe_preference_config(data)
+        if key == "UI.navigation":
+            data = normalize_navigation_config(data)
+        if key == "UI.navigation":
+            data = normalize_navigation_config(data)
         return success(data)
+    if key == "UI.navigation":
+        return success({"order": [], "hidden": []})
     return success()
 
 
@@ -56,6 +84,12 @@ def delete_option(key, db: Session):
         downloadManager.reload(key, {})
     if key in [item.value for item in PusherEnum]:
         pushManager.reload(key, {})
+        if key == PusherEnum.TELEGRAM.value:
+            from app.modules.notification.telegram_bot import telegram_bot
+            telegram_bot.reload({})
+        if key == PusherEnum.TELEGRAM.value:
+            from app.modules.notification.telegram_bot import telegram_bot
+            telegram_bot.reload({})
     if key == SystemConfigEnum.SYSTEM_CONFIG.value:
         config_manager.reload({})
     if key == StorageEnum.P115.value:

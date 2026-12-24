@@ -37,6 +37,7 @@ import {
   castSubscribeTemplate,
   downloadTemplate,
   movieSubscribeTemplate,
+  p115ExtractTemplate,
   subscribeCompletedTemplate,
 } from '@/features/settings/notifications/components/template-docs.tsx'
 
@@ -56,6 +57,9 @@ const schema = z.object({
   subscribe_completed_template: z.string(),
   cast_subscribe_enable: z.boolean(),
   cast_subscribe_template: z.string(),
+  p115_extract_enable: z.boolean(),
+  p115_extract_template: z.string(),
+  bot_commands_enable: z.boolean(),
 })
 
 type FormValues = z.infer<typeof schema>
@@ -78,6 +82,9 @@ const DEFAULT_VALUES: FormValues = {
   subscribe_completed_template: subscribeCompletedTemplate,
   cast_subscribe_enable: false,
   cast_subscribe_template: castSubscribeTemplate,
+  p115_extract_enable: true,
+  p115_extract_template: p115ExtractTemplate,
+  bot_commands_enable: false,
 }
 
 const DEFAULT_TEMPLATES = {
@@ -85,12 +92,14 @@ const DEFAULT_TEMPLATES = {
   movie_subscribe_template: movieSubscribeTemplate,
   subscribe_completed_template: subscribeCompletedTemplate,
   cast_subscribe_template: castSubscribeTemplate,
+  p115_extract_template: p115ExtractTemplate,
 } satisfies Pick<
   FormValues,
   | 'template'
   | 'movie_subscribe_template'
   | 'subscribe_completed_template'
   | 'cast_subscribe_template'
+  | 'p115_extract_template'
 >
 
 function TemplateHeader({
@@ -510,6 +519,79 @@ export function TelegramNotificationForm() {
             />
           </div>
 
+          <div className='space-y-3 rounded-lg border bg-card p-4'>
+            <FormField
+              control={form.control}
+              name='bot_commands_enable'
+              render={({ field }) => (
+                <FormItem className='flex items-center justify-between'>
+                  <FormLabel>启用 TG Bot 命令菜单与交互</FormLabel>
+                  <FormControl>
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
+                  </FormControl>
+                </FormItem>
+              )}
+            />
+            <p className='text-sm text-muted-foreground'>
+              允许名单中的 Chat ID 使用
+              /status、/tasks、/scan、/retry、/help，也可直接发送磁链或 ed2k
+              链接。
+            </p>
+          </div>
+          <div className='space-y-2'>
+            <TemplateHeader
+              title='115 云解压推送'
+              eventName='p115_extract'
+              active={activeTemplateDoc === 'p115_extract'}
+              onSelect={setActiveTemplateDoc}
+            />
+            <FormField
+              control={form.control}
+              name='p115_extract_enable'
+              render={({ field }) => (
+                <FormItem className='flex items-center justify-between'>
+                  <FormLabel>启用 115 云解压推送</FormLabel>
+                  <FormControl>
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
+                  </FormControl>
+                </FormItem>
+              )}
+            />
+            <FormField
+              name='p115_extract_template'
+              control={form.control}
+              render={({ field }) => (
+                <FormItem>
+                  <div className='mb-2 flex items-center justify-between'>
+                    <FormLabel>消息模板</FormLabel>
+                    <Button
+                      type='button'
+                      variant='outline'
+                      size='sm'
+                      onClick={() =>
+                        handleResetTemplate(
+                          'p115_extract_template',
+                          '115 云解压模板'
+                        )
+                      }
+                    >
+                      <RotateCcw className='h-4 w-4' />
+                      重置默认模板
+                    </Button>
+                  </div>
+                  <FormControl>
+                    <Textarea rows={8} {...field} />
+                  </FormControl>
+                </FormItem>
+              )}
+            />
+          </div>
           <Button type='submit'>
             <Save className='h-4 w-4' />
             保存配置

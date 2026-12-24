@@ -142,9 +142,10 @@ def apply_source_retention(
     if policy == "archive_move":
         target_cid = str(archive_cid or "0").strip()
         archive_date = now_fn().strftime("%Y-%m-%d")
-        if target_cid:
-            segments = [part for part in str(archive_path or "/").split("/") if part] + [archive_date]
-            target_cid = gw.execute(priority, lambda client: client.ensure_folder_path(target_cid, segments))
+        if target_cid in ("", "0") or target_cid:
+            segments = ([archive_date] if target_cid not in ("", "0") else
+                        [part for part in str(archive_path or "/").split("/") if part] + [archive_date])
+            target_cid = gw.execute(priority, lambda client: client.ensure_folder_path(target_cid or "0", segments))
         if not target_cid or target_cid == str(cid):
             with sp() as session:
                 _record_journal(

@@ -230,6 +230,12 @@ async def lifespan(app: FastAPI):
     _safe_call('load_system_config', load_system_config)
     _safe_call('load_downloader_manager', load_downloader_manager)
     _safe_call('load_pusher_manager', load_pusher_manager)
+    telegram_bot_module = _safe_import('app.modules.notification.telegram_bot')
+    if telegram_bot_module is not None:
+        _safe_call('reload_telegram_bot_from_config', telegram_bot_module.reload_from_config)
+    telegram_bot_module = _safe_import('app.modules.notification.telegram_bot')
+    if telegram_bot_module is not None:
+        _safe_call('reload_telegram_bot_from_config', telegram_bot_module.reload_from_config)
     _safe_call('load_p115_gateway', load_p115_gateway)
     poller = _safe_import('app.modules.p115_extract.services.extract_poller')
     if poller is not None:
@@ -246,6 +252,10 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         _safe_call('stop_download_watch', _stop_download_watch)
+        if telegram_bot_module is not None:
+            _safe_call('stop_telegram_bot', telegram_bot_module.telegram_bot.stop)
+        if telegram_bot_module is not None:
+            _safe_call('stop_telegram_bot', telegram_bot_module.telegram_bot.stop)
         if poller is not None:
             _safe_call('stop_extract_poller', poller.stop_extract_poller)
         if scheduler_module is not None:

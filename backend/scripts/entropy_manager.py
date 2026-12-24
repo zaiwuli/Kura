@@ -148,7 +148,7 @@ def detect_orphan_notifiers() -> list[str]:
             if name.startswith("_"):
                 continue
             stem = py_file.stem
-            if stem in ("base", "manager"):
+            if stem in ("base", "manager", "telegram_bot"):
                 continue
             if stem.startswith("WXBizMsgCrypt"):
                 continue

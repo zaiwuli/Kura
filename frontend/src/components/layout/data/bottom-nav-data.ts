@@ -211,10 +211,26 @@ const simpleMoreMenuItems = [
 
 export function useBottomNavData() {
   const routeNamingMode = useUIStore((state) => state.routeNamingMode)
-  return {
-    mainNavItems:
-      routeNamingMode === 'simple' ? simpleMainNavItems : fantasyMainNavItems,
-    moreMenuItems:
-      routeNamingMode === 'simple' ? simpleMoreMenuItems : fantasyMoreMenuItems,
-  }
+  const navigation = useUIStore((state) => state.navigation)
+  const defaults =
+    routeNamingMode === 'simple' ? simpleMainNavItems : fantasyMainNavItems
+  const groups =
+    routeNamingMode === 'simple' ? simpleMoreMenuItems : fantasyMoreMenuItems
+  const all = [...defaults, ...groups.flatMap((group) => group.items)].filter(
+    (item) => item.id !== 'tasks-log' && !navigation.hidden.includes(item.id)
+  )
+  all.sort(
+    (a, b) => navigation.order.indexOf(a.id) - navigation.order.indexOf(b.id)
+  )
+  const mainNavItems = all.slice(0, 4)
+  const mainIds = new Set(mainNavItems.map((item) => item.id))
+  const moreMenuItems = groups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter(
+        (item) => !mainIds.has(item.id) && !navigation.hidden.includes(item.id)
+      ),
+    }))
+    .filter((group) => group.items.length)
+  return { mainNavItems, moreMenuItems }
 }

@@ -423,7 +423,7 @@ class P115ArchiveService:
                         task.status = ExtractTaskStatus.NEED_PASSWORD.value
                         task.error_code = last_error.code
                         task.error_message = "解压密码未命中（已尝试前 3 个候选密码），请补充密码后重试"
-                        _notify("115 云解压需人工确认", f"任务「{task.file_name}」需要补充解压密码。")
+                        _notify("115 云解压需人工确认", f"任务「{task.file_name}」需要补充解压密码。", event="need_password", task=task)
                         return {"status": task.status, "message": task.error_message}
 
                     task.output_cid = target_cid
@@ -453,7 +453,7 @@ class P115ArchiveService:
                         task.status = ExtractTaskStatus.CLOUD_RETRY_WAIT.value
                         task.error_message = str(exc)
                         task.next_poll_at = self._now() + timedelta(seconds=RETRY_BACKOFF_SECONDS[-1])
-                _notify("115 云解压风控暂停", f"任务暂停：{exc}")
+                _notify("115 云解压风控暂停", f"任务暂停：{exc}", event="circuit_open", error_message=str(exc))
                 return {"status": ExtractTaskStatus.CLOUD_RETRY_WAIT.value, "message": str(exc)}
             except P115RemoteError as exc:
                 return self._handle_cloud_retry_or_fail(task_id, exc, cloud_retries)
@@ -493,15 +493,17 @@ class P115ArchiveService:
             settings = _read_config_json(session, SETTINGS_CONFIG_KEY, default={}) or {}
         if settings.get("failure_policy") == "move_to_failed" and fid:
             failed = storage.get("default_failed_dir") or {}
-            parent = str(failed.get("cid") or "0")
+            parent = str(failed.get("cid") or "0").strip() or "0"
             folder = str(failed.get("path") or "/").strip("/")
             stem = file_name.rsplit(".", 1)[0]
-            parts = [part for part in folder.split("/") if part] + [stem]
+            parts = ([stem] if parent not in ("", "0") else
+                     [part for part in folder.split("/") if part] + [stem] if folder else [])
             try:
-                target_cid = self.gateway.execute(P115Priority.P1ActiveTask,
-                    lambda client: client.ensure_folder_path(parent, parts))
-                self.gateway.execute(P115Priority.P1ActiveTask,
-                    lambda client: client.move_files([fid], target_cid))
+                target_cid = (self.gateway.execute(P115Priority.P1ActiveTask,
+                    lambda client: client.ensure_folder_path(parent, parts)) if parts else "")
+                if target_cid:
+                    self.gateway.execute(P115Priority.P1ActiveTask,
+                        lambda client: client.move_files([fid], target_cid))
             except Exception as exc:
                 logger.warning("云解压失败原包移动失败 | task_id={} error={}", task_id, exc)
         with self._session_provider() as session:
@@ -511,6 +513,12 @@ class P115ArchiveService:
                 task.error_code = error_code
                 task.error_message = message
                 task.next_poll_at = None
+                failed_task = task
+            else:
+                failed_task = None
+        if failed_task is not None:
+            _notify("115 云解压失败", f"任务「{file_name}」解压失败：{message}", event="failed", task=failed_task,
+                    error_code=error_code, error_message=message)
 
     def _post_process_cloud(self, *, task_id: int, identity: str, file_name: str, fid: str,
                             cid: str, size_bytes: int, sha1: str, output_cid: str,
@@ -602,7 +610,7 @@ class P115ArchiveService:
                     lambda client, eid=extract_id: client.poll_cloud_extract(eid),
                 )
             except (P115CircuitOpenError, P115BudgetExceededError) as exc:
-                _notify("115 云解压风控暂停", f"轮询暂停：{exc}")
+                _notify("115 云解压风控暂停", f"轮询暂停：{exc}", event="circuit_open", error_message=str(exc))
                 break
             except P115RemoteError as exc:
                 if exc.code == "990009" or "密码" in str(exc):
@@ -653,7 +661,7 @@ class P115ArchiveService:
                     task.error_code = str(poll_res.get("error_code") or "990009")
                     task.error_message = str(poll_res.get("error_message") or "需要解压密码")
                     task.next_poll_at = None
-                    _notify("115 云解压需密码", f"任务「{file_name}」需要解压密码，请在解印阁补充后重试。")
+                    _notify("115 云解压需密码", f"任务「{file_name}」需要解压密码，请在解印阁补充后重试。", event="need_password", task=task)
                 elif status == "failed":
                     err_code = str(poll_res.get("error_code") or "")
                     err_msg = str(poll_res.get("error_message") or "云解压失败")
@@ -690,6 +698,7 @@ class P115ArchiveService:
                 _notify(
                     "115 云解压完成",
                     f"任务「{c_name}」已解压至：{c_out_path}",
+                    event="completed", task={"file_name": c_name, "output_path": c_out_path, "size_bytes": c_size},
                 )
 
         # 轮询可能刚释放名额，也可能仍有未到轮询时间的任务占用名额。

@@ -183,7 +183,7 @@ class ArchiveMoveTests(unittest.TestCase):
                 archive_cid="archive-cid", archive_path="/archives", session_provider=scope,
                 now_fn=lambda: __import__("datetime").datetime(2026, 12, 23),
             )
-        self.assertEqual(gw.client.created, [("archive-cid", ["archives", "2026-12-23"])])
+        self.assertEqual(gw.client.created, [("archive-cid", ["2026-12-23"])])
         self.assertEqual(gw.client.moved, [(["part1", "part2"], "date-cid")])
         self.assertEqual(result["action"], "archived")
 
