@@ -65,6 +65,7 @@ class PushManager:
         for sender in self.senders:
             if not sender.conf.get('enable'):
                 continue
+            # Missing event switches remain enabled for existing configurations.
             if enable_key in sender.conf and not sender.conf.get(enable_key):
                 continue
             try:
@@ -73,9 +74,10 @@ class PushManager:
                 logger.warning(f"跳过模板渲染失败的通知渠道 | sender={sender.name}, event={event_name}")
                 continue
             if sender.name == PusherEnum.WECHAT.value:
-                if event_name in ['download', 'movie_subscribe', 'subscribe_completed', 'cast_subscribe', 'p115_extract']:
+                if event_name in ['download', 'manual_download', 'movie_subscribe', 'subscribe_completed', 'cast_subscribe', 'p115_extract']:
                     title_map = {
                         'download': '📥 新下载任务',
+                        'manual_download': '📥 手动链接下载',
                         'movie_subscribe': '🔔 影片订阅成功',
                         'subscribe_completed': '✅ 订阅任务完成',
                         'cast_subscribe': '🎭 演员订阅成功',

@@ -10,10 +10,18 @@ import {
 
 export type NotificationTemplateEventName =
   | 'download'
+  | 'manual_download'
   | 'movie_subscribe'
   | 'subscribe_completed'
   | 'cast_subscribe'
   | 'p115_extract'
+
+export const manualDownloadTemplate = `📥 手动链接下载已提交
+名称 {{ manual_link_name }}
+下载器 {{ download_client }}
+保存路径 {{ download_save_path }}
+自动云解压 {{ auto_extract_enabled }}
+链接 {{ manual_link_preview or manual_link }}`
 
 export const p115ExtractTemplate =
   '📦 115 云解压通知\n状态：{{ extract_status_label }}\n文件：{{ extract_file_name }}\n输出：{{ extract_output_path }}\n大小：{{ extract_size }}\n错误码：{{ extract_error_code }}\n错误：{{ extract_error_message }}\n归档操作：{{ extract_archive_action }}\n{{ message }}'
@@ -244,6 +252,56 @@ type TemplateDocConfig = {
 }
 
 const DOCS: Record<NotificationTemplateEventName, TemplateDocConfig> = {
+  manual_download: {
+    title: '手动链接下载节点',
+    description:
+      '网页手动输入链接、iOS 快捷指令离线导入或 TG Bot 直发链接成功提交后触发。使用 manual_download_enable 独立开关，通过 manual_download_template 自定义模板。',
+    groups: [
+      {
+        title: '事件字段',
+        fields: [
+          {
+            key: 'manual_link_name',
+            label: '链接名称',
+            description:
+              'ED2K 文件名或 magnet 的 dn 名称，经过 URL 解码。无名称时取链接前 80 字符。',
+          },
+          {
+            key: 'manual_link',
+            label: '完整链接',
+            description: '本次提交的原始下载链接，保留完整内容。',
+          },
+          {
+            key: 'manual_link_preview',
+            label: '链接预览',
+            description:
+              '链接前 160 字符，超出部分使用省略号。默认模板使用预览，完整链接可通过 manual_link 获取。',
+          },
+          {
+            key: 'download_client',
+            label: '下载器',
+            description: '实际执行下载的客户端名称，如 clouddrive。',
+          },
+          {
+            key: 'download_save_path',
+            label: '保存路径',
+            description: '自动选择规则或目录后实际使用的保存路径。',
+          },
+          {
+            key: 'auto_extract_enabled',
+            label: '自动云解压',
+            description:
+              '根据显式选项、目录规则及默认设置得到的生效状态，值为 是或否。',
+          },
+          {
+            key: 'message',
+            label: '纯文本兜底',
+            description: '预先拼装的通知文案，未配置事件模板时使用。',
+          },
+        ],
+      },
+    ],
+  },
   p115_extract: {
     title: '115 云解压节点',
     description: '云端解压完成、失败、需要密码或风控暂停时触发。',

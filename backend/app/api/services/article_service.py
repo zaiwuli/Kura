@@ -5,7 +5,7 @@ import tempfile
 import threading
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError, as_completed
 from typing import Dict, List
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, unquote
 from sqlalchemy import func, exists, or_, select
 from sqlalchemy.orm import Session
 from starlette.responses import StreamingResponse
@@ -21,7 +21,7 @@ from app.enums import DownloadClientEnum, SubscribeStatus
 from app.models import Config, DownloadLog, Rule, Filter, Movie, Subscribe
 from app.models.article import Article
 from app.utils.db_lock import acquire_subscribe_write_lock
-from app.modules.downloadclient.download_watch import register_watch, is_save_path_auto_extract, parse_auto_extract
+from app.modules.downloadclient.download_watch import register_watch, is_auto_extract_enabled, is_save_path_auto_extract, parse_auto_extract
 from app.modules.downloadclient.manager import downloadManager
 from app.modules.notification.manager import pushManager
 from app.schemas.article import ArticleQuery
@@ -553,6 +553,29 @@ def download_magnet(article: Article, downloader, save_path, auto_extract: bool 
     return False, error_msg
 
 
+def _build_manual_download_event(link: str, downloader: str, save_path: str, auto_extract: bool | None) -> dict:
+    name = ''
+    ed2k = re.match(r'ed2k://\|file\|([^|]+)\|', link, re.I)
+    if ed2k:
+        name = unquote(ed2k.group(1)).strip()
+    elif link.lower().startswith('magnet:'):
+        name = parse_qs(link.partition('?')[2]).get('dn', [''])[0].strip()
+    name = name or link[:80]
+    extract_label = '是' if is_auto_extract_enabled(downloader, manual=True, auto_extract=auto_extract) else '否'
+    return {
+        'manual_link': link,
+        'manual_link_preview': link[:160] + ('…' if len(link) > 160 else ''),
+        'manual_link_name': name,
+        'download_client': downloader,
+        'download_save_path': save_path,
+        'auto_extract_enabled': extract_label,
+        'message': (
+            f'📥 手动链接下载已提交\n名称：{name}\n下载器：{downloader}'
+            f'\n保存路径：{save_path}\n自动云解压：{extract_label}'
+        ),
+    }
+
+
 def download_link(magnet: str, downloader: str, save_path: str, auto_extract: bool | None = None):
     """Download a manual link using an explicit or inferred downloader and path."""
     magnet = (magnet or '').strip()
@@ -628,6 +651,10 @@ def download_link(magnet: str, downloader: str, save_path: str, auto_extract: bo
     else:
         effective = parse_auto_extract(auto_extract)
     register_watch(magnet, save_path, downloader, article_id=None, manual=True, auto_extract=effective)
+    try:
+        pushManager.send_event('manual_download', _build_manual_download_event(magnet, downloader, save_path, effective))
+    except Exception:
+        logger.exception('手动链接下载通知失败')
     return success(
         data={'save_path': save_path, 'downloader': downloader, 'auto_extract': effective},
         message=f'成功创建下载任务（保存至 {save_path}）',

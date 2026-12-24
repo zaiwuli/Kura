@@ -29,6 +29,7 @@ import {
   type NotificationTemplateEventName,
   castSubscribeTemplate,
   downloadTemplate,
+  manualDownloadTemplate,
   movieSubscribeTemplate,
   p115ExtractTemplate,
   subscribeCompletedTemplate,
@@ -37,6 +38,8 @@ import {
 const schema = z.object({
   enable: z.boolean(),
   download_enable: z.boolean(),
+  manual_download_enable: z.boolean(),
+  manual_download_template: z.string(),
   push_image: z.boolean(),
   corp_id: z.string(),
   corp_secret: z.string(),
@@ -63,6 +66,8 @@ const CONFIG_KEY = 'Notification.wechat'
 const DEFAULT_VALUES: FormValues = {
   enable: false,
   download_enable: true,
+  manual_download_enable: true,
+  manual_download_template: manualDownloadTemplate,
   push_image: false,
   corp_id: '',
   corp_secret: '',
@@ -83,6 +88,7 @@ const DEFAULT_VALUES: FormValues = {
 }
 
 const DEFAULT_TEMPLATES = {
+  manual_download_template: manualDownloadTemplate,
   template: downloadTemplate,
   movie_subscribe_template: movieSubscribeTemplate,
   subscribe_completed_template: subscribeCompletedTemplate,
@@ -91,6 +97,7 @@ const DEFAULT_TEMPLATES = {
 } satisfies Pick<
   FormValues,
   | 'template'
+  | 'manual_download_template'
   | 'movie_subscribe_template'
   | 'subscribe_completed_template'
   | 'cast_subscribe_template'
@@ -523,6 +530,59 @@ export function WechatNotificationForm() {
               )}
             />
           </div>
+
+          <div className='space-y-2'>
+            <TemplateHeader
+              title='手动链接下载推送'
+              eventName='manual_download'
+              active={activeTemplateDoc === 'manual_download'}
+              onSelect={setActiveTemplateDoc}
+            />
+            <FormField
+              control={form.control}
+              name='manual_download_enable'
+              render={({ field }) => (
+                <FormItem className='flex items-center justify-between'>
+                  <FormLabel>启用手动链接下载推送</FormLabel>
+                  <FormControl>
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
+                  </FormControl>
+                </FormItem>
+              )}
+            />
+            <FormField
+              name='manual_download_template'
+              control={form.control}
+              render={({ field }) => (
+                <FormItem>
+                  <div className='mb-2 flex items-center justify-between'>
+                    <FormLabel>消息模板</FormLabel>
+                    <Button
+                      type='button'
+                      variant='outline'
+                      size='sm'
+                      onClick={() =>
+                        handleResetTemplate(
+                          'manual_download_template',
+                          '手动链接下载模板'
+                        )
+                      }
+                    >
+                      <RotateCcw className='h-4 w-4' />
+                      重置默认模板
+                    </Button>
+                  </div>
+                  <FormControl>
+                    <Textarea rows={8} {...field} />
+                  </FormControl>
+                </FormItem>
+              )}
+            />
+          </div>
+          <Separator />
 
           <div className='space-y-2'>
             <TemplateHeader

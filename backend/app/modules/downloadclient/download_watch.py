@@ -146,14 +146,20 @@ def _read_cd2_config() -> dict:
     return {}
 
 
+def is_auto_extract_enabled(downloader: str, *, settings=None, manual=False, auto_extract: bool | None = None) -> bool:
+    """Resolve the same explicit override and default settings used by watch registration."""
+    if auto_extract is not None:
+        return parse_auto_extract(auto_extract)
+    cfg = _read_settings() if settings is None else settings
+    cfg = cfg if isinstance(cfg, dict) else {}
+    return should_watch(downloader, cfg) and (not manual or bool(cfg.get("manual_link_auto_extract", True)))
+
+
 def register_watch(link, save_path, downloader, article_id=None, *, settings=None, manual=False, auto_extract: bool | None = None) -> bool:
     """下载成功后登记一条 watch；非 CD2/未命中 auto_extract_downloader 列表则跳过。"""
     if not link or not save_path:
         return False
-    cfg = _read_settings() if settings is None else settings
-    if auto_extract is False or (auto_extract is None and not should_watch(downloader, cfg)):
-        return False
-    if manual and auto_extract is None and not bool(cfg.get("manual_link_auto_extract", True)):
+    if not is_auto_extract_enabled(downloader, settings=settings, manual=manual, auto_extract=auto_extract):
         return False
     try:
         with session_scope() as db:
