@@ -12,6 +12,7 @@ import {
 import { toast } from 'sonner'
 import { downloadData, uploadArticle } from '@/api/article.ts'
 import { useUIStore } from '@/stores/ui-store'
+import { useLayout } from '@/context/layout-provider'
 import { useIsMobile } from '@/hooks/use-mobile.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { Switch } from '@/components/ui/switch'
@@ -30,6 +31,7 @@ import { ManualLinkDialog } from '@/features/articles/components/manual-link-dia
 
 export function Articles() {
   const isMobile = useIsMobile()
+  const { mobileNavigation } = useLayout()
   const [view, setView] = useState<'grid' | 'list'>('grid')
   const [manualLinkOpen, setManualLinkOpen] = useState(false)
   const [importing, setImporting] = useState(false)
@@ -165,7 +167,7 @@ export function Articles() {
       </Main>
       {isMobile && (
         <Button
-          className='fixed right-5 bottom-[calc(1.5rem+env(safe-area-inset-bottom))] z-40 h-12 rounded-full px-4 shadow-lg'
+          className={`fixed right-4 z-40 h-12 rounded-full px-4 shadow-lg ${mobileNavigation === 'bottom-nav' ? 'bottom-[calc(88px+env(safe-area-inset-bottom))]' : 'bottom-[calc(1.5rem+env(safe-area-inset-bottom))]'}`}
           onClick={() => setManualLinkOpen(true)}
         >
           <Link2 className='me-2 h-4 w-4' />

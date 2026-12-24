@@ -3,7 +3,7 @@ import { SlidersHorizontal } from 'lucide-react'
 import { cn } from '@/lib/utils.ts'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { Dialog, DialogContent, DialogOverlay } from '@/components/ui/dialog'
+import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
 interface ListOption {
@@ -22,13 +22,6 @@ interface Period {
   id: string
   label: string
   icon: string
-}
-
-export type LibraryFilterValue = 'all' | 'in' | 'out'
-
-interface LibraryOption {
-  label: string
-  value: LibraryFilterValue
 }
 
 // eslint-disable-next-line react-refresh/only-export-components -- 站点常量与筛选组件同文件导出，供选择器复用
@@ -60,18 +53,11 @@ const PERIODS: Period[] = [
   { id: 'monthly', label: '月榜', icon: '月' },
 ]
 
-const LIBRARY_FILTERS: LibraryOption[] = [
-  { label: '全部', value: 'all' },
-  { label: '已入库', value: 'in' },
-  { label: '未入库', value: 'out' },
-]
-
 export interface FilterValue {
   key: string
   site: SiteOption
   list: ListOption
   period: Period | null
-  libraryFilter: LibraryFilterValue
 }
 
 interface FilterComponentProps {
@@ -94,20 +80,16 @@ interface SitePanelProps {
   site: SiteOption
   selectedList: ListOption
   selectedPeriod: Period | null
-  selectedLibraryFilter: LibraryFilterValue
   onListChange: (list: ListOption) => void
   onPeriodChange: (period: Period) => void
-  onLibraryFilterChange: (value: LibraryFilterValue) => void
 }
 
 function SitePanel({
   site,
   selectedList,
   selectedPeriod,
-  selectedLibraryFilter,
   onListChange,
   onPeriodChange,
-  onLibraryFilterChange,
 }: SitePanelProps) {
   return (
     <div className='space-y-5'>
@@ -159,27 +141,6 @@ function SitePanel({
           </div>
         </div>
       )}
-
-      <div className='space-y-2'>
-        <p className='text-xs tracking-widest text-muted-foreground uppercase'>
-          入库状态
-        </p>
-        <div className='flex gap-2'>
-          {LIBRARY_FILTERS.map((option) => (
-            <Button
-              key={option.value}
-              size='sm'
-              variant={
-                selectedLibraryFilter === option.value ? 'default' : 'outline'
-              }
-              onClick={() => onLibraryFilterChange(option.value)}
-              className='h-9 flex-1 gap-1.5 text-xs'
-            >
-              {option.label}
-            </Button>
-          ))}
-        </div>
-      </div>
     </div>
   )
 }
@@ -188,11 +149,9 @@ interface FilterContentProps {
   selectedSite: SiteOption
   selectedList: ListOption
   selectedPeriod: Period | null
-  selectedLibraryFilter: LibraryFilterValue
   onSiteChange: (siteId: string) => void
   onListChange: (list: ListOption) => void
   onPeriodChange: (period: Period) => void
-  onLibraryFilterChange: (value: LibraryFilterValue) => void
   showSiteTabs: boolean
 }
 
@@ -200,11 +159,9 @@ function FilterContent({
   selectedSite,
   selectedList,
   selectedPeriod,
-  selectedLibraryFilter,
   onSiteChange,
   onListChange,
   onPeriodChange,
-  onLibraryFilterChange,
   showSiteTabs,
 }: FilterContentProps) {
   if (!showSiteTabs) {
@@ -213,10 +170,8 @@ function FilterContent({
         site={selectedSite}
         selectedList={selectedList}
         selectedPeriod={selectedPeriod}
-        selectedLibraryFilter={selectedLibraryFilter}
         onListChange={onListChange}
         onPeriodChange={onPeriodChange}
-        onLibraryFilterChange={onLibraryFilterChange}
       />
     )
   }
@@ -237,10 +192,8 @@ function FilterContent({
             site={site}
             selectedList={selectedList}
             selectedPeriod={selectedPeriod}
-            selectedLibraryFilter={selectedLibraryFilter}
             onListChange={onListChange}
             onPeriodChange={onPeriodChange}
-            onLibraryFilterChange={onLibraryFilterChange}
           />
         </TabsContent>
       ))}
@@ -270,8 +223,6 @@ export function RankFilter({
   const [selectedPeriod, setSelectedPeriod] = useState<Period | null>(
     initialSite.hasPeriod ? PERIODS[0] : null
   )
-  const [selectedLibraryFilter, setSelectedLibraryFilter] =
-    useState<LibraryFilterValue>('all')
   const [dialogOpen, setDialogOpen] = useState(false)
 
   useEffect(() => {
@@ -281,14 +232,12 @@ export function RankFilter({
     setSelectedSite(site)
     setSelectedList(site.lists[0])
     setSelectedPeriod(site.hasPeriod ? PERIODS[0] : null)
-    setSelectedLibraryFilter('all')
     /* eslint-enable react-hooks/set-state-in-effect */
     onApply({
       key: buildKey(site, site.lists[0], site.hasPeriod ? PERIODS[0] : null),
       site,
       list: site.lists[0],
       period: site.hasPeriod ? PERIODS[0] : null,
-      libraryFilter: 'all',
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [defaultSiteId])
@@ -296,15 +245,13 @@ export function RankFilter({
   const emit = (
     site: SiteOption,
     list: ListOption,
-    period: Period | null,
-    libraryFilter: LibraryFilterValue
+    period: Period | null
   ): void => {
     onApply({
       key: buildKey(site, list, period),
       site,
       list,
       period,
-      libraryFilter,
     })
   }
 
@@ -316,33 +263,26 @@ export function RankFilter({
     setSelectedSite(site)
     setSelectedList(list)
     setSelectedPeriod(period)
-    emit(site, list, period, selectedLibraryFilter)
+    emit(site, list, period)
   }
 
   const handleListChange = (list: ListOption): void => {
     setSelectedList(list)
-    emit(selectedSite, list, selectedPeriod, selectedLibraryFilter)
+    emit(selectedSite, list, selectedPeriod)
   }
 
   const handlePeriodChange = (period: Period): void => {
     setSelectedPeriod(period)
-    emit(selectedSite, selectedList, period, selectedLibraryFilter)
-  }
-
-  const handleLibraryFilterChange = (value: LibraryFilterValue): void => {
-    setSelectedLibraryFilter(value)
-    emit(selectedSite, selectedList, selectedPeriod, value)
+    emit(selectedSite, selectedList, period)
   }
 
   const contentProps: FilterContentProps = {
     selectedSite,
     selectedList,
     selectedPeriod,
-    selectedLibraryFilter,
     onSiteChange: handleSiteChange,
     onListChange: handleListChange,
     onPeriodChange: handlePeriodChange,
-    onLibraryFilterChange: handleLibraryFilterChange,
     showSiteTabs,
   }
 
@@ -358,8 +298,7 @@ export function RankFilter({
         </Button>
 
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-          <DialogOverlay className='bg-background/20 backdrop-blur-lg' />
-          <DialogContent className='max-w-sm bg-background/40 backdrop-blur-lg'>
+          <DialogContent className='max-w-sm'>
             <FilterContent {...contentProps} />
           </DialogContent>
         </Dialog>

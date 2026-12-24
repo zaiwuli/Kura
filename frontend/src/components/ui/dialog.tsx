@@ -37,7 +37,7 @@ function DialogOverlay({
     <DialogPrimitive.Overlay
       data-slot='dialog-overlay'
       className={cn(
-        'fixed inset-0 z-50 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0',
+        'fixed inset-0 z-50 bg-black/45 backdrop-blur-sm data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0',
         className
       )}
       {...props}
@@ -63,7 +63,7 @@ function DialogContent({
           'pointer-events-none fixed inset-0 z-50 flex items-center justify-center',
           fullScreen
             ? 'p-0'
-            : 'px-2 pt-[calc(env(safe-area-inset-top,0px)+4.5rem)] pb-[calc(var(--mobile-bottom-nav-offset,0px)+0.75rem)] sm:px-4 sm:py-4'
+            : 'px-2 pt-[calc(env(safe-area-inset-top,0px)+1rem)] pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] sm:px-4 sm:py-4'
         )}
       >
         <DialogPrimitive.Content

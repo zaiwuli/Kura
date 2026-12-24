@@ -7,6 +7,7 @@ should_watch / next_backoff）可独立单测；守护线程仅做编排。
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 from datetime import datetime, timezone
@@ -43,6 +44,41 @@ def normalize_downloader_key(downloader: str) -> str:
     if not key:
         return ""
     return key if key.startswith("Downloader.") else f"Downloader.{key}"
+
+
+def is_save_path_auto_extract(save_path: str, downloader: str, downloader_cfg: dict | None = None) -> bool:
+    """Return whether a configured save-path rule enables automatic extraction."""
+    if downloader_cfg is None:
+        key = normalize_downloader_key(downloader)
+        try:
+            with session_scope() as db:
+                row = db.query(Config).filter(Config.key == key).first()
+                downloader_cfg = json.loads(row.content) if row and row.content else {}
+        except Exception:
+            downloader_cfg = {}
+    if not isinstance(downloader_cfg, dict):
+        return False
+    actual = str(save_path or "").split(",", 1)[0].rstrip("/")
+    if not actual:
+        return False
+    for entry in downloader_cfg.get("save_paths") or []:
+        if not isinstance(entry, dict) or not entry.get("auto_extract"):
+            continue
+        pattern = str(entry.get("path") or "").split(",", 1)[0].rstrip("/")
+        if not pattern:
+            continue
+        if not re.search(r"\{(?:section|category|publish_date|current_date)\}", pattern):
+            if actual == pattern or actual.startswith(pattern + "/"):
+                return True
+            continue
+        # Match the literal template, then a prefix regex whose placeholders consume one path component.
+        if actual == pattern or actual.startswith(pattern.rstrip("/") + "/"):
+            return True
+        expression = re.escape(pattern)
+        expression = re.sub(r"\\\{(?:section|category|publish_date|current_date)\\\}", r"[^/]+", expression)
+        if re.match(r"^" + expression.rstrip("/") + r"(?:/|$)", actual):
+            return True
+    return False
 
 
 def is_offline_finished(file) -> bool:

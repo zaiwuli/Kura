@@ -10,7 +10,6 @@ export interface Filter {
   mosaic?: string[]
   min_size?: number
   max_size?: number
-  skip_in_library_check: boolean
   enable_pre_download: boolean
   is_default: boolean
 }

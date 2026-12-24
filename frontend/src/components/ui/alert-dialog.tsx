@@ -47,12 +47,12 @@ function AlertDialogContent({
 }: React.ComponentProps<typeof AlertDialogPrimitive.Content>) {
   return (
     <AlertDialogPortal>
-      <AlertDialogOverlay className='bg-background/20 backdrop-blur-lg' />
-      <div className='pointer-events-none fixed inset-0 z-50 flex items-center justify-center px-2 pt-[calc(env(safe-area-inset-top,0px)+4.5rem)] pb-[calc(var(--mobile-bottom-nav-offset,0px)+0.75rem)] sm:px-4 sm:py-4'>
+      <AlertDialogOverlay className='bg-black/45 backdrop-blur-sm' />
+      <div className='pointer-events-none fixed inset-0 z-50 flex items-center justify-center px-2 pt-[calc(env(safe-area-inset-top,0px)+1rem)] pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] sm:px-4 sm:py-4'>
         <AlertDialogPrimitive.Content
           data-slot='alert-dialog-content'
           className={cn(
-            'pointer-events-auto relative grid max-h-full w-full gap-4 overflow-y-auto overscroll-contain rounded-lg border bg-background/40 p-4 shadow-lg backdrop-blur-lg duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:zoom-out-95 sm:max-h-[min(85dvh,calc(100dvh-4rem))] sm:max-w-lg sm:p-6',
+            'pointer-events-auto relative grid max-h-full w-full gap-4 overflow-y-auto overscroll-contain rounded-lg border bg-background/95 p-4 shadow-lg backdrop-blur-lg duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:zoom-out-95 sm:max-h-[min(85dvh,calc(100dvh-4rem))] sm:max-w-lg sm:p-6',
             className
           )}
           {...props}

@@ -23,7 +23,6 @@ export const downloadTemplate = `🚀 下载开始
 📁 保存路径: {{ download_save_path }}
 🔗 详情页: {{ article_detail_url }}
 🎞️ 番号: {{ article_match_number }}
-📚 在库: {{ article_in_library }}
 🧲 磁链: {{ article_magnet }}`
 
 export const movieSubscribeTemplate = `🎬 影片订阅
@@ -83,7 +82,7 @@ const FILTER_RULE_FIELDS: TemplateDocField[] = [
     description: '过滤器限制的最小和最大体积。',
   },
   {
-    key: 'filter_skip_in_library_check / filter_enable_pre_download / filter_is_default',
+    key: 'filter_enable_pre_download / filter_is_default',
     label: '过滤器布尔项',
     description: '值为 是/否。',
   },
@@ -309,11 +308,6 @@ const DOCS: Record<NotificationTemplateEventName, TemplateDocConfig> = {
             description: '文章预览图数组。',
           },
           {
-            key: 'article_in_library',
-            label: '是否在库',
-            description: '布尔类型，表示文章是否已在媒体库中。',
-          },
-          {
             key: 'article_id',
             label: '文章主键',
             description: '本地 article 表主键。',
@@ -441,11 +435,6 @@ const DOCS: Record<NotificationTemplateEventName, TemplateDocConfig> = {
             description: '文章板块、分类和来源站点。',
           },
           {
-            key: 'article_in_library',
-            label: '是否在库',
-            description: '布尔类型，表示文章是否已在媒体库中。',
-          },
-          {
             key: 'article_create_time / article_update_time',
             label: '资源时间',
             description: '文章创建和更新时间。',
@@ -462,7 +451,7 @@ const DOCS: Record<NotificationTemplateEventName, TemplateDocConfig> = {
             description: '过滤器 ID、关键词与各类规则；数组已拍平成字符串。',
           },
           {
-            key: 'filter_min_size / filter_max_size / filter_skip_in_library_check / filter_enable_pre_download / filter_is_default',
+            key: 'filter_min_size / filter_max_size / filter_enable_pre_download / filter_is_default',
             label: '过滤器补充项',
             description: '大小范围和布尔项；布尔值为 是/否。',
           },

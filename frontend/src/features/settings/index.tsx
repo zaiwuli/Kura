@@ -26,7 +26,7 @@ export function Settings() {
   const simple = useUIStore((s) => s.routeNamingMode === 'simple')
   return (
     <>
-      <Header>
+      <Header fixed>
         <Search />
         <div className='ms-auto flex items-center space-x-4'>
           <ServerLogDialog />

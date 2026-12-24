@@ -27,7 +27,6 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-  DialogOverlay,
 } from '@/components/ui/dialog.tsx'
 import {
   Field,
@@ -179,11 +178,7 @@ export function SubscribeDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogOverlay className='bg-background/20 backdrop-blur-lg' />
-      <DialogContent
-        className='bg-background/40 backdrop-blur-lg'
-        onOpenAutoFocus={(e) => e.preventDefault()}
-      >
+      <DialogContent onOpenAutoFocus={(e) => e.preventDefault()}>
         <DialogHeader>
           <DialogTitle>
             {mode === 'edit' ? '编辑订阅规则' : '订阅设置'}
@@ -303,15 +298,6 @@ export function SubscribeDialog({
                                     {' ~ '}
                                     {formatSize(filter.max_size) ?? '∞'}
                                   </span>
-                                )}
-
-                                {filter.skip_in_library_check && (
-                                  <Badge
-                                    variant='outline'
-                                    className='h-4 border-amber-500/40 px-1 py-0 text-[10px] text-amber-600'
-                                  >
-                                    跳过入库检测
-                                  </Badge>
                                 )}
                               </div>
                             </div>

@@ -19,7 +19,6 @@ import {
   Dialog,
   DialogContent,
   DialogHeader,
-  DialogOverlay,
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog.tsx'
@@ -59,7 +58,6 @@ const formSchema = z.object({
   mosaic: z.array(z.string()).optional(),
   min_size: z.number().nullable().optional(),
   max_size: z.number().nullable().optional(),
-  skip_in_library_check: z.boolean(),
   enable_pre_download: z.boolean(),
   is_default: z.boolean(),
 })
@@ -75,7 +73,6 @@ const defaultValues: FormValues = {
   mosaic: [],
   min_size: undefined,
   max_size: undefined,
-  skip_in_library_check: false,
   enable_pre_download: false,
   is_default: false,
 }
@@ -106,7 +103,6 @@ export function FilterManager() {
       form.reset({
         ...defaultValues,
         ...editFilter,
-        skip_in_library_check: Boolean(editFilter.skip_in_library_check),
         enable_pre_download: Boolean(editFilter.enable_pre_download),
       })
     } else if (isFormOpen) {
@@ -143,17 +139,13 @@ export function FilterManager() {
   return (
     <>
       <Dialog open={isFormOpen} onOpenChange={setIsFormOpen}>
-        <DialogOverlay className='bg-background/20 backdrop-blur-lg' />
         <DialogTrigger asChild>
           <Button onClick={() => setEditFilter(null)} variant='outline'>
             <SlidersHorizontal />
             新建过滤器
           </Button>
         </DialogTrigger>
-        <DialogContent
-          className='bg-background/40 backdrop-blur-lg'
-          onOpenAutoFocus={(e) => e.preventDefault()}
-        >
+        <DialogContent onOpenAutoFocus={(e) => e.preventDefault()}>
           <DialogHeader>
             <DialogTitle>
               {editFilter ? '编辑过滤器' : '新建过滤器'}
@@ -384,24 +376,6 @@ export function FilterManager() {
                       </Field>
                     </FieldLabel>
                     <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name='skip_in_library_check'
-                render={({ field }) => (
-                  <FormItem className='flex items-center gap-2 space-y-0'>
-                    <FormControl>
-                      <Checkbox
-                        checked={field.value}
-                        onCheckedChange={field.onChange}
-                      />
-                    </FormControl>
-                    <FormLabel className='cursor-pointer font-normal'>
-                      跳过在库检测
-                    </FormLabel>
                   </FormItem>
                 )}
               />

@@ -45,14 +45,14 @@ export function FilterTableDesktop({
         <TableBody>
           {isLoading && (
             <TableRow>
-              <TableCell colSpan={12} className='text-center'>
+              <TableCell colSpan={11} className='text-center'>
                 加载中...
               </TableCell>
             </TableRow>
           )}
           {!isLoading && data?.length === 0 && (
             <TableRow>
-              <TableCell colSpan={12} className='text-center'>
+              <TableCell colSpan={11} className='text-center'>
                 暂无数据
               </TableCell>
             </TableRow>
@@ -108,15 +108,6 @@ export function FilterTableDesktop({
               <TableCell>
                 {item.is_default && (
                   <Star className='h-4 w-4 fill-amber-400 text-amber-400' />
-                )}
-              </TableCell>
-              <TableCell>
-                {item.skip_in_library_check ? (
-                  <Badge variant='outline' className='text-xs'>
-                    已跳过
-                  </Badge>
-                ) : (
-                  '—'
                 )}
               </TableCell>
               <TableCell>

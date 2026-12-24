@@ -34,3 +34,8 @@ export function ImageModeSwitch() {
     </Button>
   )
 }
+
+;(
+  ImageModeSwitch as typeof ImageModeSwitch & { mobilePinned: boolean }
+).mobilePinned = true
+ImageModeSwitch.displayName = 'ImageModeSwitch'

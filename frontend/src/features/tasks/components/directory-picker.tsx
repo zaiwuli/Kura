@@ -13,7 +13,6 @@ import {
   Dialog,
   DialogContent,
   DialogHeader,
-  DialogOverlay,
   DialogTitle,
 } from '@/components/ui/dialog.tsx'
 import { Input } from '@/components/ui/input.tsx'
@@ -69,8 +68,7 @@ export function DirectoryPicker({
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogOverlay className='bg-background/20 backdrop-blur-lg' />
-        <DialogContent className='max-w-2xl bg-background/80 backdrop-blur-lg'>
+        <DialogContent className='max-w-2xl'>
           <DialogHeader>
             <DialogTitle>选择目录</DialogTitle>
           </DialogHeader>

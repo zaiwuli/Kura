@@ -480,7 +480,10 @@ export function ImagePreview({
 
     closingFromPopStateRef.current = false
     previewHistoryActiveRef.current = true
-    window.history.pushState({ __imagePreview: true }, '')
+    window.history.pushState(
+      { ...(window.history.state || {}), __imagePreview: true },
+      ''
+    )
 
     const handlePopState = () => {
       if (!previewHistoryActiveRef.current) return
@@ -495,7 +498,10 @@ export function ImagePreview({
       window.removeEventListener('popstate', handlePopState)
       if (previewHistoryActiveRef.current) {
         previewHistoryActiveRef.current = false
-        if (!closingFromPopStateRef.current) {
+        if (
+          !closingFromPopStateRef.current &&
+          window.history.state?.__imagePreview
+        ) {
           window.history.back()
         }
       }

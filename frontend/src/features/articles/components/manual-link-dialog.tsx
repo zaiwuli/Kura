@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect } from 'react'
 import { z } from 'zod'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -7,13 +7,13 @@ import { Download, FolderOpen, HardDrive, Check, Link2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { manualLinkDownload } from '@/api/article'
 import { fetchDownloaderList } from '@/api/config'
-import { fetchP115Settings } from '@/api/p115-extract'
+import { getCookie, setCookie } from '@/lib/cookies.ts'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogContent,
   DialogHeader,
-  DialogOverlay,
   DialogTitle,
 } from '@/components/ui/dialog.tsx'
 import {
@@ -28,7 +28,6 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { Switch } from '@/components/ui/switch'
 
 const formSchema = z.object({
   magnet: z.string().min(1, '请输入 magnet / 链接'),
@@ -53,20 +52,9 @@ export function ManualLinkDialog({
     staleTime: 5 * 60 * 1000,
     enabled: open,
   })
-  const { data: extractSettings } = useQuery({
-    queryKey: ['p115-settings'],
-    queryFn: async () => (await fetchP115Settings()).data,
-    enabled: open,
-  })
-  const [autoExtractOverride, setAutoExtractOverride] = useState<
-    boolean | null
-  >(null)
-  const autoExtract =
-    autoExtractOverride ?? extractSettings?.manual_link_auto_extract ?? false
-
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
-    defaultValues: { magnet: '', downloader: 'clouddrive', savePath: '' },
+    defaultValues: { magnet: '', downloader: 'auto', savePath: 'auto' },
   })
   const selectedDownloader = useWatch({
     control: form.control,
@@ -81,25 +69,60 @@ export function ManualLinkDialog({
       manualLinkDownload(
         values.magnet.trim(),
         values.downloader,
-        values.savePath,
-        autoExtract
+        values.savePath
       ),
     onSuccess: (res) => {
       if (res.code === 0) {
         toast.success(res.message)
+        setCookie(
+          'manual-link:last-selection',
+          JSON.stringify({
+            downloader: form.getValues('downloader'),
+            savePath: form.getValues('savePath'),
+          })
+        )
         onOpenChange(false)
-        form.reset()
+        form.reset({ magnet: '', downloader: 'auto', savePath: 'auto' })
       }
     },
     onError: (err: Error) => toast.error(`推送失败，请重试:${err}`),
   })
 
+  useEffect(() => {
+    if (!open) return
+    const raw = getCookie('manual-link:last-selection')
+    if (!raw) {
+      form.reset({ magnet: '', downloader: 'auto', savePath: 'auto' })
+      return
+    }
+    try {
+      const saved = JSON.parse(raw) as {
+        downloader?: string
+        savePath?: string
+      }
+      const downloader = downloaders?.find(
+        (item) => item.id === saved.downloader
+      )
+      const pathValid = downloader?.save_paths.some(
+        (item) => item.path === saved.savePath
+      )
+      form.reset({
+        magnet: '',
+        downloader: downloader ? downloader.id : 'auto',
+        savePath: pathValid
+          ? saved.savePath!
+          : (downloader?.save_paths[0]?.path ?? 'auto'),
+      })
+    } catch {
+      form.reset({ magnet: '', downloader: 'auto', savePath: 'auto' })
+    }
+  }, [downloaders, form, open])
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogOverlay className='bg-background/20 backdrop-blur-lg' />
       <DialogContent
         onOpenAutoFocus={(e) => e.preventDefault()}
-        className='bg-background/40 backdrop-blur-lg'
+        className='bg-background/95 backdrop-blur-lg'
       >
         <DialogHeader>
           <DialogTitle>手动输入链接</DialogTitle>
@@ -159,19 +182,46 @@ export function ManualLinkDialog({
                       <RadioGroup
                         onValueChange={(value) => {
                           field.onChange(value)
-                          const downloader = downloaders?.find(
-                            (d) => d.id === value
-                          )
-                          if (downloader?.save_paths.length) {
-                            form.setValue(
-                              'savePath',
-                              downloader.save_paths[0].path
+                          if (value === 'auto')
+                            form.setValue('savePath', 'auto')
+                          else {
+                            const downloader = downloaders?.find(
+                              (d) => d.id === value
                             )
+                            const paths = downloader?.save_paths ?? []
+                            const current = form.getValues('savePath')
+                            if (!paths.some((item) => item.path === current))
+                              form.setValue('savePath', paths[0]?.path ?? '')
                           }
                         }}
                         value={field.value}
                         className='space-y-2'
                       >
+                        <div
+                          className={`flex items-center space-x-3 rounded-lg border p-3 backdrop-blur-sm transition-all ${
+                            field.value === 'auto'
+                              ? 'border-primary bg-primary/10'
+                              : 'border-border/50 bg-background/30 hover:border-primary/50 hover:bg-background/40'
+                          }`}
+                        >
+                          <RadioGroupItem value='auto' id='manual-auto' />
+                          <Label
+                            htmlFor='manual-auto'
+                            className='flex flex-1 cursor-pointer items-center justify-between'
+                          >
+                            <div className='flex flex-col gap-1'>
+                              <span className='font-medium'>
+                                🎯 自动选择（推荐）
+                              </span>
+                              <span className='text-xs text-muted-foreground'>
+                                由服务端优先匹配通用规则，否则使用默认保存目录
+                              </span>
+                            </div>
+                            {field.value === 'auto' && (
+                              <Check className='h-4 w-4 flex-shrink-0 text-primary' />
+                            )}
+                          </Label>
+                        </div>
                         {downloaders?.map((downloader) => (
                           <div
                             key={downloader.id}
@@ -205,7 +255,7 @@ export function ManualLinkDialog({
                 )}
               />
 
-              {currentDownloader && (
+              {selectedDownloader !== 'auto' && currentDownloader && (
                 <FormField
                   control={form.control}
                   name='savePath'
@@ -248,6 +298,14 @@ export function ManualLinkDialog({
                                       <span className='font-mono text-sm break-all'>
                                         {pathObj.path}
                                       </span>
+                                      {pathObj.auto_extract && (
+                                        <Badge
+                                          variant='secondary'
+                                          className='shrink-0'
+                                        >
+                                          自动解压
+                                        </Badge>
+                                      )}
                                       {field.value === pathObj.path && (
                                         <Check className='h-4 w-4 flex-shrink-0 text-primary' />
                                       )}
@@ -264,14 +322,9 @@ export function ManualLinkDialog({
                   )}
                 />
               )}
-
-              <label className='flex items-center gap-2 text-sm'>
-                <Switch
-                  checked={autoExtract}
-                  onCheckedChange={setAutoExtractOverride}
-                />
-                下载后自动云解压
-              </label>
+              <p className='text-xs text-muted-foreground'>
+                目标目录在下载器设置中开启自动解压时会自动触发云端解压
+              </p>
               <div className='flex justify-end gap-2'>
                 <Button
                   type='submit'

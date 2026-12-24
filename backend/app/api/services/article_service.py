@@ -21,7 +21,7 @@ from app.enums import DownloadClientEnum, SubscribeStatus
 from app.models import DownloadLog, Rule, Filter, Movie, Subscribe
 from app.models.article import Article
 from app.utils.db_lock import acquire_subscribe_write_lock
-from app.modules.downloadclient.download_watch import register_watch
+from app.modules.downloadclient.download_watch import register_watch, is_save_path_auto_extract
 from app.modules.downloadclient.manager import downloadManager
 from app.modules.notification.manager import pushManager
 from app.schemas.article import ArticleQuery
@@ -518,6 +518,7 @@ def convert_save_path(article: Article, original_save_path):
 
 def download_magnet(article: Article, downloader, save_path, auto_extract: bool | None = None):
     save_path = convert_save_path(article, save_path)
+    auto_extract = bool(auto_extract) or is_save_path_auto_extract(save_path, downloader)
     success_count = 0
     errors = []
     succeeded_links = []
@@ -553,21 +554,62 @@ def download_magnet(article: Article, downloader, save_path, auto_extract: bool 
 
 
 def download_link(magnet: str, downloader: str, save_path: str, auto_extract: bool | None = None):
-    """手动输入链接下载（不关联文章）；成功后按 manual_link_auto_extract 登记监测。"""
+    """Download a manual link using an explicit or inferred downloader and path."""
     magnet = (magnet or '').strip()
     downloader = (downloader or '').strip()
     save_path = (save_path or '').strip()
     if not magnet:
         return error('magnet 链接为空')
-    if not downloader:
-        return error('下载器为空')
-    if not save_path:
-        return error('保存路径为空')
+    if downloader in ('', 'auto') or save_path in ('', 'auto'):
+        with session_scope() as db:
+            rules = db.query(Rule).all()
+            configs = db.query(__import__('app.models', fromlist=['Config']).Config).all()
+        cfgs = {row.key: json.loads(row.content) if row.content else {} for row in configs}
+        usable = []
+        placeholders = re.compile(r'\{(?:section|category|publish_date)\}')
+        for rule in rules:
+            websites = rule_service.normalize_rule_values(rule.website)
+            sections = rule_service.normalize_rule_values(rule.section)
+            if rule_service.ALL_VALUE not in websites or rule_service.ALL_VALUE not in sections:
+                continue
+            if placeholders.search(rule.save_path or ''):
+                continue
+            if rule.regex:
+                try:
+                    if re.search(rule.regex, magnet):
+                        score = 2
+                    else:
+                        continue
+                except re.error:
+                    continue
+            else:
+                score = 1
+            usable.append((score, rule))
+        usable.sort(key=lambda item: item[0], reverse=True)
+        if usable:
+            rule = usable[0][1]
+            downloader = downloader if downloader not in ('', 'auto') else rule.downloader
+            save_path = save_path if save_path not in ('', 'auto') else rule.save_path.format(current_date=datetime.date.today())
+            rule_auto_extract = bool(rule.auto_extract)
+        else:
+            cd2 = cfgs.get(DownloadClientEnum.CLOUDDRIVE.value, {})
+            paths = [p for p in cd2.get('save_paths', []) if isinstance(p, dict) and p.get('path')]
+            if downloader in ('', 'auto'):
+                downloader = 'clouddrive'
+            if save_path in ('', 'auto') and paths:
+                save_path = paths[0]['path'].format(current_date=datetime.date.today())
+            rule_auto_extract = False
+    else:
+        rule_auto_extract = False
+    if not downloader or downloader == 'auto' or not save_path or save_path == 'auto':
+        return error('未找到可用的默认保存目录，请先在下载器设置中添加保存目录')
     is_success, err = downloadManager.download(f'Downloader.{downloader}', magnet, save_path)
     if not is_success:
         return error(err or '创建下载任务失败')
-    register_watch(magnet, save_path, downloader, article_id=None, manual=True, auto_extract=auto_extract)
-    return success(message='成功创建下载任务')
+    directory_auto_extract = is_save_path_auto_extract(save_path, downloader)
+    effective = True if auto_extract or rule_auto_extract or directory_auto_extract else auto_extract
+    register_watch(magnet, save_path, downloader, article_id=None, manual=True, auto_extract=effective)
+    return success(message=f'成功创建下载任务（保存至 {save_path}）')
 
 
 def convert_message_data(article: Article, downloader: str, save_path: str):

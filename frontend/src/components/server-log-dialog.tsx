@@ -28,7 +28,6 @@ import {
   Dialog,
   DialogContent,
   DialogHeader,
-  DialogOverlay,
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog'
@@ -208,7 +207,10 @@ export function ServerLogDialog() {
 
     closingFromPopStateRef.current = false
     dialogHistoryActiveRef.current = true
-    window.history.pushState({ __serverLogDialog: true }, '')
+    window.history.pushState(
+      { ...(window.history.state || {}), __serverLogDialog: true },
+      ''
+    )
 
     const handlePopState = () => {
       if (!dialogHistoryActiveRef.current) return
@@ -223,7 +225,10 @@ export function ServerLogDialog() {
       window.removeEventListener('popstate', handlePopState)
       if (dialogHistoryActiveRef.current) {
         dialogHistoryActiveRef.current = false
-        if (!closingFromPopStateRef.current) {
+        if (
+          !closingFromPopStateRef.current &&
+          window.history.state?.__serverLogDialog
+        ) {
           window.history.back()
         }
       }
@@ -420,7 +425,6 @@ export function ServerLogDialog() {
 
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => setOpen(nextOpen)}>
-      <DialogOverlay className='bg-background/55 backdrop-blur-md' />
       <DialogTrigger asChild>
         <Button variant='ghost' size='icon' className='rounded-full'>
           <Scroll className='h-5 w-5' />
@@ -834,3 +838,8 @@ export function ServerLogDialog() {
     </Dialog>
   )
 }
+
+;(
+  ServerLogDialog as typeof ServerLogDialog & { mobilePinned: boolean }
+).mobilePinned = true
+ServerLogDialog.displayName = 'ServerLogDialog'

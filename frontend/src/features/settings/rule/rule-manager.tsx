@@ -26,7 +26,6 @@ import {
   Dialog,
   DialogContent,
   DialogHeader,
-  DialogOverlay,
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog.tsx'
@@ -422,14 +421,13 @@ export default function RulesManager() {
   return (
     <>
       <Dialog open={isFormOpen} onOpenChange={setIsFormOpen}>
-        <DialogOverlay className='bg-background/20 backdrop-blur-lg' />
         <DialogTrigger asChild>
           <Button onClick={() => setEditRule(null)} variant='outline'>
             <Scale />
             创建秩序
           </Button>
         </DialogTrigger>
-        <DialogContent className='bg-background/40 backdrop-blur-lg sm:max-w-xl'>
+        <DialogContent className='sm:max-w-xl'>
           <DialogHeader>
             <DialogTitle>{editRule ? '编辑秩序' : '创建秩序'}</DialogTitle>
           </DialogHeader>
@@ -512,7 +510,7 @@ export default function RulesManager() {
                           <SelectValue placeholder='选择下载器' />
                         </SelectTrigger>
                       </FormControl>
-                      <SelectContent className='bg-background/20 backdrop-blur-md'>
+                      <SelectContent>
                         {downloaders?.map((item) => (
                           <SelectItem key={item.id} value={item.id}>
                             {item.id}
@@ -540,7 +538,7 @@ export default function RulesManager() {
                           <SelectValue placeholder='选择保存路径' />
                         </SelectTrigger>
                       </FormControl>
-                      <SelectContent className='bg-background/20 backdrop-blur-md'>
+                      <SelectContent>
                         {savePaths.map((item) => (
                           <SelectItem key={item.path} value={item.path}>
                             {item.path}

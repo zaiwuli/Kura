@@ -19,7 +19,6 @@ import {
   Dialog,
   DialogContent,
   DialogHeader,
-  DialogOverlay,
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog.tsx'
@@ -122,17 +121,13 @@ export default function PriorityManager() {
   return (
     <>
       <Dialog open={isFormOpen} onOpenChange={setIsFormOpen}>
-        <DialogOverlay className='bg-background/20 backdrop-blur-lg' />
         <DialogTrigger asChild>
           <Button onClick={() => setEditPriority(null)} variant='outline'>
             <ArrowUpDown />
             新建优先级
           </Button>
         </DialogTrigger>
-        <DialogContent
-          className='bg-background/40 backdrop-blur-lg'
-          onOpenAutoFocus={(e) => e.preventDefault()}
-        >
+        <DialogContent onOpenAutoFocus={(e) => e.preventDefault()}>
           <DialogHeader>
             <DialogTitle>
               {editPriority ? '编辑优先级' : '新建优先级'}

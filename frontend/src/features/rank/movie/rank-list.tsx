@@ -14,7 +14,6 @@ import { MovieCard } from '@/features/rank/movie/movie-card.tsx'
 import {
   RankFilter,
   type FilterValue,
-  type LibraryFilterValue,
 } from '@/features/rank/movie/rank-filter.tsx'
 import { SubscribeDialog } from '@/features/rank/movie/subscribe-dialog.tsx'
 
@@ -29,7 +28,6 @@ export function RankList({
   const [imgPreviewOpen, setImgPreviewOpen] = useState(false)
   const [alt, setAlt] = useState('')
   const [rankName, setRankName] = useState(`${defaultSiteId}-vl_mostwanted`)
-  const [libraryFilter, setLibraryFilter] = useState<LibraryFilterValue>('all')
   const [page, setPage] = useState(1)
 
   const [isSubscribeDialogOpen, setIsSubscribeDialogOpen] = useState(false)
@@ -40,9 +38,9 @@ export function RankList({
   const [selectedCast, setSelectedCast] = useState<Cast | null>(null)
 
   const desktopQuery = useQuery({
-    queryKey: ['rank-movie', 'desktop', rankName, libraryFilter, page],
+    queryKey: ['rank-movie', 'desktop', rankName, page],
     queryFn: async () => {
-      const res = await fetchRankMovie(rankName, page, libraryFilter)
+      const res = await fetchRankMovie(rankName, page)
       return res.data
     },
     enabled: !isMobile,
@@ -50,9 +48,9 @@ export function RankList({
   })
 
   const mobileQuery = useInfiniteQuery({
-    queryKey: ['rank-movie', 'mobile', rankName, libraryFilter],
+    queryKey: ['rank-movie', 'mobile', rankName],
     queryFn: async ({ pageParam = 1 }) => {
-      const res = await fetchRankMovie(rankName, pageParam, libraryFilter)
+      const res = await fetchRankMovie(rankName, pageParam)
       return res.data
     },
     getNextPageParam: (lastPage) =>
@@ -110,7 +108,6 @@ export function RankList({
 
   const handleFilter = (value: FilterValue) => {
     setRankName(value.key)
-    setLibraryFilter(value.libraryFilter)
     setPage(1)
   }
 

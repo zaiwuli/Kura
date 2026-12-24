@@ -123,20 +123,6 @@ export function FilterTableMobile({
               </div>
               <div className='flex justify-between'>
                 <dt className='shrink-0 text-sm text-muted-foreground'>
-                  跳过在库检测
-                </dt>
-                <dd className='min-w-0 text-right text-sm'>
-                  {filter.skip_in_library_check ? (
-                    <Badge variant='outline' className='text-xs'>
-                      已跳过
-                    </Badge>
-                  ) : (
-                    '—'
-                  )}
-                </dd>
-              </div>
-              <div className='flex justify-between'>
-                <dt className='shrink-0 text-sm text-muted-foreground'>
                   预下载
                 </dt>
                 <dd className='min-w-0 text-right text-sm'>

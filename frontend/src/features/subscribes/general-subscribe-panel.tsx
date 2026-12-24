@@ -38,7 +38,6 @@ import {
   DialogDescription,
   DialogFooter,
   DialogHeader,
-  DialogOverlay,
   DialogTitle,
 } from '@/components/ui/dialog.tsx'
 import {
@@ -910,8 +909,7 @@ function GeneralSubscribeDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogOverlay className='bg-background/20 backdrop-blur-lg' />
-      <DialogContent className='w-[calc(100vw-2rem)] max-w-[calc(100vw-2rem)] bg-background/40 backdrop-blur-lg sm:max-w-2xl'>
+      <DialogContent className='w-[calc(100vw-2rem)] max-w-[calc(100vw-2rem)] sm:max-w-2xl'>
         {open ? (
           <GeneralSubscribeDialogForm
             key={dialogKey}

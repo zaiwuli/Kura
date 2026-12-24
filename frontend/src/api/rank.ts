@@ -1,7 +1,6 @@
 ﻿import { type Cast } from '@/api/cast.ts'
 import { type Movie } from '@/api/movie.ts'
 import { request } from '@/api/request.ts'
-import type { LibraryFilterValue } from '@/features/rank/movie/rank-filter.tsx'
 
 interface RankMovieInfo {
   sync_time: string
@@ -17,18 +16,13 @@ interface RankCastInfo {
   casts?: Cast[]
 }
 
-export function fetchRankMovie(
-  rankName: string,
-  page = 1,
-  libraryFilter: LibraryFilterValue = 'all'
-) {
+export function fetchRankMovie(rankName: string, page = 1) {
   return request<RankMovieInfo>({
     url: '/rank/movie',
     method: 'get',
     params: {
       rank_name: rankName,
       page,
-      library_filter: libraryFilter,
     },
   })
 }

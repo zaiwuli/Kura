@@ -1,5 +1,7 @@
 import unittest
 from types import SimpleNamespace
+from contextlib import nullcontext
+import json
 from unittest.mock import patch
 
 try:
@@ -14,6 +16,8 @@ from sqlalchemy.pool import StaticPool
 from app.core.database import Base
 from app.models.download_watch import DownloadWatch
 from app.modules.downloadclient import download_watch as dw
+from app.api.services import article_service as article_service
+from app.models import Config
 
 
 class FakeFile:
@@ -49,6 +53,14 @@ class PureFunctionTests(unittest.TestCase):
     def test_find_archive_names(self):
         names = ["a.zip", "b.mp4", "c.part1.rar", "d.rar", "e.7z.001", "f.txt", "g.r00"]
         self.assertEqual(dw.find_archive_names(names), ["a.zip", "c.part1.rar", "d.rar", "e.7z.001", "g.r00"])
+
+    def test_save_path_auto_extract_static_dynamic_and_disabled(self):
+        cfg = {'save_paths': [{'path': '/dl', 'auto_extract': True}, {'path': '/archive/{section}/{current_date}', 'auto_extract': True}, {'path': '/off', 'auto_extract': False}]}
+        self.assertTrue(dw.is_save_path_auto_extract('/dl', 'clouddrive', cfg))
+        self.assertTrue(dw.is_save_path_auto_extract('/dl/child', 'clouddrive', cfg))
+        self.assertTrue(dw.is_save_path_auto_extract('/archive/movies/2026-12-24/sub', 'clouddrive', cfg))
+        self.assertFalse(dw.is_save_path_auto_extract('/off', 'clouddrive', cfg))
+        self.assertFalse(dw.is_save_path_auto_extract('/other', 'clouddrive', cfg))
 
     def test_should_watch_and_backoff(self):
         self.assertTrue(dw.should_watch("clouddrive", {}))
@@ -272,3 +284,45 @@ class TriggerExtractScopeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ArticleDownloadAutoExtractTests(unittest.TestCase):
+    def _session_for(self, rules=(), configs=()):
+        db = SimpleNamespace(add=lambda _obj: None)
+        db.query = lambda model: SimpleNamespace(all=lambda: list(rules if model.__name__ == 'Rule' else configs))
+        return nullcontext(db)
+
+    def test_download_link_auto_selects_matching_general_rule(self):
+        rule = SimpleNamespace(website='ALL', section='ALL', category='ALL', save_path='/rule/{current_date}', downloader='clouddrive', regex='btih', auto_extract=True)
+        with patch.object(article_service, 'session_scope', return_value=self._session_for([rule], [])), patch.object(article_service.downloadManager, 'download', return_value=(True, None)), patch.object(article_service, 'is_save_path_auto_extract', return_value=False), patch.object(article_service, 'register_watch') as register:
+            result = article_service.download_link('magnet:?xt=btih:abc', 'auto', 'auto')
+        self.assertEqual(result['code'], 0)
+        self.assertIn('/rule/', result['message'])
+        register.assert_called_once()
+        self.assertTrue(register.call_args.kwargs['auto_extract'])
+
+    def test_download_link_falls_back_to_first_cd2_path(self):
+        cfg = Config(key='Downloader.clouddrive', content=json.dumps({'save_paths': [{'path': '/fallback', 'label': 'main'}]}))
+        with patch.object(article_service, 'session_scope', return_value=self._session_for([], [cfg])), patch.object(article_service.downloadManager, 'download', return_value=(True, None)) as download, patch.object(article_service, 'is_save_path_auto_extract', return_value=False), patch.object(article_service, 'register_watch'):
+            result = article_service.download_link('magnet:?x', 'auto', 'auto')
+        self.assertEqual(result['code'], 0)
+        self.assertEqual(download.call_args.args[2], '/fallback')
+
+    def test_download_link_without_default_config_returns_clear_error(self):
+        with patch.object(article_service, 'session_scope', return_value=self._session_for([], [])):
+            result = article_service.download_link('magnet:?x', 'auto', 'auto')
+        self.assertNotEqual(result['code'], 0)
+        self.assertIn('未找到可用的默认保存目录', result['message'])
+
+    def test_download_link_directory_auto_extract_registers_watch(self):
+        with patch.object(article_service, 'session_scope', return_value=self._session_for([], [])), patch.object(article_service.downloadManager, 'download', return_value=(True, None)), patch.object(article_service, 'is_save_path_auto_extract', return_value=True), patch.object(article_service, 'register_watch') as register:
+            result = article_service.download_link('magnet:?x', 'clouddrive', '/autounzip')
+        self.assertEqual(result['code'], 0)
+        self.assertTrue(register.call_args.kwargs['auto_extract'])
+
+    def test_download_magnet_directory_auto_extract_registers_watch(self):
+        article = SimpleNamespace(id=8, magnet=['magnet:?x'], edk=None, section='s', category=None, publish_date='today')
+        with patch.object(article_service, 'session_scope', return_value=self._session_for()), patch.object(article_service.downloadManager, 'download', return_value=(True, None)), patch.object(article_service, 'is_save_path_auto_extract', return_value=True), patch.object(article_service, 'register_watch') as register:
+            ok, _ = article_service.download_magnet(article, 'clouddrive', '/autounzip')
+        self.assertTrue(ok)
+        self.assertTrue(register.call_args.kwargs['auto_extract'])

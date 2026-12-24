@@ -7,6 +7,8 @@ export function Toaster({ ...props }: ToasterProps) {
   return (
     <Sonner
       theme={theme as ToasterProps['theme']}
+      offset={{ top: 'calc(env(safe-area-inset-top, 0px) + 12px)' }}
+      mobileOffset={{ top: 'calc(env(safe-area-inset-top, 0px) + 12px)' }}
       className='toaster group [&_div[data-content]]:w-full'
       style={
         {

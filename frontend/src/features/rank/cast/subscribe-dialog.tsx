@@ -19,7 +19,6 @@ import {
   DialogDescription,
   DialogFooter,
   DialogHeader,
-  DialogOverlay,
   DialogTitle,
 } from '@/components/ui/dialog.tsx'
 import { Input } from '@/components/ui/input.tsx'
@@ -470,8 +469,7 @@ export function CastSubscribeDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogOverlay className='bg-background/20 backdrop-blur-lg' />
-      <DialogContent className='bg-background/40 backdrop-blur-lg'>
+      <DialogContent>
         {cast ? (
           <CastSubscribeDialogForm
             key={dialogKey}

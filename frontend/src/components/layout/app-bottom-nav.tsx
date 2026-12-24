@@ -19,6 +19,7 @@ export default function AppBottomNav() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setIsVisible(true)
 
+    let cleanupScroll: (() => void) | undefined
     const timer = setTimeout(() => {
       const scrollContainer = document.querySelector(
         '[data-main-scroll-container]'
@@ -43,19 +44,17 @@ export default function AppBottomNav() {
         scrollContainer.addEventListener('scroll', handleScroll, {
           passive: true,
         })
-        return () => {
+        cleanupScroll = () =>
           scrollContainer.removeEventListener('scroll', handleScroll)
-        }
       }
 
       window.addEventListener('scroll', handleScroll, { passive: true })
-      return () => {
-        window.removeEventListener('scroll', handleScroll)
-      }
+      cleanupScroll = () => window.removeEventListener('scroll', handleScroll)
     }, 100)
 
     return () => {
       clearTimeout(timer)
+      cleanupScroll?.()
     }
   }, [location.pathname])
 
@@ -69,7 +68,12 @@ export default function AppBottomNav() {
     setShowMore(false)
   }
 
-  const isActive = (url: string) => location.pathname === url
+  const isActive = (url: string) =>
+    url === '/'
+      ? location.pathname === '/'
+      : location.pathname === url ||
+        location.pathname.startsWith(url + '/') ||
+        (url === '/rank/cast' && location.pathname === '/rank/movie')
 
   const morePanelBottom = 'calc(env(safe-area-inset-bottom, 0px) + 6rem)'
 
@@ -81,7 +85,7 @@ export default function AppBottomNav() {
           onClick={() => setShowMore(false)}
         >
           <div
-            className='absolute right-4 left-4 mx-auto max-w-md animate-in overflow-hidden rounded-3xl border border-[var(--nav-active-border)]/60 bg-background/55 shadow-[0_24px_80px_rgba(12,18,16,0.28)] backdrop-blur-2xl duration-300 slide-in-from-bottom-4'
+            className='absolute right-4 left-4 mx-auto flex max-h-[calc(100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)-8rem)] max-w-md animate-in flex-col overflow-hidden rounded-3xl border border-[var(--nav-active-border)]/60 bg-background/55 shadow-[0_24px_80px_rgba(12,18,16,0.28)] backdrop-blur-2xl duration-300 slide-in-from-bottom-4'
             style={{ bottom: morePanelBottom }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -97,7 +101,7 @@ export default function AppBottomNav() {
               </button>
             </div>
 
-            <div className='max-h-128 overflow-y-auto px-4 py-3'>
+            <div className='min-h-0 flex-1 overflow-y-auto px-4 py-3'>
               {moreMenuItems.map((group, groupIndex) => (
                 <div key={groupIndex} className='mb-4 last:mb-0'>
                   <div className='mb-2 px-3 text-xs font-medium tracking-[0.18em] text-muted-foreground/90'>

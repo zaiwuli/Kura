@@ -7,6 +7,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover.tsx'
+import { Switch } from '@/components/ui/switch'
 
 export function PathListInput({
   value,
@@ -15,9 +16,14 @@ export function PathListInput({
   value: SavePath[]
   onChange: (v: SavePath[]) => void
 }) {
-  const addPath = () => onChange([...value, { label: '', path: '' }])
+  const addPath = () =>
+    onChange([...value, { label: '', path: '', auto_extract: false }])
 
-  const updateItem = (index: number, key: 'label' | 'path', val: string) => {
+  const updateItem = (
+    index: number,
+    key: 'label' | 'path' | 'auto_extract',
+    val: string | boolean
+  ) => {
     onChange(
       value.map((item, i) => (i == index ? { ...item, [key]: val } : item))
     )
@@ -30,19 +36,31 @@ export function PathListInput({
   return (
     <div className='space-y-2'>
       {value.map((item, index) => (
-        <div key={index} className='grid grid-cols-11 gap-2'>
+        <div
+          key={index}
+          className='grid grid-cols-1 gap-2 rounded-md border p-2 sm:grid-cols-11'
+        >
           <Input
-            className='col-span-5'
+            className='sm:col-span-5'
             placeholder='名称（如：电影）'
             value={item.label}
             onChange={(e) => updateItem(index, 'label', e.target.value)}
           />
           <Input
-            className='col-span-5'
+            className='sm:col-span-5'
             placeholder='/downloads/movie,fileid'
             value={item.path}
             onChange={(e) => updateItem(index, 'path', e.target.value)}
           />
+          <label className='flex items-center gap-2 text-xs text-muted-foreground sm:col-span-10'>
+            <Switch
+              checked={Boolean(item.auto_extract)}
+              onCheckedChange={(checked) =>
+                updateItem(index, 'auto_extract', checked)
+              }
+            />
+            自动解压
+          </label>
           <Button
             size='icon'
             variant='ghost'

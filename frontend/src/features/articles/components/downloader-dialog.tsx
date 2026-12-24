@@ -12,12 +12,12 @@ import {
 } from '@/api/article'
 import { fetchDownloaderList } from '@/api/config'
 import { getCookie, setCookie } from '@/lib/cookies.ts'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogContent,
   DialogHeader,
-  DialogOverlay,
   DialogTitle,
 } from '@/components/ui/dialog.tsx'
 import {
@@ -148,10 +148,9 @@ export function DownloaderDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogOverlay className='bg-background/20 backdrop-blur-lg' />
       <DialogContent
         onOpenAutoFocus={(e) => e.preventDefault()}
-        className='bg-background/40 backdrop-blur-lg'
+        className='bg-background/95 backdrop-blur-lg'
       >
         <DialogHeader>
           <DialogTitle>选择下载器</DialogTitle>
@@ -316,6 +315,14 @@ export function DownloaderDialog({
                                         <span className='font-mono text-sm break-all'>
                                           {pathObj.path}
                                         </span>
+                                        {pathObj.auto_extract && (
+                                          <Badge
+                                            variant='secondary'
+                                            className='shrink-0'
+                                          >
+                                            自动解压
+                                          </Badge>
+                                        )}
                                         {field.value === pathObj.path && (
                                           <Check className='h-4 w-4 flex-shrink-0 text-primary' />
                                         )}

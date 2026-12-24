@@ -16,6 +16,7 @@ import {
 } from '@/api/article.ts'
 import { useUIStore } from '@/stores/ui-store'
 import { getCookie } from '@/lib/cookies.ts'
+import { useLayout } from '@/context/layout-provider'
 import { useSearch } from '@/context/search-provider.tsx'
 import { useDebounce } from '@/hooks/use-debounce.tsx'
 import { ImagePreview } from '@/components/image-preview.tsx'
@@ -35,6 +36,7 @@ import { parseSearchTerms } from '@/features/articles/lib/search-utils.ts'
 export function ArticlesMobile() {
   const queryClient = useQueryClient()
   const quickPushMode = useUIStore((s) => s.quickPushMode)
+  const { mobileNavigation } = useLayout()
   const { keyword } = useSearch()
   const [open, setOpen] = useState(false)
   const [articleIdList, setArticleIdList] = useState<number[]>([])
@@ -383,7 +385,7 @@ export function ArticlesMobile() {
 
       {/* 回到顶部按钮 */}
       <button
-        className={`fixed right-4 bottom-[calc(90px+env(safe-area-inset-bottom))] z-40 flex h-11 w-11 items-center justify-center rounded-full bg-linear-to-br from-primary/90 to-primary shadow-lg backdrop-blur-sm transition-all duration-300 hover:scale-110 hover:shadow-xl active:scale-95 ${
+        className={`fixed right-4 ${mobileNavigation === 'bottom-nav' ? 'bottom-[calc(148px+env(safe-area-inset-bottom))]' : 'bottom-[calc(5.25rem+env(safe-area-inset-bottom))]'} z-40 flex h-11 w-11 items-center justify-center rounded-full bg-linear-to-br from-primary/90 to-primary shadow-lg backdrop-blur-sm transition-all duration-300 hover:scale-110 hover:shadow-xl active:scale-95 ${
           showBackToTop
             ? 'translate-y-0 opacity-100'
             : 'pointer-events-none translate-y-16 opacity-0'

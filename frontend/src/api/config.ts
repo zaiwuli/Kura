@@ -3,6 +3,7 @@ import { request } from './request'
 export interface SavePath {
   path: string
   label: string
+  auto_extract?: boolean
 }
 
 interface Downloader {

@@ -23,7 +23,6 @@ import {
   Dialog,
   DialogContent,
   DialogHeader,
-  DialogOverlay,
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog.tsx'
@@ -372,7 +371,6 @@ export default function TaskManager() {
           </div>
 
           <Dialog open={isFormOpen} onOpenChange={setIsFormOpen}>
-            <DialogOverlay className='bg-background/20 backdrop-blur-lg' />
             <DialogTrigger asChild>
               <Button variant='outline' onClick={() => setEditingTask(null)}>
                 <Brush />
@@ -381,7 +379,7 @@ export default function TaskManager() {
             </DialogTrigger>
             <DialogContent
               onOpenAutoFocus={(event) => event.preventDefault()}
-              className='scrollbar-hide overflow-auto bg-background/40 backdrop-blur-lg'
+              className='scrollbar-hide overflow-auto'
             >
               <DialogHeader>
                 <DialogTitle>
@@ -424,7 +422,7 @@ export default function TaskManager() {
                             <SelectTrigger className='w-full'>
                               <SelectValue placeholder='选择任务核心' />
                             </SelectTrigger>
-                            <SelectContent className='w-full bg-background/20 backdrop-blur-md'>
+                            <SelectContent className='w-full'>
                               {taskFunctions?.map((item) => (
                                 <SelectItem
                                   key={item.func_name}
@@ -536,7 +534,7 @@ export default function TaskManager() {
                                           }
                                         />
                                       </SelectTrigger>
-                                      <SelectContent className='w-full bg-background/20 backdrop-blur-md'>
+                                      <SelectContent className='w-full'>
                                         {rule.options?.map((opt) => (
                                           <SelectItem
                                             key={opt.value}

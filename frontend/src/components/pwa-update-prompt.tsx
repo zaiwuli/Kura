@@ -57,6 +57,9 @@ export function PwaUpdatePrompt() {
     }
 
     let isMounted = true
+    const bound = new WeakSet<ServiceWorkerRegistration>()
+    const cleanups: Array<() => void> = []
+    const hadController = Boolean(navigator.serviceWorker.controller)
 
     const handleControllerChange = () => {
       window.location.reload()
@@ -68,14 +71,16 @@ export function PwaUpdatePrompt() {
       if (!registration || !isMounted) {
         return
       }
+      if (bound.has(registration)) return
+      bound.add(registration)
 
       const typedRegistration = registration as ServiceWorkerWithWaiting
 
-      if (typedRegistration.waiting) {
+      if (hadController && typedRegistration.waiting) {
         promptRefresh(typedRegistration)
       }
 
-      typedRegistration.addEventListener('updatefound', () => {
+      const onUpdateFound = () => {
         const installingWorker = typedRegistration.installing
         if (!installingWorker) {
           return
@@ -84,12 +89,17 @@ export function PwaUpdatePrompt() {
         installingWorker.addEventListener('statechange', () => {
           if (
             installingWorker.state === 'installed' &&
+            hadController &&
             navigator.serviceWorker.controller
           ) {
             promptRefresh(typedRegistration)
           }
         })
-      })
+      }
+      typedRegistration.addEventListener('updatefound', onUpdateFound)
+      cleanups.push(() =>
+        typedRegistration.removeEventListener('updatefound', onUpdateFound)
+      )
     }
 
     navigator.serviceWorker.addEventListener(
@@ -102,6 +112,7 @@ export function PwaUpdatePrompt() {
 
     return () => {
       isMounted = false
+      cleanups.forEach((cleanup) => cleanup())
       navigator.serviceWorker.removeEventListener(
         'controllerchange',
         handleControllerChange

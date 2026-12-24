@@ -143,7 +143,7 @@ export function manualLinkDownload(
   magnet: string,
   downloader: string,
   savePath: string,
-  autoExtract = false
+  autoExtract?: boolean
 ) {
   return request({
     url: '/articles/download/link',
@@ -152,7 +152,7 @@ export function manualLinkDownload(
       magnet,
       downloader,
       save_path: savePath,
-      auto_extract: autoExtract,
+      ...(autoExtract === undefined ? {} : { auto_extract: autoExtract }),
     },
   })
 }

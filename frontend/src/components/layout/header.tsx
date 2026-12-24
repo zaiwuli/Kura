@@ -25,7 +25,11 @@ const MOBILE_PINNED_ACTION_NAMES = new Set([
 function getElementTypeName(type: unknown): string {
   if (!type || typeof type === 'string') return ''
   if (typeof type === 'function') {
-    const functionType = type as { displayName?: string; name?: string }
+    const functionType = type as {
+      displayName?: string
+      name?: string
+      mobilePinned?: boolean
+    }
     return functionType.displayName || functionType.name || ''
   }
   if (typeof type === 'object') {
@@ -59,8 +63,21 @@ export function Header({ className, fixed, children, ...props }: HeaderProps) {
       setOffset(document.body.scrollTop || document.documentElement.scrollTop)
     }
 
+    const containers = Array.from(
+      document.querySelectorAll('[data-main-scroll-container]')
+    )
+    containers.forEach((container) =>
+      container.addEventListener('scroll', onScroll, { passive: true })
+    )
+    window.addEventListener('scroll', onScroll, { passive: true })
     document.addEventListener('scroll', onScroll, { passive: true })
-    return () => document.removeEventListener('scroll', onScroll)
+    return () => {
+      containers.forEach((container) =>
+        container.removeEventListener('scroll', onScroll)
+      )
+      window.removeEventListener('scroll', onScroll)
+      document.removeEventListener('scroll', onScroll)
+    }
   }, [])
 
   const childArray = React.Children.toArray(children)
@@ -74,7 +91,10 @@ export function Header({ className, fixed, children, ...props }: HeaderProps) {
   )
   const pinnedMobileActions = mobileActionItems.filter((item) => {
     if (!React.isValidElement(item)) return false
-    return MOBILE_PINNED_ACTION_NAMES.has(getElementTypeName(item.type))
+    return (
+      Boolean((item.type as { mobilePinned?: boolean }).mobilePinned) ||
+      MOBILE_PINNED_ACTION_NAMES.has(getElementTypeName(item.type))
+    )
   })
   const menuMobileActions = mobileActionItems.filter((item) => {
     if (!React.isValidElement(item)) return true
@@ -126,7 +146,7 @@ export function Header({ className, fixed, children, ...props }: HeaderProps) {
                   <DropdownMenuContent
                     align='end'
                     side='bottom'
-                    className='w-[min(20rem,calc(100vw-1rem))] bg-background/20 p-3 backdrop-blur-md'
+                    className='w-[min(20rem,calc(100vw-1rem))] bg-popover/95 p-3 backdrop-blur-md'
                   >
                     <div className='flex flex-wrap justify-end gap-2'>
                       {menuMobileActions}

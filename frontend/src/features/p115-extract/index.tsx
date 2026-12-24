@@ -125,7 +125,7 @@ export function P115ExtractPage() {
         : tasks.filter((t) => t.status === filter)
   return (
     <>
-      <Header>
+      <Header fixed>
         <Search />
         <div className='ms-auto flex items-center gap-3'>
           <ServerLogDialog />
@@ -133,299 +133,308 @@ export function P115ExtractPage() {
           <ConfigDrawer />
         </div>
       </Header>
-      <Main fixed>
-        <ContentTitle
-          title='云端解压'
-          description='解印阁 · 115 云端解压任务与策略'
-          icon={<KeyRound className='h-8 w-8 text-primary' />}
-        />
-        <div className='mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3 text-sm'>
-          <div className='flex flex-wrap items-center gap-x-5 gap-y-2'>
-            <span>
-              {storage?.has_cookie ? '🟢 115 已登录' : '⚪ 115 未配置'}
-            </span>
-            <span>
-              {storage?.governor.circuit_open ? '🔴 风控熔断' : '🟢 风控正常'}
-            </span>
-            <span>
-              小时 {storage?.governor.hour_count || 0}/
-              {storage?.governor.hourly_budget || 0}
-            </span>
-            <span>
-              今日 {storage?.governor.day_count || 0}/
-              {storage?.governor.daily_budget || 0}
-            </span>
-            <span className='text-muted-foreground'>
-              CD2 {storage?.mount_mapping.cd2_root || '未配置'} ↔ 115{' '}
-              {storage?.mount_mapping.p115_path || '未配置'}
-            </span>
-          </div>
-          <div className='flex gap-2'>
-            <Link
-              to='/settings/downloader'
-              search={{ tab: 'p115' } as never}
-              className='inline-flex h-9 items-center rounded-md border px-3 text-sm'
-            >
-              配置映射
-            </Link>
-            <Button size='sm' onClick={() => void scan()}>
-              <ScanSearch className='me-1.5 h-4 w-4' />
-              立即扫描
-            </Button>
-            <Button size='sm' variant='outline' onClick={() => void load()}>
-              <RefreshCw className='me-1.5 h-4 w-4' />
-              刷新
-            </Button>
-          </div>
-        </div>
-        <Tabs defaultValue='tasks' className='min-h-0 flex-1'>
-          <TabsList className='mb-3'>
-            <TabsTrigger value='tasks'>解压任务</TabsTrigger>
-            <TabsTrigger value='passwords'>密码本</TabsTrigger>
-            <TabsTrigger value='settings'>解压策略</TabsTrigger>
-          </TabsList>
-          <TabsContent value='tasks' className='space-y-3'>
-            <div className='flex flex-wrap gap-2'>
-              {filters.map(([id, title]) => (
-                <Button
-                  key={id}
-                  size='sm'
-                  variant={filter === id ? 'default' : 'outline'}
-                  onClick={() => setFilter(id)}
-                >
-                  {title}
-                </Button>
-              ))}
+      <Main fixed className='min-h-0'>
+        <div
+          className='scrollbar-hide min-h-0 flex-1 overflow-auto pb-[calc(env(safe-area-inset-bottom,0px)+1rem)]'
+          data-main-scroll-container
+        >
+          <ContentTitle
+            title='云端解压'
+            description='解印阁 · 115 云端解压任务与策略'
+            icon={<KeyRound className='h-8 w-8 text-primary' />}
+          />
+          <div className='mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3 text-sm'>
+            <div className='flex flex-wrap items-center gap-x-5 gap-y-2'>
+              <span>
+                {storage?.has_cookie ? '🟢 115 已登录' : '⚪ 115 未配置'}
+              </span>
+              <span>
+                {storage?.governor.circuit_open ? '🔴 风控熔断' : '🟢 风控正常'}
+              </span>
+              <span>
+                小时 {storage?.governor.hour_count || 0}/
+                {storage?.governor.hourly_budget || 0}
+              </span>
+              <span>
+                今日 {storage?.governor.day_count || 0}/
+                {storage?.governor.daily_budget || 0}
+              </span>
+              <span className='text-muted-foreground'>
+                CD2 {storage?.mount_mapping.cd2_root || '未配置'} ↔ 115{' '}
+                {storage?.mount_mapping.p115_path || '未配置'}
+              </span>
             </div>
-            {loading ? (
-              <div className='flex justify-center p-8'>
-                <Loader2 className='animate-spin' />
-              </div>
-            ) : (
-              <div className='space-y-2'>
-                {visible.map((task) => (
-                  <article
-                    key={task.id}
-                    className='grid gap-2 rounded-lg border bg-card p-3 md:grid-cols-[minmax(0,2fr)_1fr_1fr_minmax(12rem,1.2fr)_auto] md:items-center'
-                  >
-                    <div className='min-w-0'>
-                      <div
-                        className='truncate font-medium'
-                        title={task.file_name}
-                      >
-                        {task.file_name}
-                      </div>
-                      <div className='truncate text-xs text-muted-foreground'>
-                        解压到当前目录 ·{' '}
-                        {task.output_path || '路径由根映射推算'}
-                      </div>
-                    </div>
-                    <span className='text-sm'>
-                      {labels[task.status] || task.status}
-                    </span>
-                    <span className='text-xs text-muted-foreground'>
-                      {task.update_time || '—'}
-                    </span>
-                    {task.status === 'need_password' ? (
-                      <div className='flex gap-2'>
-                        <Input
-                          value={taskPasswords[task.id] || ''}
-                          onChange={(e) =>
-                            setTaskPasswords({
-                              ...taskPasswords,
-                              [task.id]: e.target.value,
-                            })
-                          }
-                          placeholder='输入解压密码'
-                        />
-                        <Button
-                          size='sm'
-                          onClick={async () => {
-                            const r = await retryP115Task(
-                              task.id,
-                              taskPasswords[task.id]
-                            )
-                            if (r.code === 0) void refreshTasks()
-                          }}
-                        >
-                          重试
-                        </Button>
-                      </div>
-                    ) : (
-                      <span className='text-xs text-muted-foreground'>
-                        {task.error_message || task.route_reason || ''}
-                      </span>
-                    )}
-                    <div className='flex gap-1'>
-                      <Button
-                        size='icon'
-                        variant='ghost'
-                        title='取消'
-                        onClick={async () => {
-                          await cancelP115Task(task.id)
-                          void refreshTasks()
-                        }}
-                      >
-                        ×
-                      </Button>
-                      <Button
-                        size='icon'
-                        variant='ghost'
-                        title='删除'
-                        onClick={async () => {
-                          await deleteP115Task(task.id)
-                          void refreshTasks()
-                        }}
-                      >
-                        <Trash2 className='h-4 w-4' />
-                      </Button>
-                    </div>
-                  </article>
-                ))}
-                {!visible.length && (
-                  <p className='py-8 text-center text-sm text-muted-foreground'>
-                    当前没有解压任务
-                  </p>
-                )}
-              </div>
-            )}
-          </TabsContent>
-          <TabsContent value='passwords' className='space-y-4'>
             <div className='flex gap-2'>
-              <Input
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                placeholder='输入密码，可多行批量粘贴'
-              />
-              <Button
-                onClick={async () => {
-                  for (const p of draft
-                    .split(/\r?\n/)
-                    .map((x) => x.trim())
-                    .filter(Boolean)) {
-                    await addP115Password(p)
-                  }
-                  setDraft('')
-                  await load()
-                }}
+              <Link
+                to='/settings/downloader'
+                search={{ tab: 'p115' } as never}
+                className='inline-flex h-9 items-center rounded-md border px-3 text-sm'
               >
-                添加密码
+                配置映射
+              </Link>
+              <Button size='sm' onClick={() => void scan()}>
+                <ScanSearch className='me-1.5 h-4 w-4' />
+                立即扫描
+              </Button>
+              <Button size='sm' variant='outline' onClick={() => void load()}>
+                <RefreshCw className='me-1.5 h-4 w-4' />
+                刷新
               </Button>
             </div>
-            <div className='space-y-2'>
-              {passwords.map((p, i) => (
-                <div
-                  key={i}
-                  className='flex items-center justify-between rounded-md border px-3 py-2 font-mono text-sm'
-                >
-                  <span>{p}</span>
+          </div>
+          <Tabs defaultValue='tasks' className='min-h-0 flex-1'>
+            <TabsList className='mb-3'>
+              <TabsTrigger value='tasks'>解压任务</TabsTrigger>
+              <TabsTrigger value='passwords'>密码本</TabsTrigger>
+              <TabsTrigger value='settings'>解压策略</TabsTrigger>
+            </TabsList>
+            <TabsContent value='tasks' className='space-y-3'>
+              <div className='flex flex-wrap gap-2'>
+                {filters.map(([id, title]) => (
                   <Button
-                    size='icon'
-                    variant='ghost'
-                    onClick={async () => {
-                      await deleteP115Password(i)
-                      await load()
-                    }}
+                    key={id}
+                    size='sm'
+                    variant={filter === id ? 'default' : 'outline'}
+                    onClick={() => setFilter(id)}
                   >
-                    <Trash2 className='h-4 w-4' />
+                    {title}
                   </Button>
-                </div>
-              ))}
-            </div>
-          </TabsContent>
-          <TabsContent
-            value='settings'
-            className='max-w-2xl space-y-4 rounded-lg border bg-card p-4'
-          >
-            <div className='flex items-center justify-between gap-4'>
-              <div>
-                <Label>手动链接自动解压</Label>
-                <p className='text-xs text-muted-foreground'>
-                  新添加的手动下载链接自动进入解压队列
-                </p>
+                ))}
               </div>
-              <Switch
-                checked={settings.manual_link_auto_extract}
-                onCheckedChange={(v) =>
-                  void saveSettings({
-                    ...settings,
-                    manual_link_auto_extract: v,
-                  })
-                }
-              />
-            </div>
-            <div className='space-y-2'>
-              <Label>原压缩包处理</Label>
-              <select
-                className='h-9 w-full rounded-md border bg-background px-3'
-                value={settings.source_cleanup_policy}
-                onChange={(e) =>
-                  void saveSettings({
-                    ...settings,
-                    source_cleanup_policy: e.target
-                      .value as P115ExtractSettings['source_cleanup_policy'],
-                  })
-                }
-              >
-                <option value='archive_move'>按日期归档</option>
-                <option value='delay_delete'>延迟删除</option>
-                <option value='keep'>保留</option>
-              </select>
-            </div>
-            {settings.source_cleanup_policy === 'delay_delete' && (
-              <div className='space-y-2'>
-                <Label>延迟删除天数</Label>
+              {loading ? (
+                <div className='flex justify-center p-8'>
+                  <Loader2 className='animate-spin' />
+                </div>
+              ) : (
+                <div className='space-y-2'>
+                  {visible.map((task) => (
+                    <article
+                      key={task.id}
+                      className='grid gap-2 rounded-lg border bg-card p-3 md:grid-cols-[minmax(0,2fr)_1fr_1fr_minmax(12rem,1.2fr)_auto] md:items-center'
+                    >
+                      <div className='min-w-0'>
+                        <div
+                          className='truncate font-medium'
+                          title={task.file_name}
+                        >
+                          {task.file_name}
+                        </div>
+                        <div className='truncate text-xs text-muted-foreground'>
+                          解压到当前目录 ·{' '}
+                          {task.output_path || '路径由根映射推算'}
+                        </div>
+                      </div>
+                      <span className='text-sm'>
+                        {labels[task.status] || task.status}
+                      </span>
+                      <span className='text-xs text-muted-foreground'>
+                        {task.update_time || '—'}
+                      </span>
+                      {task.status === 'need_password' ? (
+                        <div className='flex gap-2'>
+                          <Input
+                            value={taskPasswords[task.id] || ''}
+                            onChange={(e) =>
+                              setTaskPasswords({
+                                ...taskPasswords,
+                                [task.id]: e.target.value,
+                              })
+                            }
+                            placeholder='输入解压密码'
+                          />
+                          <Button
+                            size='sm'
+                            onClick={async () => {
+                              const r = await retryP115Task(
+                                task.id,
+                                taskPasswords[task.id]
+                              )
+                              if (r.code === 0) void refreshTasks()
+                            }}
+                          >
+                            重试
+                          </Button>
+                        </div>
+                      ) : (
+                        <span className='text-xs text-muted-foreground'>
+                          {task.error_message || task.route_reason || ''}
+                        </span>
+                      )}
+                      <div className='flex gap-1'>
+                        <Button
+                          size='icon'
+                          variant='ghost'
+                          title='取消'
+                          onClick={async () => {
+                            await cancelP115Task(task.id)
+                            void refreshTasks()
+                          }}
+                        >
+                          ×
+                        </Button>
+                        <Button
+                          size='icon'
+                          variant='ghost'
+                          title='删除'
+                          onClick={async () => {
+                            await deleteP115Task(task.id)
+                            void refreshTasks()
+                          }}
+                        >
+                          <Trash2 className='h-4 w-4' />
+                        </Button>
+                      </div>
+                    </article>
+                  ))}
+                  {!visible.length && (
+                    <p className='py-8 text-center text-sm text-muted-foreground'>
+                      当前没有解压任务
+                    </p>
+                  )}
+                </div>
+              )}
+            </TabsContent>
+            <TabsContent value='passwords' className='space-y-4'>
+              <div className='flex gap-2'>
                 <Input
-                  type='number'
-                  min={1}
-                  value={settings.delay_delete_days}
-                  onChange={(e) =>
-                    setSettings({
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  placeholder='输入密码，可多行批量粘贴'
+                />
+                <Button
+                  onClick={async () => {
+                    for (const p of draft
+                      .split(/\r?\n/)
+                      .map((x) => x.trim())
+                      .filter(Boolean)) {
+                      await addP115Password(p)
+                    }
+                    setDraft('')
+                    await load()
+                  }}
+                >
+                  添加密码
+                </Button>
+              </div>
+              <div className='space-y-2'>
+                {passwords.map((p, i) => (
+                  <div
+                    key={i}
+                    className='flex items-center justify-between rounded-md border px-3 py-2 font-mono text-sm'
+                  >
+                    <span>{p}</span>
+                    <Button
+                      size='icon'
+                      variant='ghost'
+                      onClick={async () => {
+                        await deleteP115Password(i)
+                        await load()
+                      }}
+                    >
+                      <Trash2 className='h-4 w-4' />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </TabsContent>
+            <TabsContent
+              value='settings'
+              className='max-w-2xl space-y-4 rounded-lg border bg-card p-4'
+            >
+              <p className='text-xs text-muted-foreground'>
+                可在「设置 → 下载器 →
+                CloudDrive2」按保存目录开启自动云解压，或在「秩序规则」按规则开启。
+              </p>
+              <div className='flex items-center justify-between gap-4'>
+                <div>
+                  <Label>手动链接自动解压</Label>
+                  <p className='text-xs text-muted-foreground'>
+                    新添加的手动下载链接自动进入解压队列
+                  </p>
+                </div>
+                <Switch
+                  checked={settings.manual_link_auto_extract}
+                  onCheckedChange={(v) =>
+                    void saveSettings({
                       ...settings,
-                      delay_delete_days: Number(e.target.value),
+                      manual_link_auto_extract: v,
                     })
                   }
-                  onBlur={() => void saveSettings(settings)}
                 />
               </div>
-            )}
-            <div className='space-y-2'>
-              <Label>失败策略</Label>
-              <select
-                className='h-9 w-full rounded-md border bg-background px-3'
-                value={settings.failure_policy}
-                onChange={(e) =>
-                  void saveSettings({
-                    ...settings,
-                    failure_policy: e.target
-                      .value as P115ExtractSettings['failure_policy'],
-                  })
-                }
-              >
-                <option value='mark_only'>仅标记</option>
-                <option value='move_to_failed'>移入失败隔离目录</option>
-              </select>
-            </div>
-            <div className='flex items-center justify-between gap-4'>
-              <div>
-                <Label>单层目录扁平化</Label>
-                <p className='text-xs text-muted-foreground'>
-                  解压后移除唯一顶层目录
-                </p>
+              <div className='space-y-2'>
+                <Label>原压缩包处理</Label>
+                <select
+                  className='h-9 w-full rounded-md border bg-background px-3'
+                  value={settings.source_cleanup_policy}
+                  onChange={(e) =>
+                    void saveSettings({
+                      ...settings,
+                      source_cleanup_policy: e.target
+                        .value as P115ExtractSettings['source_cleanup_policy'],
+                    })
+                  }
+                >
+                  <option value='archive_move'>按日期归档</option>
+                  <option value='delay_delete'>延迟删除</option>
+                  <option value='keep'>保留</option>
+                </select>
               </div>
-              <Switch
-                checked={settings.flatten_single_dir}
-                onCheckedChange={(v) =>
-                  void saveSettings({ ...settings, flatten_single_dir: v })
-                }
-              />
-            </div>
-            <div className='flex items-center gap-2 text-xs text-muted-foreground'>
-              <Settings2 className='h-4 w-4' />
-              策略更改后立即生效
-            </div>
-          </TabsContent>
-        </Tabs>
+              {settings.source_cleanup_policy === 'delay_delete' && (
+                <div className='space-y-2'>
+                  <Label>延迟删除天数</Label>
+                  <Input
+                    type='number'
+                    min={1}
+                    value={settings.delay_delete_days}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        delay_delete_days: Number(e.target.value),
+                      })
+                    }
+                    onBlur={() => void saveSettings(settings)}
+                  />
+                </div>
+              )}
+              <div className='space-y-2'>
+                <Label>失败策略</Label>
+                <select
+                  className='h-9 w-full rounded-md border bg-background px-3'
+                  value={settings.failure_policy}
+                  onChange={(e) =>
+                    void saveSettings({
+                      ...settings,
+                      failure_policy: e.target
+                        .value as P115ExtractSettings['failure_policy'],
+                    })
+                  }
+                >
+                  <option value='mark_only'>仅标记</option>
+                  <option value='move_to_failed'>移入失败隔离目录</option>
+                </select>
+              </div>
+              <div className='flex items-center justify-between gap-4'>
+                <div>
+                  <Label>单层目录扁平化</Label>
+                  <p className='text-xs text-muted-foreground'>
+                    解压后移除唯一顶层目录
+                  </p>
+                </div>
+                <Switch
+                  checked={settings.flatten_single_dir}
+                  onCheckedChange={(v) =>
+                    void saveSettings({ ...settings, flatten_single_dir: v })
+                  }
+                />
+              </div>
+              <div className='flex items-center gap-2 text-xs text-muted-foreground'>
+                <Settings2 className='h-4 w-4' />
+                策略更改后立即生效
+              </div>
+            </TabsContent>
+          </Tabs>
+        </div>
       </Main>
     </>
   )

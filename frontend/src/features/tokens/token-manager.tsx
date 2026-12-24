@@ -10,7 +10,6 @@ import {
   DialogHeader,
   DialogTitle,
   DialogFooter,
-  DialogOverlay,
   DialogTrigger,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -241,8 +240,7 @@ export default function TokenManager() {
                 申领令符
               </Button>
             </DialogTrigger>
-            <DialogOverlay className='bg-background/20 backdrop-blur-lg' />
-            <DialogContent className='bg-background/40 backdrop-blur-lg'>
+            <DialogContent>
               <DialogHeader>
                 <DialogTitle>申领令符</DialogTitle>
               </DialogHeader>
