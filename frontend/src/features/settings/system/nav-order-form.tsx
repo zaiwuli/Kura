@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import { postConfig } from '@/api/config'
 import { DEFAULT_NAV_ORDER, useUIStore } from '@/stores/ui-store'
 import { Button } from '@/components/ui/button'
@@ -35,9 +36,13 @@ export function NavOrderForm() {
     setValue({ ...value, order })
   }
   const save = async () => {
-    await postConfig('UI.navigation', value as never)
-    setNavigation(value)
-    await client.invalidateQueries({ queryKey: ['UI.navigation'] })
+    const res = await postConfig('UI.navigation', value as never)
+    if (res.code === 0) {
+      setNavigation(value)
+      setDraft(null)
+      await client.invalidateQueries({ queryKey: ['UI.navigation'] })
+      toast.success(res.message || '导航设置已保存')
+    }
   }
   return (
     <section className='space-y-3 rounded-xl border bg-card p-4'>

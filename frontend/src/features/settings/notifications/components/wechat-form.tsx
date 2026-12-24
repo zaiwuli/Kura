@@ -62,7 +62,7 @@ const CONFIG_KEY = 'Notification.wechat'
 
 const DEFAULT_VALUES: FormValues = {
   enable: false,
-  download_enable: false,
+  download_enable: true,
   push_image: false,
   corp_id: '',
   corp_secret: '',

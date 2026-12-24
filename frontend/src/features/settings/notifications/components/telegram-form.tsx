@@ -68,7 +68,7 @@ const CONFIG_KEY = 'Notification.telegram'
 
 const DEFAULT_VALUES: FormValues = {
   enable: false,
-  download_enable: false,
+  download_enable: true,
   push_image: false,
   spoiler: false,
   parse_mode: 'text',

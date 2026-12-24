@@ -124,13 +124,15 @@ export function useSidebarData(): SidebarData {
     }
     return urls[String('url' in item ? item.url : '')]
   }
+  const hidden = new Set(navigation.hidden.filter((id) => id !== 'settings'))
+  const orderRank = (id: string) => {
+    const index = navigation.order.indexOf(id)
+    return index === -1 ? Number.MAX_SAFE_INTEGER : index
+  }
   const all = navGroups
     .flatMap((group) => group.items)
-    .filter((item) => !navigation.hidden.includes(idFor(item)))
-  all.sort(
-    (a, b) =>
-      navigation.order.indexOf(idFor(a)) - navigation.order.indexOf(idFor(b))
-  )
+    .filter((item) => !hidden.has(idFor(item)))
+  all.sort((a, b) => orderRank(idFor(a)) - orderRank(idFor(b)))
   return {
     user: {
       name: username,

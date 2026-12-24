@@ -128,7 +128,7 @@ const fantasyMoreMenuItems = [
         icon: Shield,
       },
       {
-        id: 'help',
+        id: 'help-center',
         label: '问道台',
         url: '/help-center',
         icon: HelpCircle,
@@ -200,7 +200,7 @@ const simpleMoreMenuItems = [
         icon: Settings,
       },
       {
-        id: 'help',
+        id: 'help-center',
         label: '关于程序',
         url: '/help-center',
         icon: HelpCircle,
@@ -209,6 +209,67 @@ const simpleMoreMenuItems = [
   },
 ]
 
+export interface BottomNavItem {
+  id: string
+  label: string
+  url: string
+  icon: (typeof fantasyMainNavItems)[number]['icon']
+}
+
+export interface BottomNavGroup {
+  title: string
+  items: BottomNavItem[]
+}
+
+function orderRank(order: string[], id: string): number {
+  const index = order.indexOf(id)
+  return index === -1 ? Number.MAX_SAFE_INTEGER : index
+}
+
+export function resolveBottomNav<T extends { id: string }>(
+  defaults: T[],
+  groups: Array<{ title: string; items: T[] }>,
+  navigation: { order: string[]; hidden: string[] },
+  moreGroupTitle: string
+) {
+  const hidden = new Set(navigation.hidden.filter((id) => id !== 'settings'))
+  const allItems = [...defaults, ...groups.flatMap((group) => group.items)]
+  const tasksLogItem = allItems.find((item) => item.id === 'tasks-log')
+
+  const seen = new Set<string>()
+  const visibleOrdered: T[] = []
+  for (const item of allItems) {
+    if (item.id === 'tasks-log' || seen.has(item.id) || hidden.has(item.id)) {
+      continue
+    }
+    seen.add(item.id)
+    visibleOrdered.push(item)
+  }
+
+  visibleOrdered.sort(
+    (a, b) =>
+      orderRank(navigation.order, a.id) - orderRank(navigation.order, b.id)
+  )
+
+  const mainNavItems = visibleOrdered.slice(0, 4)
+  const remaining = visibleOrdered.slice(4)
+
+  if (tasksLogItem && !hidden.has('tasks')) {
+    const tasksIdx = remaining.findIndex((item) => item.id === 'tasks')
+    if (tasksIdx >= 0) {
+      remaining.splice(tasksIdx + 1, 0, tasksLogItem)
+    } else {
+      remaining.push(tasksLogItem)
+    }
+  }
+
+  const moreMenuItems = remaining.length
+    ? [{ title: moreGroupTitle, items: remaining }]
+    : []
+
+  return { mainNavItems, moreMenuItems }
+}
+
 export function useBottomNavData() {
   const routeNamingMode = useUIStore((state) => state.routeNamingMode)
   const navigation = useUIStore((state) => state.navigation)
@@ -216,21 +277,6 @@ export function useBottomNavData() {
     routeNamingMode === 'simple' ? simpleMainNavItems : fantasyMainNavItems
   const groups =
     routeNamingMode === 'simple' ? simpleMoreMenuItems : fantasyMoreMenuItems
-  const all = [...defaults, ...groups.flatMap((group) => group.items)].filter(
-    (item) => item.id !== 'tasks-log' && !navigation.hidden.includes(item.id)
-  )
-  all.sort(
-    (a, b) => navigation.order.indexOf(a.id) - navigation.order.indexOf(b.id)
-  )
-  const mainNavItems = all.slice(0, 4)
-  const mainIds = new Set(mainNavItems.map((item) => item.id))
-  const moreMenuItems = groups
-    .map((group) => ({
-      ...group,
-      items: group.items.filter(
-        (item) => !mainIds.has(item.id) && !navigation.hidden.includes(item.id)
-      ),
-    }))
-    .filter((group) => group.items.length)
-  return { mainNavItems, moreMenuItems }
+  const moreGroupTitle = routeNamingMode === 'simple' ? '更多页面' : '洞府诸阁'
+  return resolveBottomNav(defaults, groups, navigation, moreGroupTitle)
 }
