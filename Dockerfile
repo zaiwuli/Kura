@@ -15,7 +15,7 @@ RUN npm run build
 ########################
 # 2. Backend Builder
 ########################
-FROM python:3.12-slim AS backend-builder
+FROM python:3.13-slim AS backend-builder
 
 WORKDIR /build
 
@@ -25,7 +25,8 @@ ENV PIP_NO_CACHE_DIR=1 \
 COPY backend/requirements.txt ./
 RUN pip install --no-cache-dir --no-compile -r requirements.txt \
     && find /usr/local -type d \( -name tests -o -name test -o -name __pycache__ \) -prune -exec rm -rf {} + \
-    && find /usr/local -type f \( -name "*.pyc" -o -name "*.pyo" \) -delete
+    && find /usr/local -type f \( -name "*.pyc" -o -name "*.pyo" \) -delete \
+    && python -c "from p115client import P115Client; print(P115Client)"
 
 COPY backend/app ./app
 RUN find ./app -type d -name __pycache__ -prune -exec rm -rf {} + \
@@ -34,7 +35,7 @@ RUN find ./app -type d -name __pycache__ -prune -exec rm -rf {} + \
 ########################
 # 3. Runtime
 ########################
-FROM python:3.12-slim
+FROM python:3.13-slim
 
 ARG TARGETARCH
 ARG KURA_VERSION=dev

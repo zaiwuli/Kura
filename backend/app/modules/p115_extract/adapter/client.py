@@ -9,10 +9,12 @@
 
 from __future__ import annotations
 
+import os
 import re
 from typing import Any, Iterable, Sequence
 
 from app.modules.p115_extract.domain.volumes import RemoteFileEntry
+from app.utils.log import logger
 
 BATCH_LIMIT = 50
 
@@ -110,11 +112,19 @@ class P115ClientAdapter:
     def _ensure_client(self) -> Any:
         if self._raw is not None:
             return self._raw
+        if not hasattr(os, "process_cpu_count"):
+            os.process_cpu_count = os.cpu_count  # type: ignore[attr-defined]
         try:
             from p115client import P115Client
         except ImportError as exc:
+            if isinstance(exc, ModuleNotFoundError) and exc.name == "p115client":
+                raise P115RemoteError(
+                    "当前环境未安装 p115client，请先在服务端安装依赖",
+                    code="DEPENDENCY_MISSING",
+                ) from exc
+            logger.warning(f"导入 p115client 失败 | error={exc}")
             raise P115RemoteError(
-                "当前环境未安装 p115client，请先在服务端安装依赖",
+                f"导入 p115client 失败：{exc}",
                 code="DEPENDENCY_MISSING",
             ) from exc
         try:

@@ -570,6 +570,36 @@ class ConfigurationTests(DatabaseCase):
 
     def test_dockerfile_is_utf8_and_obsolete_backend_files_are_removed(self):
         root = Path(__file__).resolve().parents[2]
-        self.assertIn("# 配置时区为 Asia/Shanghai", (root / "Dockerfile").read_text(encoding="utf-8"))
+        dockerfile_text = (root / "Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("# 配置时区为 Asia/Shanghai", dockerfile_text)
+        self.assertIn("FROM python:3.13-slim", dockerfile_text)
+        self.assertIn("from p115client import P115Client", dockerfile_text)
         self.assertFalse((root / "backend" / "Dockerfile").exists())
         self.assertFalse((root / "backend" / "docker-compose.yml").exists())
+
+    def test_p115_client_import_error_preserves_subdependency_detail(self):
+        import builtins
+
+        real_import = builtins.__import__
+
+        def fake_missing(name, *args, **kwargs):
+            if name == "p115client":
+                raise ModuleNotFoundError("No module named 'p115client'", name="p115client")
+            return real_import(name, *args, **kwargs)
+
+        def fake_subdep_fail(name, *args, **kwargs):
+            if name == "p115client":
+                raise ImportError("cannot import name 'process_cpu_count' from 'os'")
+            return real_import(name, *args, **kwargs)
+
+        adapter = P115ClientAdapter("UID=1;CID=2;SEID=3")
+        with patch.object(builtins, "__import__", side_effect=fake_missing):
+            with self.assertRaises(P115RemoteError) as missing_ctx:
+                adapter._ensure_client()
+        self.assertIn("当前环境未安装 p115client", str(missing_ctx.exception))
+
+        with patch.object(builtins, "__import__", side_effect=fake_subdep_fail):
+            with self.assertRaises(P115RemoteError) as subdep_ctx:
+                adapter._ensure_client()
+        self.assertIn("process_cpu_count", str(subdep_ctx.exception))
+        self.assertNotIn("未安装 p115client", str(subdep_ctx.exception))
