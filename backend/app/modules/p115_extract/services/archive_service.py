@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import threading
+from collections import deque
 from datetime import datetime, timedelta
 from typing import Any, Callable, Optional
 
@@ -37,6 +38,13 @@ from app.modules.p115_extract.domain.state import ACTIVE_STATUSES, ExtractTaskSt
 from app.modules.p115_extract.domain.volumes import group_remote_volumes
 from app.modules.p115_extract.services.cloud_flatten import flatten_output_root
 from app.modules.p115_extract.services.retention import apply_source_retention
+from .scan_policy import (
+    clamp_scan_depth,
+    empty_scan_result,
+    excluded_scan_directory,
+    normalize_scan_dir,
+    normalize_scan_path,
+)
 from ._common import (
     PASSWORDS_CONFIG_KEY,
     SETTINGS_CONFIG_KEY,
@@ -89,12 +97,14 @@ class P115ArchiveService:
         priority: P115Priority = P115Priority.P2Background,
         source_ids: Optional[list[str]] = None,
         directory: tuple[str, str] | None = None,
+        max_depth: int = 0,
+        max_dirs: int = 30,
     ) -> dict[str, Any]:
         """扫描解压插件已勾选的系统级受管来源目录（可选仅定向扫描指定 `source_ids`）。"""
         with self._session_provider() as session:
             storage_cfg = _read_config_json(session, StorageEnum.P115.value, default={}) or {}
-            settings_cfg = _read_config_json(session, SETTINGS_CONFIG_KEY, default={}) or {}
             mapping = storage_cfg.get("mount_mapping") or {}
+            exclusions = [storage_cfg.get(key) or {} for key in ("default_archive_dir", "default_failed_dir")]
             if directory:
                 targets = [{"id": "mount", "cid": str(directory[0]), "path": str(directory[1])}]
             elif mapping:
@@ -116,26 +126,53 @@ class P115ArchiveService:
         waiting = 0
         scanned_sources = 0
 
-        for src in targets:
-            src_cid = str(src["cid"]).strip()
-            src_id = str(src.get("id") or src_cid)
-            out_cid, out_path = src_cid, str(src.get("path") or "/")
+        max_depth = clamp_scan_depth(max_depth)
+        max_dirs = max(1, int(max_dirs))
+        queue = deque((str(src["cid"]).strip(), normalize_scan_path(src.get("path") or "/"), 0) for src in targets)
+        visited_cids: set[str] = set()
+        truncated = False
+        while queue:
+            src_cid, out_path, depth = queue.popleft()
+            if src_cid in visited_cids or excluded_scan_directory(src_cid, out_path, exclusions):
+                continue
+            if scanned_sources >= max_dirs:
+                truncated = True
+                break
+            visited_cids.add(src_cid)
+            out_cid = src_cid
             use_date_subdir = False
             try:
+                listing = {}
+                if depth < max_depth:
+                    listing = self.gateway.execute(priority, lambda client, c=src_cid: client.list_folders(c))
+                    crumbs = listing.get("breadcrumbs") or []
+                    if any(excluded_scan_directory(str(item.get("cid") or ""), "/", exclusions) for item in crumbs):
+                        continue
+                    if crumbs and str(crumbs[-1].get("cid")) == src_cid:
+                        out_path = normalize_scan_path("/" + "/".join(
+                            item["name"] for item in crumbs if str(item.get("cid")) != "0"
+                        ))
+                        if excluded_scan_directory(src_cid, out_path, exclusions):
+                            continue
                 files = self.gateway.execute(
                     priority,
                     lambda client, c=src_cid: client.list_files(c, offset=0, limit=115),
                 )
-            except (P115CircuitOpenError, P115BudgetExceededError) as exc:
-                _notify("115 云解压风控暂停", f"目录扫描已暂停：{exc}")
+            except (P115CircuitOpenError, P115BudgetExceededError, P115RemoteError) as exc:
+                if isinstance(exc, (P115CircuitOpenError, P115BudgetExceededError)):
+                    _notify("115 云解压风控暂停", f"目录扫描已暂停 {exc}")
                 return {
                     "scanned_sources": scanned_sources,
                     "created": created,
                     "ignored": ignored,
                     "waiting_volumes": waiting,
+                    "truncated": truncated,
                     "error": str(exc),
                 }
             scanned_sources += 1
+            files = [entry for entry in files if not excluded_scan_directory(
+                src_cid, normalize_scan_path(entry.path or out_path), exclusions,
+            )]
             groups = group_remote_volumes(files)
 
             with self._session_provider() as session:
@@ -185,16 +222,81 @@ class P115ArchiveService:
                     existing_set.add(grp.identity)
                     created += 1
 
+            if depth < max_depth:
+                for folder in listing.get("folders", []):
+                    child_cid = str(folder.get("fid") or folder.get("cid") or "").strip()
+                    child_path = normalize_scan_path(out_path.rstrip("/") + "/" + str(folder.get("name") or ""))
+                    if child_cid and child_cid not in visited_cids and not excluded_scan_directory(child_cid, child_path, exclusions):
+                        queue.append((child_cid, child_path, depth + 1))
+
         return {
             "scanned_sources": scanned_sources,
             "created": created,
             "ignored": ignored,
             "waiting_volumes": waiting,
+            "truncated": truncated,
         }
 
-    def scan_directory(self, *, cid: str, source_path: str, priority: P115Priority = P115Priority.P1Triggered) -> dict[str, Any]:
-        """Scan one dynamically resolved 115 directory without changing config."""
-        return self.scan_enabled_sources(priority=priority, directory=(str(cid), source_path or "/"))
+    def scan_directory(
+        self, *, cid: str, source_path: str, priority: P115Priority = P115Priority.P1Triggered,
+        max_depth: int = 0, max_dirs: int = 30,
+    ) -> dict[str, Any]:
+        """Scan a bounded directory tree without changing config."""
+        return self.scan_enabled_sources(
+            priority=priority, directory=(str(cid), source_path or "/"),
+            max_depth=max_depth, max_dirs=max_dirs,
+        )
+
+    def resolve_scan_path(
+        self, path: str, *, priority: P115Priority = P115Priority.P2Background,
+    ) -> tuple[str, str]:
+        """Resolve an existing absolute 115 path without creating directories."""
+        normalized = normalize_scan_path(path)
+        cid = "0"
+        for part in normalized.strip("/").split("/") if normalized != "/" else []:
+            listing = self.gateway.execute(priority, lambda client, c=cid: client.list_folders(c))
+            folder = next((item for item in listing.get("folders", []) if item.get("name") == part), None)
+            if folder is None:
+                raise ValueError(f"115 扫描目录不存在（或未在目录列表中找到） {normalized}")
+            cid = str(folder.get("fid") or folder.get("cid") or "").strip()
+            if not cid or cid == "0":
+                raise ValueError(f"115 扫描目录 CID 无效 {normalized}")
+        return cid, normalized
+
+    def scan_configured_sources(
+        self, *, cid: str | None = None, path: str | None = None, max_depth: int | None = None,
+        priority: P115Priority = P115Priority.P2Background,
+    ) -> dict[str, Any]:
+        """Use an explicit target, the scan policy, then the storage mapping."""
+        with self._session_provider() as session:
+            settings = _read_config_json(session, SETTINGS_CONFIG_KEY, default={}) or {}
+            storage = _read_config_json(session, StorageEnum.P115.value, default={}) or {}
+        depth = clamp_scan_depth(settings.get("scan_max_depth", 3) if max_depth is None else max_depth)
+        target = normalize_scan_dir({"cid": cid, "path": path})
+        if not (target["cid"] or target["path"]):
+            target = normalize_scan_dir(settings.get("scan_dir"))
+        if not (target["cid"] or target["path"]):
+            mapping = storage.get("mount_mapping") or {}
+            if not mapping:
+                return empty_scan_result()
+            target = normalize_scan_dir({"cid": mapping.get("p115_cid"), "path": mapping.get("p115_path")})
+        try:
+            if not target["cid"]:
+                target["cid"], target["path"] = self.resolve_scan_path(target["path"], priority=priority)
+            elif not target["path"]:
+                if target["cid"] == "0":
+                    target["path"] = "/"
+                else:
+                    listing = self.gateway.execute(priority, lambda client: client.list_folders(target["cid"]))
+                    crumbs = listing.get("breadcrumbs") or []
+                    if not crumbs or str(crumbs[-1].get("cid")) != target["cid"]:
+                        raise ValueError("115 扫描目录路径无法确认，请重新选择目录")
+                    target["path"] = "/" + "/".join(item["name"] for item in crumbs if str(item.get("cid")) != "0")
+            return self.scan_directory(
+                cid=target["cid"], source_path=target["path"], max_depth=depth, priority=priority,
+            )
+        except (ValueError, P115RemoteError, P115CircuitOpenError, P115BudgetExceededError) as exc:
+            return empty_scan_result(error=str(exc))
 
     def start_cloud_extract_task(
         self,

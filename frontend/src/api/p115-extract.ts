@@ -54,6 +54,8 @@ interface P115FolderListResult {
   folders: P115FolderItem[]
 }
 export interface P115ExtractSettings {
+  scan_dir?: P115DirRef
+  scan_max_depth?: number
   manual_link_auto_extract: boolean
   source_cleanup_policy: 'archive_move' | 'delay_delete' | 'keep'
   delay_delete_days: number
@@ -156,10 +158,16 @@ export const deleteP115Task = (taskId: number, ignore = true) =>
     method: 'delete',
     params: { ignore },
   })
-export const triggerP115Scan = () =>
+export const triggerP115Scan = (data?: {
+  cid?: string
+  path?: string
+  max_depth?: number
+}) =>
   request<{
     scanned_sources: number
     created: number
     ignored: number
     waiting_volumes: number
-  }>({ url: '/p115-extract/scan', method: 'post' })
+    truncated?: boolean
+    error?: string
+  }>({ url: '/p115-extract/scan', method: 'post', data })

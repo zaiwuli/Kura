@@ -20,6 +20,12 @@ class RetryTaskPayload(BaseModel):
     password: Optional[str] = None
 
 
+class ScanRequestPayload(BaseModel):
+    cid: Optional[str] = None
+    path: Optional[str] = None
+    max_depth: Optional[int] = None
+
+
 class PeekArchivePayload(BaseModel):
     task_id: Optional[int] = None
     pickcode: Optional[str] = None
@@ -143,7 +149,7 @@ def delete_task(
 
 
 @router.post("/scan")
-def scan_sources(user: User = Depends(get_current_user)):
-    return p115_extract_service.scan_sources()
+def scan_sources(payload: Optional[ScanRequestPayload] = None, user: User = Depends(get_current_user)):
+    return p115_extract_service.scan_sources(payload.model_dump(exclude_none=True) if payload else None)
 
 

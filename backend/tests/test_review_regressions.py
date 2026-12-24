@@ -420,12 +420,12 @@ class ExtractPollerTests(unittest.TestCase):
             patch.object(p115_extract_service, "p115Gateway") as gateway,
             patch.object(p115_extract_service, "wake_extract_poller") as wake,
         ):
-            service.scan_enabled_sources.return_value = {"created": 0}
+            service.scan_configured_sources.return_value = {"created": 0}
             service.retry_task.return_value = {"ok": False}
             p115_extract_service.scan_sources()
             p115_extract_service.retry_task(1)
             wake.assert_not_called()
-            service.scan_enabled_sources.return_value = {"created": 1}
+            service.scan_configured_sources.return_value = {"created": 1}
             service.retry_task.return_value = {"ok": True}
             gateway.reset_circuit.return_value = {}
             p115_extract_service.scan_sources()

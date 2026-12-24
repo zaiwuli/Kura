@@ -289,7 +289,12 @@ FUNC_MAP = [
         'func_name': 'p115_cloud_scan',
         'func_label': '115 云解压目录扫描',
         'func': p115_cloud_scan,
-        'func_args_rule': []
+        'func_args_rule': [
+            {'label': '115 扫描目录路径，例如 /最近接收/Kura；留空使用云解压策略默认扫描目录',
+             'key': 'scan_path', 'require': False, 'type': 'string'},
+            {'label': '最大递归深度（0=仅当前目录，默认 3，范围 0–5）',
+             'key': 'max_depth', 'require': False, 'type': 'number'}
+        ]
     },
     {
         'func_name': 'p115_retention_cleanup',

@@ -19,7 +19,6 @@ import {
   fetchP115Storage,
   fetchP115Tasks,
   retryP115Task,
-  triggerP115Scan,
   updateP115Settings,
   type P115ExtractSettings,
   type P115ExtractTask,
@@ -34,9 +33,11 @@ import { ConfigDrawer } from '@/components/config-drawer'
 import { ContentTitle } from '@/components/content-title.tsx'
 import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
+import { P115FolderPickerDialog } from '@/components/p115-folder-picker-dialog'
 import { Search } from '@/components/search'
 import { ServerLogDialog } from '@/components/server-log-dialog.tsx'
 import { ThemeSwitch } from '@/components/theme-switch'
+import { P115ScanDialog, ScanDepthSelect } from './components/scan-dialog'
 
 const initialSettings: P115ExtractSettings = {
   manual_link_auto_extract: false,
@@ -74,6 +75,17 @@ export function P115ExtractPage() {
   const [taskPasswords, setTaskPasswords] = useState<Record<number, string>>({})
   const [filter, setFilter] = useState('all')
   const [loading, setLoading] = useState(false)
+  const [scanOpen, setScanOpen] = useState(false)
+  const [scanDirectoryPickerOpen, setScanDirectoryPickerOpen] = useState(false)
+  const mappingDirectory = {
+    cid: storage?.mount_mapping?.p115_cid || '',
+    name: '',
+    path: storage?.mount_mapping?.p115_path || '',
+  }
+  const defaultScanDirectory =
+    settings.scan_dir?.cid || settings.scan_dir?.path
+      ? settings.scan_dir
+      : mappingDirectory
   const load = useCallback(async () => {
     setLoading(true)
     try {
@@ -103,17 +115,14 @@ export function P115ExtractPage() {
     })
     if (r.code === 0 && r.data) setTasks(r.data.items || [])
   }
-  const scan = async () => {
-    const r = await triggerP115Scan()
-    if (r.code === 0) {
-      toast.success('扫描已完成')
-      await refreshTasks()
-    }
-  }
   const saveSettings = async (next: P115ExtractSettings) => {
-    setSettings(next)
-    const r = await updateP115Settings(next)
-    if (r.code === 0 && r.data) setSettings(r.data)
+    try {
+      const r = await updateP115Settings(next)
+      if (r.code === 0 && r.data) setSettings(r.data)
+      else toast.error(r.message || '策略保存失败')
+    } catch {
+      toast.error('策略保存失败')
+    }
   }
   const visible =
     filter === 'all'
@@ -174,7 +183,11 @@ export function P115ExtractPage() {
               >
                 配置映射
               </Link>
-              <Button size='sm' onClick={() => void scan()}>
+              <Button
+                size='sm'
+                disabled={loading || !storage}
+                onClick={() => setScanOpen(true)}
+              >
                 <ScanSearch className='me-1.5 h-4 w-4' />
                 立即扫描
               </Button>
@@ -343,6 +356,51 @@ export function P115ExtractPage() {
               value='settings'
               className='max-w-2xl space-y-4 rounded-lg border bg-card p-4'
             >
+              <div className='space-y-2'>
+                <Label>定时/手动默认扫描目录</Label>
+                <p className='text-sm break-all text-muted-foreground'>
+                  {defaultScanDirectory?.path ||
+                    defaultScanDirectory?.name ||
+                    '未配置根映射'}
+                </p>
+                <div className='flex gap-2'>
+                  <Button
+                    variant='outline'
+                    onClick={() => setScanDirectoryPickerOpen(true)}
+                  >
+                    选择 115 目录
+                  </Button>
+                  <Button
+                    variant='ghost'
+                    disabled={
+                      !(settings.scan_dir?.cid || settings.scan_dir?.path)
+                    }
+                    onClick={() =>
+                      void saveSettings({
+                        ...settings,
+                        scan_dir: { cid: '', name: '', path: '' },
+                      })
+                    }
+                  >
+                    清空并使用根映射
+                  </Button>
+                </div>
+                <p className='text-xs text-muted-foreground'>
+                  定时任务未指定扫描路径时使用此目录，留空使用系统根映射
+                </p>
+              </div>
+              <div className='space-y-2'>
+                <Label htmlFor='default-scan-depth'>
+                  默认递归深度（0–5 层）
+                </Label>
+                <ScanDepthSelect
+                  id='default-scan-depth'
+                  value={settings.scan_max_depth ?? 3}
+                  onChange={(depth) =>
+                    void saveSettings({ ...settings, scan_max_depth: depth })
+                  }
+                />
+              </div>
               <p className='text-xs text-muted-foreground'>
                 可在「设置 → 下载器 →
                 CloudDrive2」按保存目录开启自动云解压，或在「秩序规则」按规则开启。
@@ -438,6 +496,22 @@ export function P115ExtractPage() {
           </Tabs>
         </div>
       </Main>
+      {scanOpen && defaultScanDirectory && (
+        <P115ScanDialog
+          initialDirectory={defaultScanDirectory}
+          defaultDepth={settings.scan_max_depth ?? 3}
+          onClose={() => setScanOpen(false)}
+          onScanned={refreshTasks}
+        />
+      )}
+      <P115FolderPickerDialog
+        open={scanDirectoryPickerOpen}
+        onOpenChange={setScanDirectoryPickerOpen}
+        initialCid={defaultScanDirectory?.cid || '0'}
+        onConfirm={(directory) =>
+          void saveSettings({ ...settings, scan_dir: directory })
+        }
+      />
     </>
   )
 }

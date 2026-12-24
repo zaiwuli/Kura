@@ -36,6 +36,7 @@ from app.modules.p115_extract.services.archive_service import (
     p115ArchiveService,
 )
 from app.modules.p115_extract.services.extract_poller import wake_extract_poller
+from app.modules.p115_extract.services.scan_policy import clamp_scan_depth, normalize_scan_dir
 from app.schemas.response import error, success
 
 
@@ -61,6 +62,8 @@ def _default_settings_config() -> dict[str, Any]:
         "delay_delete_days": 7,
         "failure_policy": "mark_only",
         "flatten_single_dir": True,
+        "scan_dir": {"cid": "", "name": "", "path": ""},
+        "scan_max_depth": 3,
         # Phase 3 自动化收口配置
     }
 
@@ -237,7 +240,11 @@ def list_folders(cid: str = "0"):
 
 def _public_settings_view(cfg: dict[str, Any]) -> dict[str, Any]:
     keys = ("manual_link_auto_extract", "source_cleanup_policy", "delay_delete_days", "failure_policy", "flatten_single_dir")
-    return {key: cfg.get(key) for key in keys}
+    return {
+        **{key: cfg.get(key) for key in keys},
+        "scan_dir": normalize_scan_dir(cfg.get("scan_dir")),
+        "scan_max_depth": clamp_scan_depth(cfg.get("scan_max_depth", 3)),
+    }
 
 
 def get_settings(db: Session):
@@ -263,6 +270,10 @@ def save_settings(payload: dict[str, Any], db: Session):
         cfg["delay_delete_days"] = max(0, min(3650, int(payload["delay_delete_days"])) )
     if "flatten_single_dir" in payload:
         cfg["flatten_single_dir"] = bool(payload["flatten_single_dir"])
+    if "scan_dir" in payload:
+        cfg["scan_dir"] = normalize_scan_dir(payload["scan_dir"])
+    if payload.get("scan_max_depth") is not None:
+        cfg["scan_max_depth"] = clamp_scan_depth(payload["scan_max_depth"])
 
     _write_json(db, SETTINGS_CONFIG_KEY, cfg)
     db.commit()
@@ -356,10 +367,17 @@ def delete_task(task_id: int, ignore: bool = True):
     return success(res, message="任务已删除并写入忽略表" if ignore else "任务已删除")
 
 
-def scan_sources():
-    res = p115ArchiveService.scan_enabled_sources(priority=P115Priority.P0Interactive)
+def scan_sources(payload: Optional[dict[str, Any]] = None):
+    payload = payload or {}
+    res = p115ArchiveService.scan_configured_sources(
+        cid=payload.get("cid"), path=payload.get("path"), max_depth=payload.get("max_depth"),
+        priority=P115Priority.P0Interactive,
+    )
     if res.get("created"):
         wake_extract_poller()
     if res.get("error"):
-        return error(res["error"])
-    return success(res, message=f"扫描完成，发现 {res['created']} 个新任务")
+        return {**error(res["error"]), "data": res}
+    message = f"扫描 {res.get('scanned_sources', 0)} 个目录，新增 {res.get('created', 0)} 个任务"
+    if res.get("truncated"):
+        message += "，已达单次 30 个目录上限，剩余目录未扫描"
+    return success(res, message=message)

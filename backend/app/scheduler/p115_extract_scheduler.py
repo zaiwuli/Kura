@@ -26,20 +26,25 @@ def p115_extract_poll():
 
 
 @task_monitor
-def p115_cloud_scan():
-    """扫描已勾选的系统级受管 115 来源目录。"""
-    result = p115ArchiveService.scan_enabled_sources(priority=P115Priority.P2Background)
+def p115_cloud_scan(scan_path: str = "", max_depth: int | None = None):
+    """按指定路径或云解压策略执行有界递归补漏扫描。"""
+    result = p115ArchiveService.scan_configured_sources(
+        path=scan_path, max_depth=max_depth, priority=P115Priority.P2Background,
+    )
     if result.get("created"):
         wake_extract_poller()
     return {
+        **result,
         "scanned_sources": result.get("scanned_sources", 0),
         "count": result.get("created", 0),
         "ignored": result.get("ignored", 0),
         "waiting_volumes": result.get("waiting_volumes", 0),
-        "message": result.get("error") or (
+        "message": (
             f"扫描 {result.get('scanned_sources', 0)} 个目录，"
             f"新增 {result.get('created', 0)} 个任务，"
-            f"忽略 {result.get('ignored', 0)} 个"
+            f"忽略 {result.get('ignored', 0)} 个，"
+            + ("已达单次 30 个目录上限，剩余目录未扫描" if result.get("truncated") else "未触发目录上限")
+            + (f"，扫描中止 {result['error']}" if result.get("error") else "")
         ),
     }
 
