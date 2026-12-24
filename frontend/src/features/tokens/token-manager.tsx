@@ -32,6 +32,13 @@ export default function TokenManager() {
   const [open, setOpen] = useState(false)
   const [newKey, setNewKey] = useState('')
   const queryClient = useQueryClient()
+  const offlineUrl = `${window.location.origin}/api/v1/offline/import`
+  const curlExample = [
+    `curl -X POST '${offlineUrl}'`,
+    "-H 'Authorization: Bearer <TOKEN>'",
+    "-H 'Content-Type: application/json'",
+    `--data '${JSON.stringify({ text: 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567' })}'`,
+  ].join(' ')
 
   const { data, isLoading } = useQuery({
     queryKey: ['tokens'],
@@ -59,17 +66,21 @@ export default function TokenManager() {
     }
   }
 
-  const handleCopyToken = async (token_value: string) => {
+  const handleCopyToken = async (text: string, label = 'Token') => {
     try {
       if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(token_value)
+        try {
+          await navigator.clipboard.writeText(text)
+        } catch {
+          if (!copyTextFallback(text)) throw new Error('execCommand failed')
+        }
       } else {
-        const ok = copyTextFallback(token_value)
+        const ok = copyTextFallback(text)
         if (!ok) throw new Error('execCommand failed')
       }
-      toast.success('Token 已复制')
+      toast.success(`${label} 已复制`)
     } catch (err) {
-      toast.error(`复制失败:${err}`)
+      toast.error(`复制失败，请手动复制。${err}`)
     }
   }
 
@@ -85,16 +96,17 @@ export default function TokenManager() {
     textarea.focus()
     textarea.select()
 
-    const success = document.execCommand('copy')
-    document.body.removeChild(textarea)
-
-    return success
+    try {
+      return document.execCommand('copy')
+    } finally {
+      document.body.removeChild(textarea)
+    }
   }
   return (
     <div className='flex h-full flex-col overflow-hidden'>
       <div className='sticky top-0 z-10 mb-2'>
-        <div className='flex items-center justify-between rounded-2xl border p-4 shadow-sm md:p-6'>
-          <div className='space-y-1'>
+        <div className='flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 shadow-sm md:p-6'>
+          <div className='min-w-0 space-y-1'>
             <p className='flex items-center gap-1 text-xs text-muted-foreground md:text-sm'>
               <Zap className='h-3 w-3 fill-amber-500 text-amber-500' />
               当前令符数量: {data?.length}
@@ -114,7 +126,7 @@ export default function TokenManager() {
               </PopoverTrigger>
 
               <PopoverContent
-                className='w-80 bg-background/20 text-sm backdrop-blur-lg'
+                className='w-80 max-w-[calc(100vw-2rem)] bg-popover text-sm'
                 align='start'
               >
                 <div className='space-y-2'>
@@ -147,7 +159,7 @@ export default function TokenManager() {
               </PopoverTrigger>
 
               <PopoverContent
-                className='w-80 bg-background/20 text-sm backdrop-blur-lg'
+                className='w-80 max-w-[calc(100vw-2rem)] bg-popover text-sm'
                 align='start'
               >
                 <div className='space-y-4'>
@@ -267,6 +279,71 @@ export default function TokenManager() {
         className='flex-1 overflow-auto rounded-lg border'
         data-main-scroll-container
       >
+        <details
+          open
+          className='m-3 rounded-xl border bg-card text-card-foreground md:m-4'
+        >
+          <summary className='cursor-pointer p-4 text-sm font-medium'>
+            iOS 快捷指令 / 外部离线提交
+          </summary>
+          <div className='min-w-0 space-y-4 px-4 pb-4 text-sm'>
+            <div className='flex flex-wrap items-center gap-2'>
+              <code className='min-w-0 flex-1 rounded-md bg-muted p-2 text-xs break-all'>
+                POST {offlineUrl}
+              </code>
+              <Button
+                variant='outline'
+                size='sm'
+                onClick={() => handleCopyToken(offlineUrl, '接口地址')}
+              >
+                <Copy className='h-4 w-4' />
+                复制 URL
+              </Button>
+            </div>
+            <ol className='list-decimal space-y-2 pl-5 text-muted-foreground'>
+              <li>添加「获取剪贴板」，或直接使用「快捷指令输入」。</li>
+              <li>添加「获取 URL 内容」，填入上方接口地址，方法选择 POST。</li>
+              <li>
+                在请求头中设置 <code>Authorization</code>，值填写{' '}
+                <code className='break-all'>Bearer &lt;TOKEN&gt;</code>，将{' '}
+                <code>&lt;TOKEN&gt;</code> 替换为本页申领的令符。
+              </li>
+              <li>
+                请求体选择 JSON，添加文本字段 <code>text</code>
+                ，将值设为剪贴板或快捷指令输入变量。
+              </li>
+              <li>
+                从返回的字典读取 <code>message</code>
+                ，用「显示提醒」弹窗展示结果。
+              </li>
+            </ol>
+            <div className='space-y-2'>
+              <Button
+                variant='outline'
+                size='sm'
+                onClick={() => handleCopyToken(curlExample, 'curl 示例')}
+              >
+                <Copy className='h-4 w-4' />
+                复制 curl 示例
+              </Button>
+              <pre className='max-w-full rounded-md bg-muted p-3 text-xs break-all whitespace-pre-wrap'>
+                {curlExample}
+              </pre>
+            </div>
+            <p className='text-xs text-muted-foreground'>
+              支持 magnet、ed2k、HTTP(S)、FTP 混合文本，每次最多 1000
+              条。也可通过 multipart/form-data 上传 .txt 或 .torrent
+              文件，总大小不超过 4MB。可选字段为
+              save_path、downloader、auto_extract。
+              省略时沿用默认下载与自动解压配置。
+            </p>
+            <p className='text-xs text-muted-foreground'>
+              外部工具重试时可携带相同的 Idempotency-Key 请求头，服务在 10
+              分钟内复用相同内容的结果。
+              令符具备管理权限，请仅在可信的快捷指令中使用。
+            </p>
+          </div>
+        </details>
         <Table>
           <TableHeader>
             <TableRow>

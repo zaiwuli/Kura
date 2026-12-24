@@ -122,7 +122,7 @@ class TestSecurityAndUserContracts(unittest.TestCase):
         )
         Base.metadata.create_all(
             bind=self.engine,
-            tables=[User.__table__],
+            tables=[User.__table__, Config.__table__],
         )
         self.Session = sessionmaker(bind=self.engine)
         self.db = self.Session()
@@ -169,7 +169,8 @@ class TestSecurityAndUserContracts(unittest.TestCase):
         self.assertNotEqual(res_bad["code"], 0)
         self.assertEqual(self.db.query(User).count(), 1)
 
-        reset_token = security.create_access_token({"sub": "del_action"}, expires_delta=timedelta(hours=1))
+        with mock.patch("app.api.services.user_service.sys.stderr"):
+            reset_token = user_service.issue_reset_token(self.db)
         res_ok = user_service.clear_user(self.db, reset_token)
         self.db.commit()
         self.assertEqual(res_ok["code"], 0)

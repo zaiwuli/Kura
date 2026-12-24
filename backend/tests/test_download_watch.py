@@ -2,7 +2,7 @@ import unittest
 from types import SimpleNamespace
 from contextlib import nullcontext
 import json
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 try:
     import p115_sqlite_compat  # noqa: F401
@@ -215,10 +215,17 @@ class WatchLoopFallbackTests(unittest.TestCase):
 
 
 class TriggerExtractScopeTests(unittest.TestCase):
+    def _mapping_scope(self):
+        db = Mock()
+        db.query.return_value.filter.return_value.first.return_value = SimpleNamespace(
+            content=json.dumps({"mount_mapping": {"cd2_root": "/115open", "p115_cid": "10", "p115_path": "/downloads"}})
+        )
+        return nullcontext(db)
+
     def test_unmatched_save_path_skips_scan(self):
         from app.modules.p115_extract.services import archive_service
 
-        with patch.object(dw, "_resolve_source_ids", return_value=[]), \
+        with patch.object(dw, "session_scope", return_value=self._mapping_scope()), \
              patch.object(archive_service.p115ArchiveService, "scan_enabled_sources") as scan_mock:
             self.assertEqual(dw._trigger_extract("/unmanaged/dir"), "skipped")
         scan_mock.assert_not_called()
@@ -275,7 +282,7 @@ class TriggerExtractScopeTests(unittest.TestCase):
             [FakeFile(url="magnet:?xt=urn:btih:abc", status=2, percendDone=100)],
             [SimpleNamespace(name="x.zip", isDirectory=False)],
         )
-        with patch.object(dw, "_resolve_source_ids", return_value=[]):
+        with patch.object(dw, "session_scope", return_value=self._mapping_scope()):
             self.assertEqual(
                 dw.check_watch(make_watch(save_path="/unmanaged/dir"), stub, []),
                 "skipped",
@@ -289,7 +296,20 @@ if __name__ == "__main__":
 class ArticleDownloadAutoExtractTests(unittest.TestCase):
     def _session_for(self, rules=(), configs=()):
         db = SimpleNamespace(add=lambda _obj: None)
-        db.query = lambda model: SimpleNamespace(all=lambda: list(rules if model.__name__ == 'Rule' else configs))
+        class Query:
+            def __init__(self, model):
+                self.items = list(rules if model.__name__ == 'Rule' else configs)
+
+            def all(self):
+                return self.items
+
+            def filter(self, *_):
+                return self
+
+            def first(self):
+                return self.items[0] if self.items else None
+
+        db.query = Query
         return nullcontext(db)
 
     def test_download_link_auto_selects_matching_general_rule(self):

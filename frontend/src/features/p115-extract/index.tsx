@@ -97,7 +97,7 @@ export function P115ExtractPage() {
   }, [load])
   const refreshTasks = async () => {
     const r = await fetchP115Tasks({
-      status: filter === 'active' ? 'running' : filter,
+      status: filter === 'active' ? 'active' : filter,
       page: 1,
       page_size: 50,
     })
@@ -149,19 +149,21 @@ export function P115ExtractPage() {
                 {storage?.has_cookie ? '🟢 115 已登录' : '⚪ 115 未配置'}
               </span>
               <span>
-                {storage?.governor.circuit_open ? '🔴 风控熔断' : '🟢 风控正常'}
+                {storage?.governor?.circuit_open
+                  ? '🔴 风控熔断'
+                  : '🟢 风控正常'}
               </span>
               <span>
-                小时 {storage?.governor.hour_count || 0}/
-                {storage?.governor.hourly_budget || 0}
+                小时 {storage?.governor?.hour_count || 0}/
+                {storage?.governor?.hourly_budget || 0}
               </span>
               <span>
-                今日 {storage?.governor.day_count || 0}/
-                {storage?.governor.daily_budget || 0}
+                今日 {storage?.governor?.day_count || 0}/
+                {storage?.governor?.daily_budget || 0}
               </span>
               <span className='text-muted-foreground'>
-                CD2 {storage?.mount_mapping.cd2_root || '未配置'} ↔ 115{' '}
-                {storage?.mount_mapping.p115_path || '未配置'}
+                CD2 {storage?.mount_mapping?.cd2_root || '未配置'} ↔ 115{' '}
+                {storage?.mount_mapping?.p115_path || '未配置'}
               </span>
             </div>
             <div className='flex gap-2'>

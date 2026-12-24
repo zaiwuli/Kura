@@ -18,10 +18,10 @@ from app.api.services.article_search import (
 from app.api.services.subscribe_service import build_article_push_fields
 from app.core.database import session_scope, engine
 from app.enums import DownloadClientEnum, SubscribeStatus
-from app.models import DownloadLog, Rule, Filter, Movie, Subscribe
+from app.models import Config, DownloadLog, Rule, Filter, Movie, Subscribe
 from app.models.article import Article
 from app.utils.db_lock import acquire_subscribe_write_lock
-from app.modules.downloadclient.download_watch import register_watch, is_save_path_auto_extract
+from app.modules.downloadclient.download_watch import register_watch, is_save_path_auto_extract, parse_auto_extract
 from app.modules.downloadclient.manager import downloadManager
 from app.modules.notification.manager import pushManager
 from app.schemas.article import ArticleQuery
@@ -563,8 +563,13 @@ def download_link(magnet: str, downloader: str, save_path: str, auto_extract: bo
     if downloader in ('', 'auto') or save_path in ('', 'auto'):
         with session_scope() as db:
             rules = db.query(Rule).all()
-            configs = db.query(__import__('app.models', fromlist=['Config']).Config).all()
-        cfgs = {row.key: json.loads(row.content) if row.content else {} for row in configs}
+            cd2_row = db.query(Config).filter(Config.key == DownloadClientEnum.CLOUDDRIVE.value).first()
+            try:
+                cd2 = json.loads(cd2_row.content) if cd2_row and cd2_row.content else {}
+            except (ValueError, TypeError):
+                cd2 = {}
+            if not isinstance(cd2, dict):
+                cd2 = {}
         usable = []
         placeholders = re.compile(r'\{(?:section|category|publish_date)\}')
         for rule in rules:
@@ -590,14 +595,25 @@ def download_link(magnet: str, downloader: str, save_path: str, auto_extract: bo
             rule = usable[0][1]
             downloader = downloader if downloader not in ('', 'auto') else rule.downloader
             save_path = save_path if save_path not in ('', 'auto') else rule.save_path.format(current_date=datetime.date.today())
-            rule_auto_extract = bool(rule.auto_extract)
+            rule_auto_extract = parse_auto_extract(rule.auto_extract)
         else:
-            cd2 = cfgs.get(DownloadClientEnum.CLOUDDRIVE.value, {})
-            paths = [p for p in cd2.get('save_paths', []) if isinstance(p, dict) and p.get('path')]
+            configured_paths = cd2.get('save_paths')
+            if not isinstance(configured_paths, list):
+                configured_paths = []
+            paths = [
+                p for p in configured_paths
+                if isinstance(p, dict) and isinstance(p.get('path'), str) and p['path']
+                and not placeholders.search(p['path'])
+            ]
             if downloader in ('', 'auto'):
                 downloader = 'clouddrive'
             if save_path in ('', 'auto') and paths:
-                save_path = paths[0]['path'].format(current_date=datetime.date.today())
+                for entry in paths:
+                    try:
+                        save_path = entry['path'].format(current_date=datetime.date.today())
+                        break
+                    except (KeyError, ValueError, IndexError):
+                        continue
             rule_auto_extract = False
     else:
         rule_auto_extract = False
@@ -606,10 +622,16 @@ def download_link(magnet: str, downloader: str, save_path: str, auto_extract: bo
     is_success, err = downloadManager.download(f'Downloader.{downloader}', magnet, save_path)
     if not is_success:
         return error(err or '创建下载任务失败')
-    directory_auto_extract = is_save_path_auto_extract(save_path, downloader)
-    effective = True if auto_extract or rule_auto_extract or directory_auto_extract else auto_extract
+    if auto_extract is None:
+        directory_auto_extract = is_save_path_auto_extract(save_path, downloader)
+        effective = True if rule_auto_extract or parse_auto_extract(directory_auto_extract) else None
+    else:
+        effective = parse_auto_extract(auto_extract)
     register_watch(magnet, save_path, downloader, article_id=None, manual=True, auto_extract=effective)
-    return success(message=f'成功创建下载任务（保存至 {save_path}）')
+    return success(
+        data={'save_path': save_path, 'downloader': downloader, 'auto_extract': effective},
+        message=f'成功创建下载任务（保存至 {save_path}）',
+    )
 
 
 def convert_message_data(article: Article, downloader: str, save_path: str):

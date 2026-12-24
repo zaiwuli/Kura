@@ -52,6 +52,12 @@ def delete_option(key, db: Session):
     config = db.query(Config).filter(Config.key == key).first()
     if config:
         db.delete(config)
+    if key in [item.value for item in DownloadClientEnum]:
+        downloadManager.reload(key, {})
+    if key in [item.value for item in PusherEnum]:
+        pushManager.reload(key, {})
+    if key == SystemConfigEnum.SYSTEM_CONFIG.value:
+        config_manager.reload({})
     if key == StorageEnum.P115.value:
         p115Gateway.reload({})
     return success()

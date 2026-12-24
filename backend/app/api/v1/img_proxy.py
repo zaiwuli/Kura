@@ -102,6 +102,7 @@ def _is_forbidden_ip(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> b
         or ip_obj.is_multicast
         or ip_obj.is_reserved
         or ip_obj.is_unspecified
+        or (isinstance(ip_obj, ipaddress.IPv4Address) and ip_obj in ipaddress.ip_network('100.64.0.0/10'))
     )
 
 
@@ -146,7 +147,7 @@ def build_dynamic_referer(url: str) -> str:
 
 def _is_image_content_type(content_type: str) -> bool:
     media_type = (content_type or "").split(";", 1)[0].strip().lower()
-    return media_type.startswith("image/")
+    return media_type.startswith("image/") and media_type != "image/svg+xml"
 
 
 def _is_html_error_page(content_type: str, content: bytes) -> bool:
@@ -224,7 +225,7 @@ def image_proxy(url: str, request: Request):
     if if_none_match == etag:
         return Response(
             status_code=304,
-            headers={'ETag': etag}
+            headers={'ETag': etag, 'X-Content-Type-Options': 'nosniff'}
         )
 
     # 2. 检查服务端内存缓存
@@ -237,6 +238,7 @@ def image_proxy(url: str, request: Request):
                 'Cache-Control': 'public, max-age=31536000, immutable',
                 'ETag': etag,
                 'X-Cache': 'HIT',
+                'X-Content-Type-Options': 'nosniff',
                 'Access-Control-Allow-Origin': '*',
             }
         )
@@ -290,7 +292,7 @@ def image_proxy(url: str, request: Request):
 
     if response is None:
         logger.error(f"下载图片失败（网络异常）：{last_error}")
-        return Response(content=f"Error: {str(last_error)}", status_code=500)
+        return Response(content="Image fetch failed", status_code=500)
 
     try:
         if response.ok:
@@ -314,6 +316,7 @@ def image_proxy(url: str, request: Request):
                     'Last-Modified': datetime.now(timezone.utc).strftime('%a, %d %b %Y %H:%M:%S GMT'),
                     'Expires': expires.strftime('%a, %d %b %Y %H:%M:%S GMT'),
                     'X-Cache': 'MISS',
+                    'X-Content-Type-Options': 'nosniff',
                     'Access-Control-Allow-Origin': '*',
                 }
             )

@@ -46,6 +46,14 @@ def normalize_downloader_key(downloader: str) -> str:
     return key if key.startswith("Downloader.") else f"Downloader.{key}"
 
 
+def parse_auto_extract(value) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return value.strip().lower() in ("true", "1")
+    return isinstance(value, (int, float)) and value == 1
+
+
 def is_save_path_auto_extract(save_path: str, downloader: str, downloader_cfg: dict | None = None) -> bool:
     """Return whether a configured save-path rule enables automatic extraction."""
     if downloader_cfg is None:
@@ -62,7 +70,7 @@ def is_save_path_auto_extract(save_path: str, downloader: str, downloader_cfg: d
     if not actual:
         return False
     for entry in downloader_cfg.get("save_paths") or []:
-        if not isinstance(entry, dict) or not entry.get("auto_extract"):
+        if not isinstance(entry, dict) or not parse_auto_extract(entry.get("auto_extract")):
             continue
         pattern = str(entry.get("path") or "").split(",", 1)[0].rstrip("/")
         if not pattern:
@@ -208,27 +216,33 @@ def _trigger_extract(save_path: str) -> bool | str:
     返回 True（成功）/ False（失败可重试）/ "skipped"（未命中受管来源，跳过不重试）。
     """
     from app.modules.p115_extract.services.archive_service import p115ArchiveService
-    from app.modules.p115_extract.domain.paths import CD2PathMapper
+    from app.modules.p115_extract.domain.paths import CD2PathMapper, relative_mount_parts
+    from app.modules.p115_extract.adapter.gateway import P115Priority
     try:
         with session_scope() as db:
             storage = db.query(Config).filter(Config.key == "Storage.p115").first()
             mapping = json.loads(storage.content).get("mount_mapping") if storage and storage.content else None
-        if not isinstance(mapping, dict) or not _resolve_source_ids(save_path):
-            raise ValueError("save_path outside mount_mapping")
+        if not isinstance(mapping, dict) or not mapping:
+            logger.info("未配置 mount_mapping，跳过云解压 | save_path={}", save_path)
+            return "skipped"
+        if relative_mount_parts(save_path, mapping) is None:
+            logger.info("下载目录不在 mount_mapping 范围内，跳过云解压 | save_path={}", save_path)
+            return "skipped"
         resolved = p115ArchiveService.gateway.execute(
-            __import__('app.modules.p115_extract.adapter.gateway', fromlist=['P115Priority']).P115Priority.P1Triggered,
+            P115Priority.P1Triggered,
             lambda client: CD2PathMapper(client, mapping).resolve(save_path),
         )
         if not resolved:
-            raise ValueError("save_path outside mount_mapping")
+            logger.warning("下载完成目录映射暂未解析成功 | save_path={}", save_path)
+            return False
         target_cid, target_path = resolved
         res = p115ArchiveService.scan_directory(cid=target_cid, source_path=target_path,
-                                                priority=__import__('app.modules.p115_extract.adapter.gateway', fromlist=['P115Priority']).P115Priority.P1Triggered)
+                                                priority=P115Priority.P1Triggered)
     except Exception as exc:
         logger.warning(
-            "下载完成未命中 mount_mapping，跳过云解压 | save_path={} error={}", save_path, exc
+            "下载完成触发云解压失败，稍后重试 | save_path={} error={}", save_path, exc
         )
-        return "skipped"
+        return False
     if res.get("error"):
         logger.warning("下载完成扫描来源失败 | save_path={} error={}", save_path, res["error"])
         return False

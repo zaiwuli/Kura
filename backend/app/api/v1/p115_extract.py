@@ -16,6 +16,10 @@ class PasswordCreatePayload(BaseModel):
     password: str
 
 
+class RetryTaskPayload(BaseModel):
+    password: Optional[str] = None
+
+
 class PeekArchivePayload(BaseModel):
     task_id: Optional[int] = None
     pickcode: Optional[str] = None
@@ -115,8 +119,12 @@ def get_task(
 
 
 @router.post("/tasks/{task_id}/retry")
-def retry_task(task_id: int, user: User = Depends(get_current_user)):
-    return p115_extract_service.retry_task(task_id)
+def retry_task(
+    task_id: int,
+    payload: Optional[RetryTaskPayload] = None,
+    user: User = Depends(get_current_user),
+):
+    return p115_extract_service.retry_task(task_id, password=payload.password if payload else None)
 
 
 @router.post("/tasks/{task_id}/cancel")

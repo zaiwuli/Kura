@@ -111,7 +111,7 @@ def detect_orphan_downloadclients() -> list[str]:
             if name.startswith("_"):
                 continue
             stem = py_file.stem
-            if stem in ("base", "manager"):
+            if stem in ("base", "manager", "download_watch"):
                 continue
             if stem.endswith("_pb2") or stem.endswith("_pb2_grpc"):
                 continue

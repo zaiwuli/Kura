@@ -17,6 +17,7 @@ from datetime import datetime, timedelta
 from typing import Any, Callable, Optional
 
 from app.core.database import session_scope
+from app.core.secret_box import encrypt_secret
 from app.enums import StorageEnum
 from app.models.p115_archive_ignore import P115ArchiveIgnore
 from app.models.p115_extract_task import P115ExtractTask
@@ -36,12 +37,15 @@ from app.modules.p115_extract.services.retention import apply_source_retention
 from ._common import (
     PASSWORDS_CONFIG_KEY,
     SETTINGS_CONFIG_KEY,
+    ensure_utc,
     load_passwords as _load_passwords,
     notify as _notify,
     read_config_json as _read_config_json,
     record_journal as _record_journal,
     utcnow as _utcnow,
+    write_config_json,
 )
+from app.utils.log import logger
 
 MAX_CLOUD_PASSWORD_ATTEMPTS = 3
 RETRY_BACKOFF_SECONDS = (15, 60, 180, 300)
@@ -351,16 +355,20 @@ class P115ArchiveService:
             folder = str(failed.get("path") or "/").strip("/")
             stem = file_name.rsplit(".", 1)[0]
             parts = [part for part in folder.split("/") if part] + [stem]
-            target_cid = self.gateway.execute(P115Priority.P1ActiveTask,
-                lambda client: client.ensure_folder_path(parent, parts))
-            self.gateway.execute(P115Priority.P1ActiveTask,
-                lambda client: client.move_files([fid], target_cid))
+            try:
+                target_cid = self.gateway.execute(P115Priority.P1ActiveTask,
+                    lambda client: client.ensure_folder_path(parent, parts))
+                self.gateway.execute(P115Priority.P1ActiveTask,
+                    lambda client: client.move_files([fid], target_cid))
+            except Exception as exc:
+                logger.warning("云解压失败原包移动失败 | task_id={} error={}", task_id, exc)
         with self._session_provider() as session:
             task = session.query(P115ExtractTask).filter(P115ExtractTask.id == task_id).first()
             if task:
                 task.status = ExtractTaskStatus.FAILED.value
                 task.error_code = error_code
                 task.error_message = message
+                task.next_poll_at = None
 
     def _post_process_cloud(self, *, task_id: int, identity: str, file_name: str, fid: str,
                             cid: str, size_bytes: int, sha1: str, output_cid: str,
@@ -380,14 +388,14 @@ class P115ArchiveService:
             fid=fid, cid=cid, size_bytes=size_bytes, sha1=sha1,
             source_cleanup_policy=cleanup, archive_cid=str(archive.get("cid") or "0"),
             archive_path=str(archive.get("path") or "/"),
-            delay_delete_days=int(settings.get("delay_delete_days") or 0),
+            delay_delete_days=int(7 if settings.get("delay_delete_days") is None else settings["delay_delete_days"]),
             session_provider=self._session_provider, now_fn=self._now,
             priority=P115Priority.P1ActiveTask,
         )
 
     def poll_active_tasks(self) -> dict[str, Any]:
         """推进所有待执行/轮询中的云解压任务（供定时任务 `p115_extract_poll` 调用）。"""
-        now = self._now()
+        now = ensure_utc(self._now())
         with self._session_provider() as session:
             tasks = (
                 session.query(P115ExtractTask)
@@ -407,13 +415,13 @@ class P115ArchiveService:
                 t.id
                 for t in tasks
                 if t.status in (ExtractTaskStatus.DISCOVERED.value, ExtractTaskStatus.CLOUD_RETRY_WAIT.value)
-                and (t.next_poll_at is None or t.next_poll_at <= now)
+                and (t.next_poll_at is None or ensure_utc(t.next_poll_at) <= now)
             ]
             running_tasks = [
                 (t.id, t.identity, t.pickcode, t.file_name, int(t.cloud_retries or 0))
                 for t in tasks
                 if t.status == ExtractTaskStatus.CLOUD_RUNNING.value
-                and (t.next_poll_at is None or t.next_poll_at <= now)
+                and (t.next_poll_at is None or ensure_utc(t.next_poll_at) <= now)
             ]
 
         started = 0
@@ -485,10 +493,12 @@ class P115ArchiveService:
                     err_code = str(poll_res.get("error_code") or "")
                     err_msg = str(poll_res.get("error_message") or "云解压失败")
                     failed += 1
-                    self._mark_cloud_failed(tid, err_msg, err_code)
                 else:
                     task.next_poll_at = self._now() + timedelta(seconds=RETRY_BACKOFF_SECONDS[0])
                     completed_info = None
+
+            if status == "failed":
+                self._mark_cloud_failed(tid, err_msg, err_code)
 
             if status == "completed" and completed_info is not None:
                 (
@@ -504,11 +514,14 @@ class P115ArchiveService:
                     c_out_cid,
                     c_out_path,
                 ) = completed_info
-                post_summary = self._post_process_cloud(
-                    task_id=c_tid, identity=c_identity, file_name=c_name, fid=c_fid,
-                    cid=c_cid, size_bytes=c_size, sha1=c_sha1, output_cid=c_out_cid,
-                    output_path=c_out_path,
-                )
+                try:
+                    self._post_process_cloud(
+                        task_id=c_tid, identity=c_identity, file_name=c_name, fid=c_fid,
+                        cid=c_cid, size_bytes=c_size, sha1=c_sha1, output_cid=c_out_cid,
+                        output_path=c_out_path,
+                    )
+                except Exception as exc:
+                    logger.warning("云解压后处理失败 | task_id={} error={}", c_tid, exc)
                 _notify(
                     "115 云解压完成",
                     f"任务「{c_name}」已解压至：{c_out_path}",
@@ -540,11 +553,16 @@ class P115ArchiveService:
             session.delete(task)
             return {"deleted": True, "ignored": bool(ignore)}
 
-    def retry_task(self, task_id: int) -> dict[str, Any]:
+    def retry_task(self, task_id: int, password: Optional[str] = None) -> dict[str, Any]:
         with self._session_provider() as session:
             task = session.query(P115ExtractTask).filter(P115ExtractTask.id == task_id).first()
             if task is None:
                 return {"ok": False, "message": "任务不存在"}
+            text = str(password or "").strip()
+            if text:
+                items = list(dict.fromkeys([text, *_load_passwords(session)]))
+                write_config_json(session, PASSWORDS_CONFIG_KEY, {"items": [encrypt_secret(item) for item in items]})
+                task.is_encrypted = True
             task.status = ExtractTaskStatus.DISCOVERED.value
             task.error_code = ""
             task.error_message = ""

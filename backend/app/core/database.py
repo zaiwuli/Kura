@@ -1,5 +1,6 @@
 from contextlib import contextmanager
 from typing import Generator
+from urllib.parse import quote_plus
 
 from sqlalchemy import create_engine
 from sqlalchemy.exc import SQLAlchemyError
@@ -16,7 +17,10 @@ postgres_password = config_manager.get().POSTGRES_PASSWORD
 postgres_database = config_manager.get().POSTGRES_DB
 
 
-database_url = config_manager.get().DATABASE_URL or f"postgresql://{postgres_user}:{postgres_password}@{postgres_host or "localhost"}:{postgres_port or "5432"}/{postgres_database}"
+database_url = config_manager.get().DATABASE_URL or (
+    f"postgresql://{quote_plus(postgres_user or '')}:{quote_plus(postgres_password or '')}"
+    f"@{postgres_host or 'localhost'}:{postgres_port or '5432'}/{postgres_database}"
+)
 engine = create_engine(database_url)
 SessionLocal = sessionmaker(
     autocommit=False,

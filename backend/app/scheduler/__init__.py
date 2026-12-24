@@ -28,6 +28,19 @@ from app.utils import logger
 scheduler = AsyncIOScheduler()
 
 
+def redact_sensitive_fields(value):
+    sensitive_parts = ("token", "password", "secret", "cookie", "key", "authorization")
+    if isinstance(value, dict):
+        return {
+            key: "****" if any(part in str(key).lower() for part in sensitive_parts)
+            else redact_sensitive_fields(item)
+            for key, item in value.items()
+        }
+    if isinstance(value, (list, tuple)):
+        return [redact_sensitive_fields(item) for item in value]
+    return value
+
+
 def job_error_listener(event):
     if event.exception:
         logger.error(f'任务 {event.job_id} 执行异常: {event.exception}')
@@ -354,7 +367,7 @@ def push_job():
                     coalesce=True,
                     misfire_grace_time=600,
                 )
-                logger.info(f'定时任务装载成功 | func_name={task.task_func}, cron={task.task_cron}, kwargs={kwargs}')
+                logger.info(f'定时任务装载成功 | func_name={task.task_func}, cron={task.task_cron}, kwargs={redact_sensitive_fields(kwargs)}')
             else:
                 logger.warning(f'定时任务装载跳过，未找到函数映射 | task_id={task.id}, func_name={task.task_func}')
         except Exception:

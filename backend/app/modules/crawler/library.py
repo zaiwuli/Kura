@@ -141,7 +141,7 @@ class Library:
                 movies.append({
                     "number": raw_number,
                     "title": item.find(".title").text().strip(),
-                    "banner": item.find("img").attr("src").replace("ps.jpg", "pl.jpg"),
+                    "banner": (item.find("img").attr("src") or "").replace("ps.jpg", "pl.jpg"),
                     "poster": item.find("img").attr("src")
                 })
 

@@ -26,6 +26,7 @@ const cloudNasSchema = z.object({
     z.object({
       path: z.string().min(1, '输入保存地址'),
       label: z.string().min(1, '输入保存地址别名'),
+      auto_extract: z.boolean().optional(),
     })
   ),
 })

@@ -5,7 +5,7 @@ from pydantic import BaseModel
 
 class FilterForm(BaseModel):
     filter_name: str
-    keyword: str
+    keyword: Optional[str] = ""
     regex: Optional[str] = None
     resolutions: Optional[List[str]] = None
     subtitles: Optional[List[str]] = None

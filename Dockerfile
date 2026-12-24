@@ -47,7 +47,7 @@ ENV TZ="Asia/Shanghai" \
     PYTHONUNBUFFERED=1 \
     IMMORTAL_VERSION=${KURA_VERSION}
 
-# 配置时区�?Asia/Shanghai
+# 配置时区为 Asia/Shanghai
 RUN apt-get update \
     && apt-get install -y --no-install-recommends tzdata \
     && ln -snf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime \

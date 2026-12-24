@@ -115,6 +115,19 @@ def apply_source_retention(
             )
         return {"ok": True, "policy": "keep", "action": "kept"}
 
+    if policy == "archive_move":
+        target_cid = str(archive_cid or "").strip()
+        configured_path = str(archive_path or "").strip().strip("/")
+        if (target_cid in ("", "0") and not configured_path) or target_cid == str(cid):
+            with sp() as session:
+                _record_journal(
+                    session, task_id=task_id,
+                    op_key=f"{identity}:retention:archive_skipped",
+                    op_type="retention", state="skipped", remote_ref=target_cid,
+                    payload={"policy": policy, "reason": "archive_dir_unconfigured_or_same"},
+                )
+            return {"ok": True, "policy": policy, "action": "skipped", "reason": "archive_dir_unconfigured_or_same"}
+
     entries = collect_source_volume_entries(
         gw,
         cid=cid,

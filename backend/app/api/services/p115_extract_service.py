@@ -308,7 +308,9 @@ def list_tasks(
     page_size: int = 50,
 ):
     query = db.query(P115ExtractTask)
-    if status and status != "all":
+    if status in ("active", "running"):
+        query = query.filter(P115ExtractTask.status.notin_(("completed", "failed", "cancelled")))
+    elif status and status != "all":
         query = query.filter(P115ExtractTask.status == status)
     total = query.count()
     items = (
@@ -329,8 +331,8 @@ def get_task(task_id: int, db: Session):
     return success(_serialize_task(task, extras_map.get(task.id)))
 
 
-def retry_task(task_id: int):
-    res = p115ArchiveService.retry_task(task_id)
+def retry_task(task_id: int, password: Optional[str] = None):
+    res = p115ArchiveService.retry_task(task_id, password=password)
     if not res.get("ok"):
         return error(res.get("message") or "重试失败")
     return success(res, message="已重新加入云解压队列")

@@ -26,6 +26,7 @@ ROUTER_SPECS = [
     ('app.api.v1.user', '/api/v1/users', ['user']),
     ('app.api.v1.config', '/api/v1/config', ['config']),
     ('app.api.v1.task', '/api/v1/tasks', ['task']),
+    ('app.api.v1.offline', '/api/v1/offline', ['offline']),
     ('app.api.v1.download_log', '/api/v1/download-log', ['download-log']),
     ('app.api.v1.rule', '/api/v1/rules', ['rule']),
     ('app.api.v1.token', '/api/v1/tokens', ['token']),
@@ -251,7 +252,7 @@ app = FastAPI(lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=['*'],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=['*'],
     allow_headers=['*'],
 )

@@ -210,7 +210,7 @@ def check_downloadclient_registration() -> list[str]:
             if name.startswith("_"):
                 continue
             stem = py_file.stem
-            if stem in ("base", "manager"):
+            if stem in ("base", "manager", "download_watch"):
                 continue
             # protobuf 文件
             if stem.endswith("_pb2") or stem.endswith("_pb2_grpc"):

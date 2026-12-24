@@ -62,6 +62,7 @@ export function PathListInput({
             自动解压
           </label>
           <Button
+            type='button'
             size='icon'
             variant='ghost'
             className='text-destructive'
@@ -73,22 +74,22 @@ export function PathListInput({
       ))}
 
       <div className='flex justify-between gap-2'>
-        <Button variant='outline' onClick={addPath}>
+        <Button type='button' variant='outline' onClick={addPath}>
           <Plus className='mr-2 h-4 w-4' />
           添加目录
         </Button>
         <Popover>
           <PopoverTrigger asChild>
-            <button className='flex items-center gap-1 text-xs text-primary hover:underline'>
+            <button
+              type='button'
+              className='flex items-center gap-1 text-xs text-primary hover:underline'
+            >
               <HelpCircle className='h-3 w-3' />
               动态目录
             </button>
           </PopoverTrigger>
 
-          <PopoverContent
-            className='bg-background/20 text-sm backdrop-blur-lg'
-            align='start'
-          >
+          <PopoverContent className='text-sm' align='start'>
             <div className='space-y-2'>
               <p className='font-medium'>如何使用动态目录</p>
               支持动态目录，可用参数：

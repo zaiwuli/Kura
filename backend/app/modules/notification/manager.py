@@ -2,7 +2,7 @@ import atexit
 from concurrent.futures import ThreadPoolExecutor
 from typing import List
 
-from jinja2 import Template
+from jinja2.sandbox import SandboxedEnvironment
 
 from .base import BaseSender
 from .telegram import TelegramNotifier
@@ -26,7 +26,7 @@ class PushManager:
             template_text = sender.conf.get(template_key) or sender.conf.get('template') or ''
             if template_text:
                 try:
-                    message = Template(template_text).render(**data)
+                    message = SandboxedEnvironment().from_string(template_text).render(**data)
                 except Exception:
                     preview_lines = [str(line) for line in str(template_text).splitlines()[:12]]
                     logger.exception(
@@ -67,7 +67,11 @@ class PushManager:
                 continue
             if enable_key in sender.conf and not sender.conf.get(enable_key):
                 continue
-            message, sender_image_url = self._build_message(sender, data, template_key, event_name=event_name)
+            try:
+                message, sender_image_url = self._build_message(sender, data, template_key, event_name=event_name)
+            except Exception:
+                logger.warning(f"跳过模板渲染失败的通知渠道 | sender={sender.name}, event={event_name}")
+                continue
             if sender.name == PusherEnum.WECHAT.value:
                 if event_name in ['download', 'movie_subscribe', 'subscribe_completed', 'cast_subscribe']:
                     title_map = {

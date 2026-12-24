@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any, Iterable, Sequence
 
 from app.modules.p115_extract.domain.volumes import RemoteFileEntry
@@ -133,11 +134,23 @@ class P115ClientAdapter:
             raise
         except Exception as exc:
             msg = str(exc)
+            response = getattr(exc, "response", None)
+            structured_status = getattr(response, "status_code", None)
+            if structured_status is None:
+                structured_status = getattr(exc, "status_code", None)
             http_status = None
-            for code_candidate in (401, 403, 405, 429):
-                if str(code_candidate) in msg:
-                    http_status = code_candidate
-                    break
+            if structured_status is not None:
+                if str(structured_status) in ("401", "403", "405", "429"):
+                    http_status = int(structured_status)
+            else:
+                match = re.search(
+                    r"\b(?:HTTP(?:/\d(?:\.\d)?)?(?:\s+(?:status|error))?|status(?:\s+code)?)"
+                    r"\s*[:=]?\s*(401|403|405|429)\b",
+                    msg,
+                    re.IGNORECASE,
+                )
+                if match:
+                    http_status = int(match.group(1))
             raise P115RemoteError(f"115 调用异常({method_name})：{msg}", http_status=http_status, uncertain=True) from exc
 
         if not _is_ok(resp):
