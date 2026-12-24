@@ -35,6 +35,7 @@ from app.modules.p115_extract.services.archive_service import (
     SETTINGS_CONFIG_KEY,
     p115ArchiveService,
 )
+from app.modules.p115_extract.services.extract_poller import wake_extract_poller
 from app.schemas.response import error, success
 
 
@@ -218,7 +219,9 @@ def test_storage():
 
 
 def reset_circuit():
-    return success(p115Gateway.reset_circuit(), message="熔断状态已解除")
+    result = p115Gateway.reset_circuit()
+    wake_extract_poller()
+    return success(result, message="熔断状态已解除")
 
 
 def list_folders(cid: str = "0"):
@@ -335,6 +338,7 @@ def retry_task(task_id: int, password: Optional[str] = None):
     res = p115ArchiveService.retry_task(task_id, password=password)
     if not res.get("ok"):
         return error(res.get("message") or "重试失败")
+    wake_extract_poller()
     return success(res, message="已重新加入云解压队列")
 
 
@@ -354,6 +358,8 @@ def delete_task(task_id: int, ignore: bool = True):
 
 def scan_sources():
     res = p115ArchiveService.scan_enabled_sources(priority=P115Priority.P0Interactive)
+    if res.get("created"):
+        wake_extract_poller()
     if res.get("error"):
         return error(res["error"])
     return success(res, message=f"扫描完成，发现 {res['created']} 个新任务")

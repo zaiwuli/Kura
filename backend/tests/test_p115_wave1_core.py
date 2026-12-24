@@ -10,12 +10,24 @@ from app.api.services.rule_service import serialize_rule
 from app.api.services import article_service
 from app.modules.downloadclient import download_watch as watch
 from app.modules.p115_extract.adapter.gateway import P115Priority
-from app.modules.p115_extract.domain.paths import CD2PathMapper, relative_mount_parts
+from app.modules.p115_extract.domain.paths import CD2PathMapper, p115_path_to_cd2_path, relative_mount_parts
 from app.modules.p115_extract.domain.volumes import RemoteFileEntry
 from app.modules.p115_extract.services import retention
 
 
 class MappingTests(unittest.TestCase):
+    def test_reverse_mapping_preserves_mount_boundaries(self):
+        path = "/最近接收/Kura/综合讨论区"
+        mapping = {"cd2_root": "/115open/", "p115_path": "/"}
+        self.assertEqual(p115_path_to_cd2_path(path, mapping), "/115open" + path)
+        mapping["p115_path"] = "/最近接收/"
+        self.assertEqual(p115_path_to_cd2_path(path, mapping), "/115open/Kura/综合讨论区")
+        self.assertEqual(p115_path_to_cd2_path("/最近接收", mapping), "/115open")
+        for outside in ("/最近接收2", "/最近接收/../目录", "/其他"):
+            self.assertIsNone(p115_path_to_cd2_path(outside, mapping))
+        self.assertIsNone(p115_path_to_cd2_path(path, None))
+        self.assertIsNone(p115_path_to_cd2_path(path, {}))
+
     def test_mount_mapping_parts_and_boundary(self):
         mapping = {"cd2_root": "/115open", "p115_cid": "0", "p115_path": "/"}
         self.assertEqual(relative_mount_parts("/115open", mapping), [])
@@ -123,9 +135,10 @@ class RuleAndWatchTests(unittest.TestCase):
             patch.object(watch, "session_scope", config_scope),
             patch.object(p115ArchiveService, "gateway", gw),
             patch.object(p115ArchiveService, "scan_directory", return_value={"created": 1}) as scan,
-            patch.object(p115ArchiveService, "poll_active_tasks", return_value={}),
+            patch.object(p115ArchiveService, "poll_active_tasks") as poll,
         ):
             self.assertTrue(watch._trigger_extract("/115open/movies"))
+        poll.assert_not_called()
         scan.assert_called_once_with(cid="mapped-cid", source_path="/movies", priority=P115Priority.P1Triggered)
         self.assertEqual(gw.client.parts, ["movies"])
 

@@ -35,6 +35,7 @@ class FakeStub:
         return SimpleNamespace(offlineFiles=self.offline, pageNo=1, pageCount=1, pageRowCount=len(self.offline), totalCount=len(self.offline))
 
     def GetSubFiles(self, req, metadata=None):
+        self.sub_request = req
         if self.subfiles_error:
             raise RuntimeError("boom")
         yield SimpleNamespace(subFiles=self.subfiles)
@@ -72,6 +73,42 @@ class PureFunctionTests(unittest.TestCase):
 
 
 class CheckWatchTests(unittest.TestCase):
+    def test_ed2k_hash_finds_encoded_filename_and_info_hash(self):
+        digest = "0123456789abcdef" * 2
+        link = f"ed2k://|file|中文.zip|123|{digest}|/"
+        encoded = f"ed2k://|file|%E4%B8%AD%E6%96%87.zip|123|{digest.upper()}|/"
+        for file in (FakeFile(url=encoded), FakeFile(infoHash=digest.upper())):
+            file.percendDone, file.status = 100, 2
+            stub = FakeStub([file], [SimpleNamespace(name="中文.zip", isDirectory=False)])
+            self.assertEqual(dw.check_watch(make_watch(link), stub, [], trigger_extract=lambda _: True), "done")
+            self.assertTrue(stub.sub_request.forceRefresh)
+            self.assertEqual(stub.sub_request.path, "/dl")
+        exact = FakeFile(url=link)
+        self.assertIs(dw._match_offline_file([file, exact], link), exact)
+        self.assertIsNone(dw._match_offline_file([file], link.replace(digest, digest + "0")))
+        self.assertIsNone(dw._match_offline_file([file], link.replace(digest, "0" * 32)))
+        self.assertIs(dw._match_offline_file([file], "magnet:?xt=urn:btih:" + digest), file)
+
+    def test_refresh_drains_stream_and_closes_even_on_failure(self):
+        channel, stub = Mock(), Mock()
+        config = {"url": "cd2", "token": "test"}
+        with patch.object(dw, "_read_cd2_config", return_value=config) as read, \
+                patch.object(dw, "_make_client", return_value=(channel, stub, [])) as make:
+            stream = iter([1, 2, 3])
+            stub.GetSubFiles.return_value = stream
+            self.assertTrue(dw.refresh_cd2_path("/out"))
+            self.assertEqual(list(stream), [])
+            req = stub.GetSubFiles.call_args.args[0]
+            self.assertTrue(req.forceRefresh)
+            self.assertEqual(req.path, "/out")
+            channel.close.assert_called_once()
+            stub.GetSubFiles.side_effect = OSError("unavailable")
+            self.assertFalse(dw.refresh_cd2_path("/out"))
+            self.assertEqual(channel.close.call_count, 2)
+            read.return_value = {}
+            self.assertFalse(dw.refresh_cd2_path("/out"))
+            self.assertEqual(make.call_count, 2)
+
     def test_not_finished_stays_pending(self):
         stub = FakeStub([FakeFile(url="magnet:?xt=urn:btih:abc", status=1, percendDone=50)], [])
         self.assertEqual(dw.check_watch(make_watch(), stub, []), "pending")
@@ -91,6 +128,7 @@ class CheckWatchTests(unittest.TestCase):
         stub = FakeStub([FakeFile(url="magnet:?xt=urn:btih:abc", status=2, percendDone=100)],
                         [SimpleNamespace(name="movie.mp4", isDirectory=False)])
         self.assertEqual(dw.check_watch(make_watch(), stub, []), "skipped")
+        self.assertTrue(stub.sub_request.forceRefresh)
 
     def test_finished_no_files_failed(self):
         stub = FakeStub([FakeFile(url="magnet:?xt=urn:btih:abc", status=2, percendDone=100)], [])

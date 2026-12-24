@@ -53,6 +53,19 @@ def relative_mount_parts(cd2_save_path: str, mount_mapping: dict[str, Any] | Non
     return [segment for segment in rel.split("/") if segment] if rel else []
 
 
+def p115_path_to_cd2_path(p115_path: str, mount_mapping: dict | None) -> str | None:
+    """将挂载范围内的 115 输出目录还原为 CD2 目录。"""
+    if not isinstance(mount_mapping, dict) or not mount_mapping or not p115_path:
+        return None
+    try:
+        path = PurePosixPath(normalize_posix_path(p115_path))
+        base = normalize_posix_path(mount_mapping.get("p115_path") or "/")
+        root = normalize_posix_path(mount_mapping.get("cd2_root") or "/115open")
+        return str(PurePosixPath(root) / path.relative_to(base))
+    except ValueError:
+        return None
+
+
 def resolve_cd2_path(
     cd2_save_path: str,
     mount_mapping: dict[str, Any] | None,

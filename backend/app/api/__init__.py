@@ -231,6 +231,9 @@ async def lifespan(app: FastAPI):
     _safe_call('load_downloader_manager', load_downloader_manager)
     _safe_call('load_pusher_manager', load_pusher_manager)
     _safe_call('load_p115_gateway', load_p115_gateway)
+    poller = _safe_import('app.modules.p115_extract.services.extract_poller')
+    if poller is not None:
+        _safe_call('start_extract_poller', poller.start_extract_poller)
     _safe_call('start_download_watch', _start_download_watch)
 
     scheduler_module = _safe_import('app.scheduler')
@@ -239,13 +242,16 @@ async def lifespan(app: FastAPI):
         _safe_call('start_scheduler', getattr(scheduler_module, 'start_scheduler'))
 
     logger.success('服务已启动 http://127.0.0.1:8000')
-    yield
-
-    _safe_call('stop_download_watch', _stop_download_watch)
-    if scheduler_module is not None:
-        scheduler = getattr(scheduler_module, 'scheduler', None)
-        if scheduler is not None and getattr(scheduler, 'running', False):
-            _safe_call('scheduler_shutdown', scheduler.shutdown, wait=True)
+    try:
+        yield
+    finally:
+        _safe_call('stop_download_watch', _stop_download_watch)
+        if poller is not None:
+            _safe_call('stop_extract_poller', poller.stop_extract_poller)
+        if scheduler_module is not None:
+            scheduler = getattr(scheduler_module, 'scheduler', None)
+            if scheduler is not None and getattr(scheduler, 'running', False):
+                _safe_call('scheduler_shutdown', scheduler.shutdown, wait=True)
 
 
 app = FastAPI(lifespan=lifespan)

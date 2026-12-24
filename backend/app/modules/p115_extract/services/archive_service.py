@@ -16,6 +16,8 @@ import threading
 from datetime import datetime, timedelta
 from typing import Any, Callable, Optional
 
+from sqlalchemy import func, or_, select
+
 from app.core.database import session_scope
 from app.core.secret_box import encrypt_secret
 from app.enums import StorageEnum
@@ -29,6 +31,7 @@ from app.modules.p115_extract.domain.paths import (
     build_output_path,
     build_output_relative_parts,
     extract_embedded_passwords,
+    p115_path_to_cd2_path,
 )
 from app.modules.p115_extract.domain.state import ACTIVE_STATUSES, ExtractTaskStatus
 from app.modules.p115_extract.domain.volumes import group_remote_volumes
@@ -49,7 +52,21 @@ from app.utils.log import logger
 
 MAX_CLOUD_PASSWORD_ATTEMPTS = 3
 RETRY_BACKOFF_SECONDS = (15, 60, 180, 300)
-_SINGLE_FLIGHT_LOCK = threading.Lock()
+# 一个轮询批次会在持锁时调用同样受保护的单任务入口。
+_SINGLE_FLIGHT_LOCK = threading.RLock()
+_STARTABLE = (ExtractTaskStatus.DISCOVERED.value, ExtractTaskStatus.CLOUD_RETRY_WAIT.value)
+_POLLABLE = (*_STARTABLE, ExtractTaskStatus.CLOUD_RUNNING.value)
+
+
+def _due(now: datetime):
+    return or_(P115ExtractTask.next_poll_at.is_(None), P115ExtractTask.next_poll_at <= ensure_utc(now))
+
+
+def _cloud_busy(session, *, exclude_id: int | None = None) -> bool:
+    query = session.query(P115ExtractTask.id).filter(P115ExtractTask.status.in_(ACTIVE_STATUSES))
+    if exclude_id is not None:
+        query = query.filter(P115ExtractTask.id != exclude_id)
+    return query.first() is not None
 
 
 class P115ArchiveService:
@@ -190,16 +207,22 @@ class P115ArchiveService:
             return {"status": "busy", "message": "已有云解压任务正在推进中"}
         try:
             with self._session_provider() as session:
-                task = session.query(P115ExtractTask).filter(P115ExtractTask.id == task_id).first()
+                # PostgreSQL 多进程共享这段短事务，提交 queued 后再访问 115。
+                if session.get_bind().dialect.name == "postgresql" and not session.scalar(
+                    select(func.pg_try_advisory_xact_lock(func.hashtext("p115_extract_start")))
+                ):
+                    return {"status": "busy", "message": "已有云解压任务正在启动"}
+                task = session.get(P115ExtractTask, task_id)
                 if task is None:
                     return {"status": "not_found", "message": "任务不存在"}
-                if task.status in (
-                    ExtractTaskStatus.COMPLETED.value,
-                    ExtractTaskStatus.CANCELLED.value,
+                if task.status in ACTIVE_STATUSES or _cloud_busy(session, exclude_id=task_id):
+                    return {"status": "busy", "message": "已有云解压任务排队或运行中"}
+                if task.status not in _STARTABLE or (
+                    task.next_poll_at and ensure_utc(task.next_poll_at) > ensure_utc(self._now())
                 ):
-                    return {"status": task.status, "message": "任务已结束"}
+                    return {"status": task.status, "message": "任务当前不可启动"}
 
-                settings_cfg = _read_config_json(session, SETTINGS_CONFIG_KEY, default={}) or {}
+                task.status = ExtractTaskStatus.CLOUD_QUEUED.value
                 use_date_subdir = False
                 password_book = _load_passwords(session)
                 embedded = extract_embedded_passwords(task.file_name, task.output_path)
@@ -236,9 +259,8 @@ class P115ArchiveService:
                         payload={"base_cid": base_output_cid, "segments": rel_parts},
                     )
                     task = session.query(P115ExtractTask).filter(P115ExtractTask.id == task_id).first()
-                    if task:
-                        task.output_cid = target_cid
-                        task.status = ExtractTaskStatus.CLOUD_QUEUED.value
+                    if task is None or task.status != ExtractTaskStatus.CLOUD_QUEUED.value:
+                        return {"status": task.status if task else "not_found"}
 
                 # 2. 若已标记加密且有候选密码则逐个尝试（最多 3 个）；否则先空密码发起，遇到需要密码/密码错误再尝试候选密码
                 if is_encrypted and candidates:
@@ -284,6 +306,8 @@ class P115ArchiveService:
                     task = session.query(P115ExtractTask).filter(P115ExtractTask.id == task_id).first()
                     if task is None:
                         return {"status": "not_found"}
+                    if task.status != ExtractTaskStatus.CLOUD_QUEUED.value:
+                        return {"status": task.status}
                     task.password_attempts = int(task.password_attempts or 0) + non_empty_attempts
                     if last_error is not None:
                         task.is_encrypted = True
@@ -293,6 +317,7 @@ class P115ArchiveService:
                         _notify("115 云解压需人工确认", f"任务「{task.file_name}」需要补充解压密码。")
                         return {"status": task.status, "message": task.error_message}
 
+                    task.output_cid = target_cid
                     task.status = ExtractTaskStatus.CLOUD_RUNNING.value
                     task.error_code = ""
                     task.error_message = ""
@@ -319,6 +344,10 @@ class P115ArchiveService:
                 return {"status": ExtractTaskStatus.CLOUD_RETRY_WAIT.value, "message": str(exc)}
             except P115RemoteError as exc:
                 return self._handle_cloud_retry_or_fail(task_id, exc, cloud_retries)
+            except Exception as exc:
+                logger.exception("云解压启动异常 | task_id={}", task_id)
+                self._mark_cloud_failed(task_id, str(exc))
+                return {"status": ExtractTaskStatus.FAILED.value, "message": str(exc)}
         finally:
             _SINGLE_FLIGHT_LOCK.release()
 
@@ -383,7 +412,7 @@ class P115ArchiveService:
                                 priority=P115Priority.P1ActiveTask)
         archive = storage.get("default_archive_dir") or {}
         cleanup = str(settings.get("source_cleanup_policy") or "archive_move")
-        return apply_source_retention(
+        result = apply_source_retention(
             gateway=self.gateway, task_id=task_id, identity=identity, file_name=file_name,
             fid=fid, cid=cid, size_bytes=size_bytes, sha1=sha1,
             source_cleanup_policy=cleanup, archive_cid=str(archive.get("cid") or "0"),
@@ -393,47 +422,55 @@ class P115ArchiveService:
             priority=P115Priority.P1ActiveTask,
         )
 
-    def poll_active_tasks(self) -> dict[str, Any]:
-        """推进所有待执行/轮询中的云解压任务（供定时任务 `p115_extract_poll` 调用）。"""
-        now = ensure_utc(self._now())
+        try:
+            cd2_path = p115_path_to_cd2_path(output_path, storage.get("mount_mapping"))
+            if cd2_path:
+                from app.modules.downloadclient.download_watch import refresh_cd2_path
+
+                refresh_cd2_path(cd2_path)
+        except Exception as exc:
+            logger.warning("云解压后刷新 CD2 失败 | task_id={} error={}", task_id, exc)
+        return result
+
+    def next_poll_delay(self) -> float | None:
+        """运行中的任务独占名额，排队者无需提前唤醒。无可推进任务时返回 None。"""
         with self._session_provider() as session:
-            tasks = (
-                session.query(P115ExtractTask)
-                .filter(
-                    P115ExtractTask.status.in_(
-                        [
-                            ExtractTaskStatus.DISCOVERED.value,
-                            ExtractTaskStatus.CLOUD_RETRY_WAIT.value,
-                            ExtractTaskStatus.CLOUD_RUNNING.value,
-                        ]
-                    )
+            row = (
+                session.query(P115ExtractTask.next_poll_at)
+                .filter(P115ExtractTask.status.in_(_POLLABLE))
+                .order_by(
+                    (P115ExtractTask.status == ExtractTaskStatus.CLOUD_RUNNING.value).desc(),
+                    P115ExtractTask.next_poll_at.asc().nulls_first(),
                 )
+                .first()
+            )
+        if row is None:
+            return None
+        if row.next_poll_at is None:
+            return 0.0
+        return max(0.0, (ensure_utc(row.next_poll_at) - ensure_utc(self._now())).total_seconds())
+
+    def poll_active_tasks(self) -> dict[str, Any]:
+        """守卫和定时调度共用非阻塞入口，避免重复轮询与后处理。"""
+        if not _SINGLE_FLIGHT_LOCK.acquire(blocking=False):
+            return {"started": 0, "completed": 0, "failed": 0}
+        try:
+            return self._poll_active_tasks()
+        finally:
+            _SINGLE_FLIGHT_LOCK.release()
+
+    def _poll_active_tasks(self) -> dict[str, Any]:
+        with self._session_provider() as session:
+            running_tasks = (
+                session.query(P115ExtractTask.id, P115ExtractTask.pickcode,
+                              P115ExtractTask.file_name, P115ExtractTask.cloud_retries)
+                .filter(P115ExtractTask.status == ExtractTaskStatus.CLOUD_RUNNING.value, _due(self._now()))
                 .order_by(P115ExtractTask.id.asc())
                 .all()
             )
-            task_ids_to_start = [
-                t.id
-                for t in tasks
-                if t.status in (ExtractTaskStatus.DISCOVERED.value, ExtractTaskStatus.CLOUD_RETRY_WAIT.value)
-                and (t.next_poll_at is None or ensure_utc(t.next_poll_at) <= now)
-            ]
-            running_tasks = [
-                (t.id, t.identity, t.pickcode, t.file_name, int(t.cloud_retries or 0))
-                for t in tasks
-                if t.status == ExtractTaskStatus.CLOUD_RUNNING.value
-                and (t.next_poll_at is None or ensure_utc(t.next_poll_at) <= now)
-            ]
 
-        started = 0
-        completed = 0
-        failed = 0
-
-        for tid in task_ids_to_start[:1]:
-            res = self.start_cloud_extract_task(tid, priority=P115Priority.P1ActiveTask)
-            if res.get("status") == ExtractTaskStatus.CLOUD_RUNNING.value:
-                started += 1
-
-        for tid, _identity, pickcode, file_name, retries in running_tasks:
+        started = completed = failed = 0
+        for tid, pickcode, file_name, retries in running_tasks:
             with self._session_provider() as session:
                 journal = (
                     session.query(P115OperationJournal)
@@ -454,14 +491,19 @@ class P115ArchiveService:
                 _notify("115 云解压风控暂停", f"轮询暂停：{exc}")
                 break
             except P115RemoteError as exc:
-                self._handle_cloud_retry_or_fail(tid, exc, retries)
+                result = self._handle_cloud_retry_or_fail(tid, exc, retries)
+                failed += int(result["status"] == ExtractTaskStatus.FAILED.value)
+                continue
+            except Exception as exc:
+                logger.exception("云解压轮询异常 | task_id={}", tid)
+                self._mark_cloud_failed(tid, str(exc))
                 failed += 1
                 continue
 
             status = poll_res.get("status")
             with self._session_provider() as session:
                 task = session.query(P115ExtractTask).filter(P115ExtractTask.id == tid).first()
-                if not task:
+                if not task or task.status != ExtractTaskStatus.CLOUD_RUNNING.value:
                     continue
                 if status == "completed":
                     task.status = ExtractTaskStatus.COMPLETED.value
@@ -527,6 +569,20 @@ class P115ArchiveService:
                     f"任务「{c_name}」已解压至：{c_out_path}",
                 )
 
+        # 轮询可能刚释放名额，也可能仍有未到轮询时间的任务占用名额。
+        with self._session_provider() as session:
+            candidate = None
+            if not _cloud_busy(session):
+                candidate = (
+                    session.query(P115ExtractTask.id)
+                    .filter(P115ExtractTask.status.in_(_STARTABLE), _due(self._now()))
+                    .order_by(P115ExtractTask.id.asc())
+                    .first()
+                )
+        if candidate is not None:
+            result = self.start_cloud_extract_task(candidate.id, priority=P115Priority.P1ActiveTask)
+            started = int(result["status"] == ExtractTaskStatus.CLOUD_RUNNING.value)
+            failed += int(result["status"] == ExtractTaskStatus.FAILED.value)
         return {"started": started, "completed": completed, "failed": failed}
 
     def delete_task(self, task_id: int, *, ignore: bool = True) -> dict[str, Any]:
@@ -558,6 +614,8 @@ class P115ArchiveService:
             task = session.query(P115ExtractTask).filter(P115ExtractTask.id == task_id).first()
             if task is None:
                 return {"ok": False, "message": "任务不存在"}
+            if task.status in ACTIVE_STATUSES:
+                return {"ok": False, "message": "任务正在排队或运行中，请勿重复启动"}
             text = str(password or "").strip()
             if text:
                 items = list(dict.fromkeys([text, *_load_passwords(session)]))

@@ -141,8 +141,8 @@ def _read_cd2_config() -> dict:
             if row and row.content:
                 data = json.loads(row.content)
                 return data if isinstance(data, dict) else {}
-    except Exception:
-        logger.exception("读取 CD2 配置失败")
+    except Exception as exc:
+        logger.warning("读取 CD2 配置失败 | error={}", exc)
     return {}
 
 
@@ -170,9 +170,13 @@ def register_watch(link, save_path, downloader, article_id=None, *, settings=Non
 def _make_client(cfg: dict):
     channel = grpc.insecure_channel(
         utils.get_host_port(cfg.get("url") or ""), options=[("grpc.enable_http_proxy", 0)])
-    stub = clouddrive_pb2_grpc.CloudDriveFileSrvStub(channel)
-    metadata = [("authorization", f"Bearer {cfg['token']}")] if cfg.get("token") else []
-    return channel, stub, metadata
+    try:
+        stub = clouddrive_pb2_grpc.CloudDriveFileSrvStub(channel)
+        metadata = [("authorization", f"Bearer {cfg['token']}")] if cfg.get("token") else []
+        return channel, stub, metadata
+    except Exception:
+        _close_channel(channel)
+        raise
 
 
 def _close_channel(channel) -> None:
@@ -184,15 +188,44 @@ def _close_channel(channel) -> None:
         pass
 
 
+def refresh_cd2_path(cd2_path: str) -> bool:
+    """消费完整的目录响应以刷新 CD2 缓存，限制等待时间以免卡住解压队列。"""
+    channel = None
+    try:
+        cfg = _read_cd2_config()
+        if not cfg.get("url") or not cfg.get("token"):
+            logger.warning("未配置 CD2，跳过目录刷新 | path={}", cd2_path)
+            return False
+        channel, stub, metadata = _make_client(cfg)
+        request = clouddrive_pb2.ListSubFileRequest(path=cd2_path, forceRefresh=True)
+        for _ in stub.GetSubFiles(request, metadata=metadata, timeout=10):
+            pass
+        return True
+    except Exception as exc:
+        logger.warning("CD2 目录刷新失败 | path={} error={}", cd2_path, exc)
+        return False
+    finally:
+        _close_channel(channel)
+
+
+def _ed2k_hash(url: str) -> str | None:
+    match = re.match(r"ed2k://\|file\|[^|]+\|[0-9]+\|([0-9a-f]{32})\|", url or "", re.I)
+    return match.group(1).lower() if match else None
+
+
 def _match_offline_file(files, link: str):
-    """按 url 精确匹配或 infoHash 匹配；返回命中的 OfflineFile 或 None。"""
-    info_hash = utils.extract_infohash(link or "")
+    """优先匹配完整链接，兼容 magnet 和文件名编码不同的 ed2k 链接。"""
+    md4 = _ed2k_hash(link)
+    info_hash = md4 or utils.extract_infohash(link or "")
+    fallback = None
     for f in files:
-        if link and f.url and f.url == link:
+        if link and f.url == link:
             return f
-        if info_hash and f.infoHash and f.infoHash.lower() == info_hash:
-            return f
-    return None
+        if fallback is None and info_hash and (
+            (f.infoHash or "").lower() == info_hash or (md4 and _ed2k_hash(f.url) == md4)
+        ):
+            fallback = f
+    return fallback
 
 
 def _resolve_source_ids(save_path: str) -> list[str]:
@@ -211,11 +244,12 @@ def _resolve_source_ids(save_path: str) -> list[str]:
 
 
 def _trigger_extract(save_path: str) -> bool | str:
-    """判包命中：限定来源建任务后立即 poll 启动第一个，输出/原包走现有策略。
+    """判包命中：限定来源建任务后唤醒云解压轮询，输出/原包走现有策略。
 
     返回 True（成功）/ False（失败可重试）/ "skipped"（未命中受管来源，跳过不重试）。
     """
     from app.modules.p115_extract.services.archive_service import p115ArchiveService
+    from app.modules.p115_extract.services.extract_poller import wake_extract_poller
     from app.modules.p115_extract.domain.paths import CD2PathMapper, relative_mount_parts
     from app.modules.p115_extract.adapter.gateway import P115Priority
     try:
@@ -246,11 +280,8 @@ def _trigger_extract(save_path: str) -> bool | str:
     if res.get("error"):
         logger.warning("下载完成扫描来源失败 | save_path={} error={}", save_path, res["error"])
         return False
-    try:
-        p115ArchiveService.poll_active_tasks()
-    except Exception:
-        logger.exception("下载完成 poll_active_tasks 失败 | save_path={}", save_path)
-        return False
+    if res.get("created"):
+        wake_extract_poller()
     return True
 
 
@@ -301,7 +332,7 @@ def check_watch(watch: DownloadWatch, stub, metadata, *, trigger_extract=_trigge
 
     try:
         names = [f.name for f in stub.GetSubFiles(
-            clouddrive_pb2.ListSubFileRequest(path=watch.save_path), metadata=metadata)
+            clouddrive_pb2.ListSubFileRequest(path=watch.save_path, forceRefresh=True), metadata=metadata)
             for f in f.subFiles if not f.isDirectory]
     except Exception:
         logger.exception("GetSubFiles 判包失败 | save_path={}", watch.save_path)

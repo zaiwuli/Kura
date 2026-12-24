@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from app.modules.p115_extract.adapter.gateway import P115Priority
 from app.modules.p115_extract.services.archive_service import p115ArchiveService
+from app.modules.p115_extract.services.extract_poller import wake_extract_poller
 from app.modules.p115_extract.services.retention import run_retention_cleanup
 from app.utils.wrapper import task_monitor
 
@@ -28,6 +29,8 @@ def p115_extract_poll():
 def p115_cloud_scan():
     """扫描已勾选的系统级受管 115 来源目录。"""
     result = p115ArchiveService.scan_enabled_sources(priority=P115Priority.P2Background)
+    if result.get("created"):
+        wake_extract_poller()
     return {
         "scanned_sources": result.get("scanned_sources", 0),
         "count": result.get("created", 0),

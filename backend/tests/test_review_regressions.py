@@ -7,7 +7,9 @@ import json
 import os
 import runpy
 import tempfile
+import threading
 import unittest
+from queue import Queue
 from contextlib import contextmanager, nullcontext, redirect_stderr
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -44,7 +46,7 @@ from app.modules.downloadclient import download_watch as watch
 from app.modules.notification.manager import PushManager
 from app.modules.p115_extract.adapter.client import P115ClientAdapter, P115RemoteError
 from app.modules.p115_extract.adapter.governor import P115BudgetExceededError, P115CircuitOpenError
-from app.modules.p115_extract.services import archive_service, retention
+from app.modules.p115_extract.services import archive_service, extract_poller, retention
 from app.modules.p115_extract.services._common import PASSWORDS_CONFIG_KEY, SETTINGS_CONFIG_KEY, load_passwords
 from app.schemas.filter import FilterForm
 
@@ -198,6 +200,10 @@ class ExtractTaskTests(DatabaseCase):
         service = self.service(now)
         self.client.poll_cloud_extract.return_value = {"status": "running"}
         with patch.object(service, "start_cloud_extract_task", return_value={"status": "cloud_running"}) as start:
+            self.assertEqual(service.poll_active_tasks()["started"], 0)
+            start.assert_not_called()
+            with self.scope() as db:
+                db.query(P115ExtractTask).filter_by(status="cloud_running").update({"status": "completed"})
             self.assertEqual(service.poll_active_tasks()["started"], 1)
             self.assertEqual(start.call_args.args[0], start_id)
         self.assertEqual(self.client.poll_cloud_extract.call_count, 1)
@@ -243,6 +249,190 @@ class ExtractTaskTests(DatabaseCase):
                                             output_cid="out", output_path="/out")
         self.assertEqual(result["action"], "skipped")
         self.assertEqual(self.client.mock_calls, [])
+
+
+class CloudQueueTests(DatabaseCase):
+    def setUp(self):
+        super().setUp()
+        self.now = datetime(2026, 12, 24, tzinfo=timezone.utc)
+        self.svc = self.service(self.now)
+        self.client.ensure_folder_path.return_value = "target"
+        self.client.start_cloud_extract.return_value = {"extract_id": "ext"}
+        self.notify = self.enterContext(patch.object(archive_service, "_notify"))
+
+    def test_future_running_and_queued_block_direct_and_scheduled_starts(self):
+        waiting = self.task("discovered")
+        for state in ("cloud_running", "cloud_queued"):
+            with self.subTest(state=state):
+                active = self.task(state, next_poll_at=self.now + timedelta(seconds=42))
+                if state == "cloud_running":
+                    self.assertEqual(self.svc.next_poll_delay(), 42)
+                self.assertEqual(self.svc.poll_active_tasks()["started"], 0)
+                self.assertEqual(self.svc.start_cloud_extract_task(waiting)["status"], "busy")
+                self.assertEqual(self.svc.start_cloud_extract_task(active)["status"], "busy")
+                self.assertFalse(self.svc.retry_task(active)["ok"])
+                self.assertTrue(self.svc.cancel_task(active)["ok"])
+        self.assertEqual(self.client.mock_calls, [])
+
+    def test_poll_then_start_one_in_id_order_after_each_release(self):
+        active = self.task()
+        self.task("cancelled")
+        self.task("cloud_retry_wait", next_poll_at=self.now + timedelta(minutes=1))
+        for state in ("completed", "failed", "need_password", "cloud_retry_wait"):
+            with self.subTest(state=state):
+                self.client.reset_mock()
+                if state == "cloud_retry_wait":
+                    self.client.poll_cloud_extract.side_effect = P115RemoteError("retry", code="51012")
+                else:
+                    self.client.poll_cloud_extract.return_value = {"status": state}
+                with self.scope() as db:
+                    db.get(P115ExtractTask, active).next_poll_at = self.now
+                first = self.task("discovered", pickcode="first")
+                last = self.task("discovered", pickcode="last")
+                with patch.object(self.svc, "_post_process_cloud"):
+                    self.assertEqual(self.svc.poll_active_tasks()["started"], 1)
+                self.client.poll_cloud_extract.assert_called_once()
+                self.client.start_cloud_extract.assert_called_once_with("first", "target", "")
+                with self.scope() as db:
+                    self.assertEqual(db.get(P115ExtractTask, active).status, state)
+                    self.assertEqual(db.get(P115ExtractTask, first).status, "cloud_running")
+                    self.assertEqual(db.get(P115ExtractTask, last).status, "discovered")
+                self.svc.cancel_task(last)
+                active = first
+
+    def test_start_exception_releases_slot_for_due_retry(self):
+        first = self.task("discovered")
+        self.task("cloud_retry_wait", next_poll_at=self.now, pickcode="retry")
+        self.client.start_cloud_extract.side_effect = [RuntimeError("broken"), {"extract_id": "ext"}]
+        self.assertEqual(self.svc.poll_active_tasks()["failed"], 1)
+        with self.scope() as db:
+            self.assertEqual(db.get(P115ExtractTask, first).status, "failed")
+        self.assertEqual(self.svc.poll_active_tasks()["started"], 1)
+        self.assertEqual(self.client.start_cloud_extract.call_args.args[0], "retry")
+
+    def test_concurrent_scheduler_cannot_repeat_poll_or_start(self):
+        self.task()
+        waiting = self.task("discovered")
+        entered, release = threading.Event(), threading.Event()
+
+        def poll(_):
+            entered.set()
+            release.wait(5)
+            return {"status": "running"}
+
+        self.client.poll_cloud_extract.side_effect = poll
+        worker = threading.Thread(target=self.svc.poll_active_tasks)
+        worker.start()
+        try:
+            self.assertTrue(entered.wait(3))
+            self.assertEqual(self.svc.poll_active_tasks()["started"], 0)
+            self.assertEqual(self.svc.start_cloud_extract_task(waiting)["status"], "busy")
+        finally:
+            release.set()
+            worker.join(3)
+        self.assertFalse(worker.is_alive())
+        self.client.poll_cloud_extract.assert_called_once()
+        self.client.start_cloud_extract.assert_not_called()
+
+    def test_cd2_refresh_after_retention_isolated_from_completion(self):
+        self.config(StorageEnum.P115.value, {"mount_mapping": {"p115_path": "/", "cd2_root": "/115open"}})
+        self.task(output_path="/接收/电影")
+        self.client.poll_cloud_extract.return_value = {"status": "completed"}
+        calls = []
+
+        def refresh(path):
+            calls.append(path)
+            raise OSError("CD2 unavailable")
+
+        with (
+            patch.object(archive_service, "flatten_output_root", side_effect=lambda **kw: calls.append("flatten")),
+            patch.object(archive_service, "apply_source_retention", side_effect=lambda **kw: calls.append("retain")),
+            patch.object(watch, "refresh_cd2_path", side_effect=refresh),
+        ):
+            self.assertEqual(self.svc.poll_active_tasks()["completed"], 1)
+        self.assertEqual(calls, ["flatten", "retain", "/115open/接收/电影"])
+        self.notify.assert_called_once()
+        self.assertIsNone(self.svc.next_poll_delay())
+
+
+class ExtractPollerTests(unittest.TestCase):
+    def setUp(self):
+        self.waits = Queue()
+        waits = self.waits
+
+        class ObservedEvent(threading.Event):
+            def wait(self, timeout=None):
+                waits.put(timeout)
+                return super().wait(timeout)
+
+        self.enterContext(patch.object(extract_poller, "_wake", ObservedEvent()))
+        self.service = self.enterContext(patch.object(extract_poller, "p115ArchiveService"))
+        self.service.gateway.governor.status.return_value = {"circuit_open": False}
+        self.addCleanup(extract_poller.stop_extract_poller)
+
+    def test_idle_wake_coalesces_and_returns_to_indefinite_wait(self):
+        self.service.next_poll_delay.return_value = None
+        extract_poller.start_extract_poller()
+        extract_poller.start_extract_poller()
+        self.assertIsNone(self.waits.get(timeout=3))
+        self.service.next_poll_delay.assert_called_once()
+        self.service.gateway.governor.status.assert_not_called()
+        self.service.poll_active_tasks.assert_not_called()
+
+        def finish():
+            self.service.next_poll_delay.return_value = None
+            for _ in range(10):
+                extract_poller.wake_extract_poller()
+
+        self.service.poll_active_tasks.side_effect = finish
+        self.service.next_poll_delay.return_value = 0
+        extract_poller.wake_extract_poller()
+        self.assertIsNone(self.waits.get(timeout=3))
+        self.assertIsNone(self.waits.get(timeout=3))
+        self.service.poll_active_tasks.assert_called_once()
+        self.assertEqual(self.service.next_poll_delay.call_count, 4)
+        extract_poller.stop_extract_poller()
+        self.assertFalse(extract_poller._thread.is_alive())
+
+    def test_startup_resumes_after_interruptible_circuit_wait(self):
+        self.service.next_poll_delay.side_effect = [0, 0, 17]
+        governor = self.service.gateway.governor
+        governor.status.return_value = {"circuit_open": True, "remaining_seconds": 7200}
+        extract_poller.start_extract_poller()
+        self.assertEqual(self.waits.get(timeout=3), 7200)
+        self.service.poll_active_tasks.assert_not_called()
+        governor.status.return_value = {"circuit_open": False}
+        extract_poller.wake_extract_poller()
+        self.assertEqual(self.waits.get(timeout=3), 17)
+        self.service.poll_active_tasks.assert_called_once()
+
+    def test_startup_due_and_bounded_delays(self):
+        self.service.next_poll_delay.side_effect = [0, 0, 3600]
+        extract_poller.start_extract_poller()
+        self.assertEqual(self.waits.get(timeout=3), 5)
+        self.service.poll_active_tasks.assert_called_once()
+        extract_poller.wake_extract_poller()
+        self.assertEqual(self.waits.get(timeout=3), 60)
+
+    def test_api_wakes_after_scan_retry_password_and_circuit_reset(self):
+        with (
+            patch.object(p115_extract_service, "p115ArchiveService") as service,
+            patch.object(p115_extract_service, "p115Gateway") as gateway,
+            patch.object(p115_extract_service, "wake_extract_poller") as wake,
+        ):
+            service.scan_enabled_sources.return_value = {"created": 0}
+            service.retry_task.return_value = {"ok": False}
+            p115_extract_service.scan_sources()
+            p115_extract_service.retry_task(1)
+            wake.assert_not_called()
+            service.scan_enabled_sources.return_value = {"created": 1}
+            service.retry_task.return_value = {"ok": True}
+            gateway.reset_circuit.return_value = {}
+            p115_extract_service.scan_sources()
+            p115_extract_service.retry_task(1)
+            p115_extract_service.retry_task(1, "password")
+            p115_extract_service.reset_circuit()
+            self.assertEqual(wake.call_count, 4)
 
 
 class HttpStatusTests(unittest.TestCase):
@@ -305,14 +495,14 @@ class TriggerExtractTests(DatabaseCase):
         with patch.object(watch, "session_scope", side_effect=OSError("database temporarily down")):
             self.assertIs(watch._trigger_extract("/115open/sub"), False)
 
-    def test_success_scans_only_resolved_directory_and_polls(self):
+    def test_success_scans_only_resolved_directory_and_wakes_poller(self):
         with patch.object(watch, "session_scope", self.scope), \
                 patch.object(archive_service.p115ArchiveService.gateway, "execute", return_value=("resolved", "/source/sub")), \
                 patch.object(archive_service.p115ArchiveService, "scan_directory", return_value={"created": 1}) as scan, \
-                patch.object(archive_service.p115ArchiveService, "poll_active_tasks") as poll:
+                patch.object(extract_poller, "wake_extract_poller") as wake:
             self.assertIs(watch._trigger_extract("/115open/sub"), True)
             self.assertEqual(scan.call_args.kwargs["cid"], "resolved")
-            poll.assert_called_once()
+            wake.assert_called_once()
 
 
 class ArticleLinkTests(DatabaseCase):
