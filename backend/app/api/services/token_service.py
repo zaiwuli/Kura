@@ -11,13 +11,18 @@ def list_token(db: Session):
 
 
 def create_token(db: Session, key: str):
+    key = key.strip()
+    if not key:
+        return error('令牌名称不能为空')
     token = db.query(Token).filter(Token.token_key == key).first()
     if token:
         return error('该令牌名称已存在')
     token_value = utils.generate_secure_random_string(32)
     token = Token(token_key=key, token_value=token_value)
     db.add(token)
-    return success()
+    db.commit()
+    db.refresh(token)
+    return success(token, message='创建成功')
 
 
 def delete_token(db: Session, token_id: int):
@@ -25,4 +30,5 @@ def delete_token(db: Session, token_id: int):
     if not token:
         return error('令牌不存在', code=404)
     db.delete(token)
-    return success()
+    db.commit()
+    return success(message='删除成功')

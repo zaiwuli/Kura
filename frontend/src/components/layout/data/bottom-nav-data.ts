@@ -78,7 +78,7 @@ const fantasyMoreMenuItems = [
       {
         id: 'p115-extract',
         url: '/p115-extract',
-        label: '解印云解压',
+        label: '解印解压',
         icon: Archive,
       },
     ],
@@ -88,7 +88,7 @@ const fantasyMoreMenuItems = [
     items: [
       {
         id: 'tasks',
-        label: '任务令',
+        label: '时轮计划',
         url: '/tasks',
         icon: BookCheck,
       },
@@ -111,7 +111,7 @@ const fantasyMoreMenuItems = [
       },
       {
         id: 'download-log',
-        label: '下载历练录',
+        label: '下载历录',
         url: '/download-log',
         icon: Swords,
       },
@@ -150,7 +150,7 @@ const simpleMoreMenuItems = [
       {
         id: 'p115-extract',
         url: '/p115-extract',
-        label: '115 云解压',
+        label: '云端解压',
         icon: Archive,
       },
     ],
@@ -189,7 +189,7 @@ const simpleMoreMenuItems = [
       },
       {
         id: 'tokens',
-        label: 'API 令牌',
+        label: '访问令牌',
         url: '/tokens',
         icon: KeyRound,
       },

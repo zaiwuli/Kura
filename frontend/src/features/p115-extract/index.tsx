@@ -166,7 +166,7 @@ export function P115ExtractPage() {
           data-main-scroll-container
         >
           <ContentTitle
-            title={isSimple ? '115 云解压' : '解印云解压'}
+            title={isSimple ? '云端解压' : '解印解压'}
             description={
               isSimple
                 ? '管理 115 云端解压任务、密码本与清理策略。'

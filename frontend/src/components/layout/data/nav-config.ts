@@ -33,7 +33,7 @@ const fantasyNavGroups: SidebarData['navGroups'] = [
         title: '时轮任务',
         icon: Clock3,
         items: [
-          { url: '/tasks', title: '任务令', icon: BookCheck },
+          { url: '/tasks', title: '时轮计划', icon: BookCheck },
           { url: '/tasks/log', title: '运转记录', icon: Clock3 },
         ],
       },
@@ -42,11 +42,11 @@ const fantasyNavGroups: SidebarData['navGroups'] = [
         icon: Trophy,
         url: '/rank/movie',
       },
-      { title: '下载历练录', url: '/download-log', icon: Swords },
+      { title: '下载历录', url: '/download-log', icon: Swords },
       { title: '灵契订阅', icon: Heart, url: '/subscribes' },
       { title: '巡天搜片', url: '/subscribes/search', icon: Compass },
       { title: '藏经资源', url: '/articles', icon: ScrollText },
-      { title: '解印云解压', url: '/p115-extract', icon: Archive },
+      { title: '解印解压', url: '/p115-extract', icon: Archive },
     ],
   },
   {
@@ -87,7 +87,7 @@ const simpleNavGroups: SidebarData['navGroups'] = [
       },
       { title: '全库搜索', url: '/subscribes/search', icon: Search },
       { title: '磁力资源', url: '/articles', icon: Newspaper },
-      { title: '115 云解压', url: '/p115-extract', icon: Archive },
+      { title: '云端解压', url: '/p115-extract', icon: Archive },
     ],
   },
   {
@@ -95,7 +95,7 @@ const simpleNavGroups: SidebarData['navGroups'] = [
     items: [
       { title: '订阅规则', url: '/sub-config', icon: WandSparkles },
       { title: '系统设置', url: '/settings', icon: Settings },
-      { title: 'API 令牌', url: '/tokens', icon: KeyRound },
+      { title: '访问令牌', url: '/tokens', icon: KeyRound },
       { title: '关于系统', url: '/help-center', icon: HelpCircle },
     ],
   },

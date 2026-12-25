@@ -26,14 +26,18 @@ export default function AppBottomNav() {
       ) as HTMLDivElement | null
 
       const handleScroll = () => {
-        const currentScrollY = scrollContainer
-          ? scrollContainer.scrollTop
-          : window.scrollY
+        const currentScrollY = Math.max(
+          0,
+          scrollContainer ? scrollContainer.scrollTop : window.scrollY
+        )
+        const delta = currentScrollY - lastScrollY.current
 
-        if (currentScrollY > lastScrollY.current && currentScrollY > 10) {
+        if (currentScrollY <= 10) {
+          setIsVisible(true)
+        } else if (delta > 6) {
           setIsVisible(false)
           setShowMore(false)
-        } else if (currentScrollY < lastScrollY.current) {
+        } else if (delta < -6) {
           setIsVisible(true)
         }
 
@@ -44,12 +48,13 @@ export default function AppBottomNav() {
         scrollContainer.addEventListener('scroll', handleScroll, {
           passive: true,
         })
-        cleanupScroll = () =>
-          scrollContainer.removeEventListener('scroll', handleScroll)
       }
-
       window.addEventListener('scroll', handleScroll, { passive: true })
-      cleanupScroll = () => window.removeEventListener('scroll', handleScroll)
+
+      cleanupScroll = () => {
+        scrollContainer?.removeEventListener('scroll', handleScroll)
+        window.removeEventListener('scroll', handleScroll)
+      }
     }, 100)
 
     return () => {

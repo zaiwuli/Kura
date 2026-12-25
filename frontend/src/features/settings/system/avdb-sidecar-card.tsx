@@ -354,7 +354,7 @@ export function AvdbSidecarCard() {
             <div className='space-y-0.5'>
               <Label htmlFor='avdb-sync-proxy'>同步代理配置给 AVdb</Label>
               <p className='text-xs text-muted-foreground'>
-                自动沿用上方系统代理，无需单独进 AVdb 设置
+                自动沿用「系统」页全局代理，无需单独进 AVdb 设置
               </p>
             </div>
             <Switch

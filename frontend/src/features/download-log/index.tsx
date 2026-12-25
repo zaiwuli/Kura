@@ -28,7 +28,7 @@ export function DownloadLog() {
 
       <Main fixed>
         <ContentTitle
-          title={isSimple ? '下载记录' : '下载历练录'}
+          title={isSimple ? '下载记录' : '下载历录'}
           description={
             isSimple
               ? '查看所有下载任务的执行记录。'

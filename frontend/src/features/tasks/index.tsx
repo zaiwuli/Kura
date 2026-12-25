@@ -28,7 +28,7 @@ export function Tasks() {
 
       <Main fixed>
         <ContentTitle
-          title={isSimple ? '任务计划' : '任务令'}
+          title={isSimple ? '任务计划' : '时轮计划'}
           description={
             isSimple
               ? '集中管理定时同步、订阅执行与维护任务的开关与周期。'
