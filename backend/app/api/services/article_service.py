@@ -539,6 +539,7 @@ def download_magnet(article: Article, downloader, save_path, auto_extract: bool 
             elif err:
                 errors.append(err)
 
+    title_preview = str(getattr(article, 'title', '') or '')[:60]
     if success_count > 0:
         with session_scope() as db:
             download_log = DownloadLog()
@@ -548,8 +549,16 @@ def download_magnet(article: Article, downloader, save_path, auto_extract: bool 
             db.add(download_log)
         for link in succeeded_links:
             register_watch(link, save_path, downloader, article_id=article.id, auto_extract=auto_extract)
+        logger.info(
+            f'文章下载任务已提交 | article_id={article.id}, title={title_preview}, '
+            f'downloader={downloader}, save_path={save_path}, links={success_count}, auto_extract={auto_extract}'
+        )
         return True, None
     error_msg = errors[0] if errors else '下载失败'
+    logger.warning(
+        f'文章下载任务提交失败 | article_id={article.id}, title={title_preview}, '
+        f'downloader={downloader}, save_path={save_path}, error={error_msg}'
+    )
     return False, error_msg
 
 
@@ -641,9 +650,13 @@ def download_link(magnet: str, downloader: str, save_path: str, auto_extract: bo
     else:
         rule_auto_extract = False
     if not downloader or downloader == 'auto' or not save_path or save_path == 'auto':
+        logger.warning(f'手动链接下载跳过：未找到可用保存目录 | downloader={downloader}, save_path={save_path}')
         return error('未找到可用的默认保存目录，请先在下载器设置中添加保存目录')
     is_success, err = downloadManager.download(f'Downloader.{downloader}', magnet, save_path)
     if not is_success:
+        logger.warning(
+            f'手动链接下载失败 | downloader={downloader}, save_path={save_path}, error={err or "创建下载任务失败"}'
+        )
         return error(err or '创建下载任务失败')
     if auto_extract is None:
         directory_auto_extract = is_save_path_auto_extract(save_path, downloader)
@@ -651,6 +664,10 @@ def download_link(magnet: str, downloader: str, save_path: str, auto_extract: bo
     else:
         effective = parse_auto_extract(auto_extract)
     register_watch(magnet, save_path, downloader, article_id=None, manual=True, auto_extract=effective)
+    logger.info(
+        f'手动链接下载已提交 | link={magnet[:80]}, downloader={downloader}, '
+        f'save_path={save_path}, auto_extract={effective}'
+    )
     try:
         pushManager.send_event('manual_download', _build_manual_download_event(magnet, downloader, save_path, effective))
     except Exception:
@@ -697,6 +714,7 @@ def download_article(article_id: int, update_subscribe_state: bool = True):
     category = article.category
     best_rules = match_best_rules(rules, website, section, category, article.title)
     if not best_rules:
+        logger.warning(f'规则下载未匹配到合适路径 | article_id={article_id}, website={website}, section={section}')
         return error("未匹配到合适的下载路径")
 
     last_error = None

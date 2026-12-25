@@ -423,6 +423,10 @@ class P115ArchiveService:
                         task.status = ExtractTaskStatus.NEED_PASSWORD.value
                         task.error_code = last_error.code
                         task.error_message = "解压密码未命中（已尝试前 3 个候选密码），请补充密码后重试"
+                        logger.warning(
+                            "115 云解压需要补充密码 | task_id={}, file={}, attempts={}",
+                            task_id, task.file_name, non_empty_attempts,
+                        )
                         _notify("115 云解压需人工确认", f"任务「{task.file_name}」需要补充解压密码。", event="need_password", task=task)
                         return {"status": task.status, "message": task.error_message}
 
@@ -444,9 +448,14 @@ class P115ArchiveService:
                         remote_ref=extract_id,
                         payload={"fid": fid, "cid": cid, "size": size_bytes, "sha1": sha1, "output_cid": target_cid},
                     )
+                    logger.info(
+                        "115 云解压任务已启动 | task_id={}, file={}, extract_id={}, output_cid={}",
+                        task_id, task.file_name, extract_id, target_cid,
+                    )
                     return {"status": task.status, "extract_id": extract_id, "output_cid": target_cid}
 
             except (P115CircuitOpenError, P115BudgetExceededError) as exc:
+                logger.warning("115 云解压触发风控/预算暂停 | task_id={}, error={}", task_id, exc)
                 with self._session_provider() as session:
                     task = session.query(P115ExtractTask).filter(P115ExtractTask.id == task_id).first()
                     if task:
@@ -477,6 +486,10 @@ class P115ArchiveService:
                         task.error_code = exc.code
                         task.error_message = f"{exc}（将在 {delay}s 后第 {task.cloud_retries} 次重试）"
                         task.next_poll_at = self._now() + timedelta(seconds=delay)
+                logger.warning(
+                    "115 云解压进入退避重试 | task_id={}, code={}, retry={}, delay={}s, error={}",
+                    task_id, exc.code, current_retries + 1, delay, exc,
+                )
                 return {"status": ExtractTaskStatus.CLOUD_RETRY_WAIT.value, "retry_in": delay}
 
         self._mark_cloud_failed(task_id, str(exc), exc.code)
@@ -517,6 +530,10 @@ class P115ArchiveService:
             else:
                 failed_task = None
         if failed_task is not None:
+            logger.warning(
+                "115 云解压任务失败 | task_id={}, file={}, code={}, error={}",
+                task_id, file_name, error_code, message,
+            )
             _notify("115 云解压失败", f"任务「{file_name}」解压失败：{message}", event="failed", task=failed_task,
                     error_code=error_code, error_message=message)
 
@@ -661,6 +678,7 @@ class P115ArchiveService:
                     task.error_code = str(poll_res.get("error_code") or "990009")
                     task.error_message = str(poll_res.get("error_message") or "需要解压密码")
                     task.next_poll_at = None
+                    logger.warning("115 云解压轮询发现需要密码 | task_id={}, file={}", tid, file_name)
                     _notify("115 云解压需密码", f"任务「{file_name}」需要解压密码，请在解印阁补充后重试。", event="need_password", task=task)
                 elif status == "failed":
                     err_code = str(poll_res.get("error_code") or "")
@@ -695,6 +713,10 @@ class P115ArchiveService:
                     )
                 except Exception as exc:
                     logger.warning("云解压后处理失败 | task_id={} error={}", c_tid, exc)
+                logger.info(
+                    "115 云解压任务完成 | task_id={}, file={}, output_path={}",
+                    c_tid, c_name, c_out_path,
+                )
                 _notify(
                     "115 云解压完成",
                     f"任务「{c_name}」已解压至：{c_out_path}",

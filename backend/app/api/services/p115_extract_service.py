@@ -38,6 +38,7 @@ from app.modules.p115_extract.services.archive_service import (
 from app.modules.p115_extract.services.extract_poller import wake_extract_poller
 from app.modules.p115_extract.services.scan_policy import clamp_scan_depth, normalize_scan_dir
 from app.schemas.response import error, success
+from app.utils.log import logger
 
 
 def _default_dir(path: str = "/") -> dict[str, str]:
@@ -348,7 +349,9 @@ def get_task(task_id: int, db: Session):
 def retry_task(task_id: int, password: Optional[str] = None):
     res = p115ArchiveService.retry_task(task_id, password=password)
     if not res.get("ok"):
+        logger.warning(f"115 云解压任务重试失败 | task_id={task_id}, message={res.get('message')}")
         return error(res.get("message") or "重试失败")
+    logger.info(f"115 云解压任务已手动重试 | task_id={task_id}, with_password={bool(str(password or '').strip())}")
     wake_extract_poller()
     return success(res, message="已重新加入云解压队列")
 
@@ -356,7 +359,9 @@ def retry_task(task_id: int, password: Optional[str] = None):
 def cancel_task(task_id: int):
     res = p115ArchiveService.cancel_task(task_id)
     if not res.get("ok"):
+        logger.warning(f"115 云解压任务取消失败 | task_id={task_id}, message={res.get('message')}")
         return error(res.get("message") or "取消失败")
+    logger.info(f"115 云解压任务已手动取消 | task_id={task_id}")
     return success(res, message="任务已取消")
 
 
@@ -364,11 +369,15 @@ def delete_task(task_id: int, ignore: bool = True):
     res = p115ArchiveService.delete_task(task_id, ignore=ignore)
     if not res.get("deleted"):
         return error("任务不存在")
+    logger.info(f"115 云解压任务已手动删除 | task_id={task_id}, ignore={bool(ignore)}")
     return success(res, message="任务已删除并写入忽略表" if ignore else "任务已删除")
 
 
 def scan_sources(payload: Optional[dict[str, Any]] = None):
     payload = payload or {}
+    logger.info(
+        f"手动触发 115 云解压目录扫描 | cid={payload.get('cid') or ''}, path={payload.get('path') or ''}, max_depth={payload.get('max_depth')}"
+    )
     res = p115ArchiveService.scan_configured_sources(
         cid=payload.get("cid"), path=payload.get("path"), max_depth=payload.get("max_depth"),
         priority=P115Priority.P0Interactive,
@@ -376,8 +385,10 @@ def scan_sources(payload: Optional[dict[str, Any]] = None):
     if res.get("created"):
         wake_extract_poller()
     if res.get("error"):
+        logger.warning(f"手动 115 云解压目录扫描异常 | error={res['error']}")
         return {**error(res["error"]), "data": res}
     message = f"扫描 {res.get('scanned_sources', 0)} 个目录，新增 {res.get('created', 0)} 个任务"
     if res.get("truncated"):
         message += "，已达单次 30 个目录上限，剩余目录未扫描"
+    logger.info(f"手动 115 云解压目录扫描完成 | {message}, ignored={res.get('ignored', 0)}")
     return success(res, message=message)
