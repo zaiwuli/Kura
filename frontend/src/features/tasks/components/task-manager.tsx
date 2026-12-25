@@ -40,6 +40,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { DirectoryPicker } from '@/features/tasks/components/directory-picker.tsx'
 
@@ -189,6 +190,7 @@ function hasMissingRequiredArgs(task: Task, funcMeta?: TaskFunc): boolean {
 
 export default function TaskManager() {
   const queryClient = useQueryClient()
+  const [activeCategory, setActiveCategory] = useState<string>('data')
   const [editingTask, setEditingTask] = useState<Task | null>(null)
   const [editHours, setEditHours] = useState<number>(12)
   const [editEnable, setEditEnable] = useState<boolean>(true)
@@ -325,8 +327,21 @@ export default function TaskManager() {
     ? funcMap.get(editingTask.task_func)
     : undefined
 
+  const visibleCategories = useMemo(
+    () =>
+      activeCategory === 'all'
+        ? CATEGORY_META
+        : CATEGORY_META.filter((cat) => cat.key === activeCategory),
+    [activeCategory]
+  )
+
+  const totalEnabledCount = useMemo(
+    () => tasks.filter((t) => Boolean(t.enable)).length,
+    [tasks]
+  )
+
   return (
-    <div className='scrollbar-hide flex-1 space-y-5 overflow-auto pb-8'>
+    <div className='scrollbar-hide flex-1 space-y-4 overflow-auto pb-8'>
       {isTasksLoading && (
         <div className='flex items-center justify-center py-16 text-muted-foreground'>
           <Loader2 className='mr-2 h-5 w-5 animate-spin' />
@@ -334,8 +349,46 @@ export default function TaskManager() {
         </div>
       )}
 
+      {!isTasksLoading && (
+        <Tabs value={activeCategory} onValueChange={setActiveCategory}>
+          <TabsList className='flex h-auto w-full flex-wrap justify-start gap-1.5 bg-transparent p-0'>
+            {CATEGORY_META.map((cat) => {
+              const items = groupedTasks[cat.key] || []
+              const enabledCount = items.filter((t) => Boolean(t.enable)).length
+              return (
+                <TabsTrigger
+                  key={cat.key}
+                  value={cat.key}
+                  className='gap-1.5 rounded-xl border border-border/60 bg-background/50 px-3 py-1.5 text-xs data-[state=active]:border-primary/30 data-[state=active]:bg-primary/10 data-[state=active]:text-primary sm:text-sm'
+                >
+                  <span>{cat.title}</span>
+                  <Badge
+                    variant='secondary'
+                    className='h-5 px-1.5 text-[11px] font-normal'
+                  >
+                    {enabledCount}/{items.length}
+                  </Badge>
+                </TabsTrigger>
+              )
+            })}
+            <TabsTrigger
+              value='all'
+              className='gap-1.5 rounded-xl border border-border/60 bg-background/50 px-3 py-1.5 text-xs data-[state=active]:border-primary/30 data-[state=active]:bg-primary/10 data-[state=active]:text-primary sm:text-sm'
+            >
+              <span>全部任务</span>
+              <Badge
+                variant='secondary'
+                className='h-5 px-1.5 text-[11px] font-normal'
+              >
+                {totalEnabledCount}/{tasks.length}
+              </Badge>
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+      )}
+
       {!isTasksLoading &&
-        CATEGORY_META.map((cat) => {
+        visibleCategories.map((cat) => {
           const items = groupedTasks[cat.key] || []
           if (items.length === 0) return null
           return (
