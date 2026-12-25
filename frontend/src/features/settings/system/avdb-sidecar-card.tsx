@@ -4,8 +4,12 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Copy,
   Database,
+  Eye,
+  EyeOff,
   Image,
+  KeyRound,
   Loader2,
   PlugZap,
   RefreshCw,
@@ -17,8 +21,10 @@ import { toast } from 'sonner'
 import {
   type AvdbOtaResult,
   type AvdbSidecarConfig,
+  type AvdbSidecarCredentials,
   type AvdbSidecarTestResult,
   getAvdbSidecarConfig,
+  getAvdbSidecarCredentials,
   saveAvdbSidecarConfig,
   testAvdbSidecarConfig,
   triggerAvdbSidecarOta,
@@ -114,6 +120,10 @@ export function AvdbSidecarCard() {
     null
   )
   const [otaResult, setOtaResult] = useState<AvdbOtaResult['ota'] | null>(null)
+  const [credentials, setCredentials] =
+    useState<AvdbSidecarCredentials | null>(null)
+  const [showPassword, setShowPassword] = useState(false)
+  const [isLoadingCredentials, setIsLoadingCredentials] = useState(false)
 
   const { data: configData } = useQuery({
     queryKey: AVDB_QUERY_KEY,
@@ -223,6 +233,36 @@ export function AvdbSidecarCard() {
       }
     } finally {
       setIsSyncingR18(false)
+    }
+  }
+
+  const handleViewCredentials = async () => {
+    if (credentials) {
+      setCredentials(null)
+      setShowPassword(false)
+      return
+    }
+    setIsLoadingCredentials(true)
+    try {
+      const res = await getAvdbSidecarCredentials()
+      if (res.code === 0 && res.data) {
+        setCredentials(res.data)
+        setShowPassword(false)
+      } else if (res.message) {
+        toast.error(res.message)
+      }
+    } finally {
+      setIsLoadingCredentials(false)
+    }
+  }
+
+  const handleCopyPassword = async () => {
+    if (!credentials?.password) return
+    try {
+      await navigator.clipboard.writeText(credentials.password)
+      toast.success('托管密码已复制')
+    } catch {
+      toast.error('复制失败，请手动选中复制')
     }
   }
 
@@ -610,7 +650,71 @@ export function AvdbSidecarCard() {
             )}
             导入 / 更新 R18 封面库
           </Button>
+          <Button
+            type='button'
+            variant='outline'
+            onClick={handleViewCredentials}
+            disabled={isLoadingCredentials}
+          >
+            {isLoadingCredentials ? (
+              <Loader2 className='mr-2 h-4 w-4 animate-spin' />
+            ) : (
+              <KeyRound className='mr-2 h-4 w-4' />
+            )}
+            {credentials ? '隐藏托管密码' : '查看托管密码'}
+          </Button>
         </div>
+
+        {/* 托管凭证（默认掩码，点击眼睛切换明文） */}
+        {credentials && (
+          <div className='space-y-2 rounded-lg border bg-muted/40 p-3 text-sm'>
+            <div className='flex flex-wrap items-center gap-2'>
+              <span className='text-muted-foreground'>托管账号：</span>
+              <span className='font-mono'>{credentials.username || '—'}</span>
+              {credentials.auto_managed && (
+                <Badge variant='secondary' className='gap-1'>
+                  <ShieldCheck className='h-3.5 w-3.5' />
+                  自动托管
+                </Badge>
+              )}
+            </div>
+            <div className='flex flex-wrap items-center gap-2'>
+              <span className='text-muted-foreground'>托管密码：</span>
+              <span className='font-mono break-all'>
+                {showPassword
+                  ? credentials.password
+                  : '•'.repeat(Math.max(8, credentials.password.length))}
+              </span>
+              <Button
+                type='button'
+                variant='ghost'
+                size='sm'
+                className='h-7 px-2'
+                onClick={() => setShowPassword((v) => !v)}
+              >
+                {showPassword ? (
+                  <EyeOff className='mr-1 h-3.5 w-3.5' />
+                ) : (
+                  <Eye className='mr-1 h-3.5 w-3.5' />
+                )}
+                {showPassword ? '掩码' : '显示'}
+              </Button>
+              <Button
+                type='button'
+                variant='ghost'
+                size='sm'
+                className='h-7 px-2'
+                onClick={handleCopyPassword}
+              >
+                <Copy className='mr-1 h-3.5 w-3.5' />
+                复制
+              </Button>
+            </div>
+            <p className='text-xs text-muted-foreground'>
+              此密码由 Kura 加密托管，用于登录 AVdb 网页；请勿外泄，修改密码请勿直接改此处配置，以免托管同步断裂。
+            </p>
+          </div>
+        )}
       </CardContent>
     </Card>
   )

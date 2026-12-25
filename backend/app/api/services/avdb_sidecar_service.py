@@ -143,6 +143,36 @@ def get_sidecar_config(db: Session) -> dict[str, Any]:
     return success(_format_for_client(raw, _load_ota_state(db)))
 
 
+def get_sidecar_credentials(db: Session) -> dict[str, Any]:
+    """返回 AVdb 托管账号明文凭证（仅供登录用户在设置页查看）。
+
+    密码以 AES-256-GCM 加密存储，此处解密后返回；解密失败时返回错误，
+    不泄露密文。无已保存密码时返回明确提示。
+    """
+    raw = _load_raw(db)
+    username = str(raw.get("username") or "").strip()
+    stored_password = str(raw.get("password") or "").strip()
+    auto_managed = bool(raw.get("auto_managed", False))
+    if not stored_password:
+        return error("尚未保存 AVdb 托管密码，请先执行「测试连接 / 初始化」完成托管")
+    if is_encrypted_secret(stored_password):
+        try:
+            password = decrypt_secret(stored_password)
+        except Exception as exc:
+            logger.warning(f"解密 AVdb 托管密码失败: {exc}")
+            return error("托管密码解密失败，主密钥可能已变更，请重新初始化托管")
+    else:
+        password = stored_password
+    return success(
+        {
+            "username": username,
+            "password": password,
+            "auto_managed": auto_managed,
+        },
+        message="已获取 AVdb 托管凭证",
+    )
+
+
 def save_sidecar_config(db: Session, payload: dict[str, Any]) -> dict[str, Any]:
     existing = _load_raw(db)
     updated = dict(existing)

@@ -38,6 +38,14 @@ def get_avdb_sidecar_config(
     return avdb_sidecar_service.get_sidecar_config(db)
 
 
+@router.get('/avdb-sidecar/credentials')
+def get_avdb_sidecar_credentials(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    return avdb_sidecar_service.get_sidecar_credentials(db)
+
+
 @router.post('/avdb-sidecar')
 def save_avdb_sidecar_config(
     payload: AvdbSidecarPayload,

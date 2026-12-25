@@ -136,6 +136,19 @@ export function getAvdbSidecarConfig() {
   })
 }
 
+export interface AvdbSidecarCredentials {
+  username: string
+  password: string
+  auto_managed: boolean
+}
+
+export function getAvdbSidecarCredentials() {
+  return request<AvdbSidecarCredentials>({
+    url: '/config/avdb-sidecar/credentials',
+    method: 'get',
+  })
+}
+
 export function saveAvdbSidecarConfig(data: AvdbSidecarSavePayload) {
   return request<AvdbSidecarConfig>({
     url: '/config/avdb-sidecar',
