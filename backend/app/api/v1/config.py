@@ -22,6 +22,7 @@ class AvdbSidecarPayload(BaseModel):
     api_url: str | None = None
     db_url: str | None = None
     trigger_remote_update: bool | None = None
+    auto_ota_enabled: bool | None = None
     sync_proxy: bool | None = None
     proxy_override: str | None = None
     websites: list[str] | None = None
@@ -57,6 +58,16 @@ def test_avdb_sidecar_config(
 ):
     override = payload.model_dump(exclude_unset=True) if payload else {}
     return avdb_sidecar_service.test_and_bootstrap_sidecar(db, override=override)
+
+
+@router.post('/avdb-sidecar/ota')
+def trigger_avdb_sidecar_ota(
+    payload: AvdbSidecarPayload | None = Body(default=None),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    override = payload.model_dump(exclude_unset=True) if payload else {}
+    return avdb_sidecar_service.trigger_avdb_ota(db, override=override)
 
 
 @router.post('/metatube/test')

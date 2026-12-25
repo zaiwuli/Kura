@@ -65,6 +65,7 @@ export interface AvdbSidecarConfig {
   api_url: string
   db_url: string
   trigger_remote_update: boolean
+  auto_ota_enabled: boolean
   sync_proxy: boolean
   proxy_override: string
   websites: string[]
@@ -76,12 +77,15 @@ export interface AvdbSidecarConfig {
   auto_managed: boolean
   effective_api_url: string
   effective_db_hint: string
+  last_ota_checked_at?: string
+  last_ota_version?: string
 }
 
 export interface AvdbSidecarSavePayload {
   api_url?: string
   db_url?: string
   trigger_remote_update?: boolean
+  auto_ota_enabled?: boolean
   sync_proxy?: boolean
   proxy_override?: string
   websites?: string[]
@@ -90,6 +94,21 @@ export interface AvdbSidecarSavePayload {
   username?: string
   password?: string
   clear_password?: boolean
+}
+
+export interface AvdbOtaResult {
+  ota: {
+    checked: boolean
+    has_update: boolean
+    can_apply: boolean
+    requires_image_update: boolean
+    applied: boolean
+    restarted: boolean
+    current_version: string
+    latest_version: string
+    message: string
+  }
+  config: AvdbSidecarConfig
 }
 
 export interface AvdbSidecarTestResult {
@@ -129,6 +148,14 @@ export function saveAvdbSidecarConfig(data: AvdbSidecarSavePayload) {
 export function testAvdbSidecarConfig(data?: AvdbSidecarSavePayload) {
   return request<AvdbSidecarTestResult>({
     url: '/config/avdb-sidecar/test',
+    method: 'post',
+    data: data ?? {},
+  })
+}
+
+export function triggerAvdbSidecarOta(data?: AvdbSidecarSavePayload) {
+  return request<AvdbOtaResult>({
+    url: '/config/avdb-sidecar/ota',
     method: 'post',
     data: data ?? {},
   })

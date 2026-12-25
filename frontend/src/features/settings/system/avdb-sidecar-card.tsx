@@ -7,17 +7,20 @@ import {
   Database,
   Loader2,
   PlugZap,
+  RefreshCw,
   Save,
   ShieldCheck,
   XCircle,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
+  type AvdbOtaResult,
   type AvdbSidecarConfig,
   type AvdbSidecarTestResult,
   getAvdbSidecarConfig,
   saveAvdbSidecarConfig,
   testAvdbSidecarConfig,
+  triggerAvdbSidecarOta,
 } from '@/api/config'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -45,6 +48,7 @@ interface FormState {
   api_url: string
   db_url: string
   trigger_remote_update: boolean
+  auto_ota_enabled: boolean
   sync_proxy: boolean
   proxy_override: string
   websites: string[]
@@ -58,6 +62,7 @@ const DEFAULT_STATE: FormState = {
   api_url: '',
   db_url: '',
   trigger_remote_update: true,
+  auto_ota_enabled: true,
   sync_proxy: true,
   proxy_override: '',
   websites: ['sehuatang', 'ltxjav', 'ltx'],
@@ -72,6 +77,7 @@ function mapConfigToForm(cfg: AvdbSidecarConfig): FormState {
     api_url: cfg.api_url ?? '',
     db_url: cfg.db_url ?? '',
     trigger_remote_update: cfg.trigger_remote_update ?? true,
+    auto_ota_enabled: cfg.auto_ota_enabled ?? true,
     sync_proxy: cfg.sync_proxy ?? true,
     proxy_override: cfg.proxy_override ?? '',
     websites:
@@ -91,9 +97,11 @@ export function AvdbSidecarCard() {
   const [showAdvanced, setShowAdvanced] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [isTesting, setIsTesting] = useState(false)
+  const [isCheckingOta, setIsCheckingOta] = useState(false)
   const [testResult, setTestResult] = useState<AvdbSidecarTestResult | null>(
     null
   )
+  const [otaResult, setOtaResult] = useState<AvdbOtaResult['ota'] | null>(null)
 
   const { data: configData } = useQuery({
     queryKey: AVDB_QUERY_KEY,
@@ -122,6 +130,7 @@ export function AvdbSidecarCard() {
     api_url: form.api_url.trim(),
     db_url: form.db_url.trim(),
     trigger_remote_update: form.trigger_remote_update,
+    auto_ota_enabled: form.auto_ota_enabled,
     sync_proxy: form.sync_proxy,
     proxy_override: form.proxy_override.trim(),
     websites:
@@ -168,6 +177,25 @@ export function AvdbSidecarCard() {
       }
     } finally {
       setIsTesting(false)
+    }
+  }
+
+  const handleOtaUpdate = async () => {
+    setIsCheckingOta(true)
+    try {
+      const res = await triggerAvdbSidecarOta(buildPayload())
+      if (res.data?.ota) {
+        setOtaResult(res.data.ota)
+      }
+      if (res.code === 0) {
+        toast.success(res.message || 'AVdb OTA 检查完成')
+        await queryClient.invalidateQueries({
+          queryKey: AVDB_QUERY_KEY,
+          exact: true,
+        })
+      }
+    } finally {
+      setIsCheckingOta(false)
     }
   }
 
@@ -229,7 +257,7 @@ export function AvdbSidecarCard() {
         </div>
 
         {/* 核心开关 */}
-        <div className='grid gap-4 sm:grid-cols-2'>
+        <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-3'>
           <div className='flex items-center justify-between gap-3 rounded-lg border p-3'>
             <div className='space-y-0.5'>
               <Label htmlFor='avdb-trigger-remote'>
@@ -244,6 +272,22 @@ export function AvdbSidecarCard() {
               checked={form.trigger_remote_update}
               onCheckedChange={(checked) =>
                 updateForm({ trigger_remote_update: checked })
+              }
+            />
+          </div>
+
+          <div className='flex items-center justify-between gap-3 rounded-lg border p-3'>
+            <div className='space-y-0.5'>
+              <Label htmlFor='avdb-auto-ota'>自动 OTA 升级 AVdb</Label>
+              <p className='text-xs text-muted-foreground'>
+                每 24 小时或同步失败时自动检查并应用 AVdb OTA
+              </p>
+            </div>
+            <Switch
+              id='avdb-auto-ota'
+              checked={form.auto_ota_enabled}
+              onCheckedChange={(checked) =>
+                updateForm({ auto_ota_enabled: checked })
               }
             />
           </div>
@@ -415,6 +459,24 @@ export function AvdbSidecarCard() {
           </div>
         )}
 
+        {/* OTA 结果状态栏 */}
+        {otaResult && (
+          <div className='flex items-center gap-2 rounded-lg border bg-muted/40 p-3 text-sm'>
+            <CheckCircle2 className='h-4 w-4 shrink-0 text-emerald-500' />
+            <span>
+              AVdb OTA：{otaResult.message}
+              {otaResult.current_version
+                ? `（当前：${otaResult.current_version}${
+                    otaResult.latest_version &&
+                    otaResult.latest_version !== otaResult.current_version
+                      ? ` → 最新：${otaResult.latest_version}`
+                      : ''
+                  }）`
+                : ''}
+            </span>
+          </div>
+        )}
+
         {/* 操作按钮 */}
         <div className='flex flex-wrap items-center gap-3'>
           <Button type='button' onClick={handleSave} disabled={isSaving}>
@@ -437,6 +499,19 @@ export function AvdbSidecarCard() {
               <PlugZap className='mr-2 h-4 w-4' />
             )}
             测试连接 / 初始化
+          </Button>
+          <Button
+            type='button'
+            variant='outline'
+            onClick={handleOtaUpdate}
+            disabled={isCheckingOta}
+          >
+            {isCheckingOta ? (
+              <Loader2 className='mr-2 h-4 w-4 animate-spin' />
+            ) : (
+              <RefreshCw className='mr-2 h-4 w-4' />
+            )}
+            检查 / 更新 AVdb (OTA)
           </Button>
         </div>
       </CardContent>

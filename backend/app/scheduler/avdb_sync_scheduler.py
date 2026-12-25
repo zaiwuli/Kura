@@ -39,7 +39,9 @@ DEFAULT_LOOKBACK_HOURS = 48
 DEFAULT_POLL_TIMEOUT_SECONDS = 300
 DEFAULT_FETCH_BATCH_SIZE = 2000
 DEFAULT_INSERT_BATCH_SIZE = 500
+DEFAULT_OTA_INTERVAL_HOURS = 24
 SYNC_WATERMARK_PREFIX = "KuraSync."
+OTA_WATERMARK_KEY = "KuraSync.avdb_ota"
 
 ARTICLE_COLUMN_MAX_LENGTHS: dict[str, int] = {
     "title": 255,
@@ -691,6 +693,69 @@ def _resolve_proxy_for_avdb(sidecar_cfg: dict[str, Any]) -> str | None:
     return global_proxy
 
 
+def _get_ota_state() -> dict[str, Any]:
+    with session_scope() as session:
+        cfg = session.query(Config).filter(Config.key == OTA_WATERMARK_KEY).first()
+        if not cfg or not cfg.content:
+            return {}
+        try:
+            data = json.loads(cfg.content)
+            return data if isinstance(data, dict) else {}
+        except json.JSONDecodeError:
+            return {}
+
+
+def _save_ota_state(ota_result: dict[str, Any]) -> None:
+    payload = json.dumps(
+        {
+            "last_checked_at": datetime.now(timezone.utc).isoformat(),
+            "current_version": str(ota_result.get("current_version") or ""),
+            "latest_version": str(ota_result.get("latest_version") or ""),
+            "applied": bool(ota_result.get("applied")),
+            "message": str(ota_result.get("message") or ""),
+        },
+        ensure_ascii=False,
+    )
+    with session_scope() as session:
+        cfg = session.query(Config).filter(Config.key == OTA_WATERMARK_KEY).first()
+        if cfg:
+            cfg.content = payload
+        else:
+            session.add(Config(key=OTA_WATERMARK_KEY, content=payload))
+
+
+def _is_daily_ota_due(ota_state: dict[str, Any], interval_hours: int = DEFAULT_OTA_INTERVAL_HOURS) -> bool:
+    raw_ts = str(ota_state.get("last_checked_at") or "").strip()
+    if not raw_ts:
+        return True
+    try:
+        last_dt = datetime.fromisoformat(raw_ts.replace("Z", "+00:00"))
+        if last_dt.tzinfo is None:
+            last_dt = last_dt.replace(tzinfo=timezone.utc)
+        return datetime.now(timezone.utc) - last_dt >= timedelta(hours=max(1, interval_hours))
+    except ValueError:
+        return True
+
+
+def _run_ota_safely(
+    client: AvdbClient,
+    token: str,
+    *,
+    reason: str,
+) -> dict[str, Any]:
+    try:
+        logger.info(f"触发 AVdb OTA 检查 | reason={reason}")
+        res = client.check_and_apply_ota(token, wait_restart=True)
+        _save_ota_state(res)
+        logger.info(
+            f"AVdb OTA 检查完成 | reason={reason}, has_update={res.get('has_update')}, applied={res.get('applied')}, msg={res.get('message')}"
+        )
+        return res
+    except (AvdbClientError, Exception) as exc:
+        logger.warning(f"AVdb OTA 检查失败（忽略并继续同步） | reason={reason}, error={exc}")
+        return {"checked": False, "applied": False, "error": str(exc)}
+
+
 def _trigger_remote_avdb_update(
     *,
     api_url: str,
@@ -699,17 +764,25 @@ def _trigger_remote_avdb_update(
     sidecar_cfg: dict[str, Any],
     poll_timeout_seconds: int,
 ) -> dict[str, Any]:
-    """阶段 A：通过 AVdb Sidecar HTTP API 触发上游更新并等待完成。"""
+    """阶段 A：通过 AVdb Sidecar HTTP API 触发上游更新并等待完成。
+
+    若开启 `auto_ota_enabled`（默认开启）：
+    - 距离上次 OTA 检查 >= 24 小时时，在拉取前自动检查并应用 OTA；
+    - 拉取触发或执行报异常/失败时，若本次尚未跑过 OTA，自动尝试 OTA 升级并重试一次拉取。
+    """
     username = str(sidecar_cfg.get("username") or "").strip()
     password = _decrypt_stored_password(str(sidecar_cfg.get("password") or ""))
     auto_managed = bool(sidecar_cfg.get("auto_managed"))
+    auto_ota_enabled = bool(sidecar_cfg.get("auto_ota_enabled", True))
 
     with AvdbClient(api_url) as client:
         token, new_creds = client.ensure_authenticated(username=username, password=password)
         if new_creds:
+            username = new_creds["username"]
+            password = new_creds["password"]
             _persist_managed_credentials(
-                new_creds["username"],
-                new_creds["password"],
+                username,
+                password,
                 bool(new_creds.get("auto_managed", True)),
             )
             auto_managed = True
@@ -719,16 +792,50 @@ def _trigger_remote_avdb_update(
             token,
             proxy_url=proxy_url,
             silence_sidecar_extras=auto_managed and bool(new_creds),
+            auto_ota_enabled=auto_ota_enabled,
         )
-        trigger_info = client.trigger_online_update(
-            token,
-            websites=websites,
-            force=force_full,
-        )
-        wait_info = client.wait_for_update_completion(
-            token,
-            timeout_seconds=poll_timeout_seconds,
-        )
+
+        ota_info: dict[str, Any] | None = None
+        ota_attempted = False
+        if auto_ota_enabled and _is_daily_ota_due(_get_ota_state()):
+            ota_attempted = True
+            ota_info = _run_ota_safely(client, token, reason="daily")
+            if ota_info.get("applied") and ota_info.get("restarted"):
+                token, _ = client.ensure_authenticated(username=username, password=password)
+
+        def _do_trigger_and_wait(current_token: str) -> tuple[dict[str, Any], dict[str, Any]]:
+            t_info = client.trigger_online_update(
+                current_token,
+                websites=websites,
+                force=force_full,
+            )
+            w_info = client.wait_for_update_completion(
+                current_token,
+                timeout_seconds=poll_timeout_seconds,
+            )
+            return t_info, w_info
+
+        trigger_error: Exception | None = None
+        trigger_info: dict[str, Any] = {}
+        wait_info: dict[str, Any] = {}
+        try:
+            trigger_info, wait_info = _do_trigger_and_wait(token)
+        except (AvdbClientError, Exception) as exc:
+            trigger_error = exc
+
+        sync_failed = trigger_error is not None or bool(wait_info.get("error"))
+        if sync_failed and auto_ota_enabled and not ota_attempted:
+            ota_attempted = True
+            ota_info = _run_ota_safely(client, token, reason="on_sync_failure")
+            if ota_info.get("applied") and ota_info.get("restarted"):
+                logger.info("AVdb OTA 更新已完成，正在重新登录并重试一次上游拉取")
+                token, _ = client.ensure_authenticated(username=username, password=password)
+                trigger_error = None
+                trigger_info, wait_info = _do_trigger_and_wait(token)
+
+        if trigger_error is not None:
+            raise trigger_error
+
         return {
             "triggered": True,
             "bootstrapped": bool(new_creds),
@@ -737,6 +844,7 @@ def _trigger_remote_avdb_update(
             "timed_out": bool(wait_info.get("timed_out")),
             "error": str(wait_info.get("error") or ""),
             "message": str(wait_info.get("message") or trigger_info.get("message") or ""),
+            "ota": ota_info,
         }
 
 

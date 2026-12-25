@@ -18,6 +18,7 @@ from app.scheduler.avdb_sync_scheduler import (
     DEFAULT_LOOKBACK_HOURS,
     DEFAULT_POLL_TIMEOUT_SECONDS,
     DEFAULT_WEBSITES,
+    OTA_WATERMARK_KEY,
     AvdbSyncError,
     probe_avdb_db_stats,
 )
@@ -68,7 +69,39 @@ def _normalize_websites(raw: Any) -> list[str]:
     return list(dict.fromkeys(cleaned)) or list(DEFAULT_WEBSITES)
 
 
-def _format_for_client(raw: dict[str, Any]) -> dict[str, Any]:
+def _load_ota_state(db: Session) -> dict[str, Any]:
+    cfg = db.query(Config).filter(Config.key == OTA_WATERMARK_KEY).first()
+    if not cfg or not cfg.content:
+        return {}
+    try:
+        data = json.loads(str(cfg.content))
+        return data if isinstance(data, dict) else {}
+    except json.JSONDecodeError:
+        return {}
+
+
+def _save_ota_state(db: Session, ota_result: dict[str, Any]) -> None:
+    from datetime import datetime, timezone
+
+    serialized = json.dumps(
+        {
+            "last_checked_at": datetime.now(timezone.utc).isoformat(),
+            "current_version": str(ota_result.get("current_version") or ""),
+            "latest_version": str(ota_result.get("latest_version") or ""),
+            "applied": bool(ota_result.get("applied")),
+            "message": str(ota_result.get("message") or ""),
+        },
+        ensure_ascii=False,
+    )
+    cfg = db.query(Config).filter(Config.key == OTA_WATERMARK_KEY).first()
+    if cfg is None:
+        db.add(Config(key=OTA_WATERMARK_KEY, content=serialized))
+    else:
+        cfg.content = serialized
+    db.flush()
+
+
+def _format_for_client(raw: dict[str, Any], ota_state: dict[str, Any] | None = None) -> dict[str, Any]:
     env_api_url = str(os.environ.get("AVDB_API_URL") or "").strip()
     env_db_url = str(os.environ.get("AVDB_DATABASE_URL") or "").strip()
     env_data_dir = str(os.environ.get("AVDB_DATA_DIR") or DEFAULT_AVDB_DATA_DIR).strip()
@@ -76,11 +109,13 @@ def _format_for_client(raw: dict[str, Any]) -> dict[str, Any]:
     api_url = str(raw.get("api_url") or "").strip()
     db_url = str(raw.get("db_url") or "").strip()
     has_password = bool(str(raw.get("password") or "").strip())
+    ota = ota_state or {}
 
     return {
         "api_url": api_url,
         "db_url": db_url,
         "trigger_remote_update": bool(raw.get("trigger_remote_update", True)),
+        "auto_ota_enabled": bool(raw.get("auto_ota_enabled", True)),
         "sync_proxy": bool(raw.get("sync_proxy", True)),
         "proxy_override": str(raw.get("proxy_override") or "").strip(),
         "websites": _normalize_websites(raw.get("websites")),
@@ -95,12 +130,14 @@ def _format_for_client(raw: dict[str, Any]) -> dict[str, Any]:
         "auto_managed": bool(raw.get("auto_managed", False)),
         "effective_api_url": api_url or env_api_url,
         "effective_db_hint": db_url or env_db_url or f"自动探测 ({env_data_dir})",
+        "last_ota_checked_at": str(ota.get("last_checked_at") or ""),
+        "last_ota_version": str(ota.get("latest_version") or ota.get("current_version") or ""),
     }
 
 
 def get_sidecar_config(db: Session) -> dict[str, Any]:
     raw = _load_raw(db)
-    return success(_format_for_client(raw))
+    return success(_format_for_client(raw, _load_ota_state(db)))
 
 
 def save_sidecar_config(db: Session, payload: dict[str, Any]) -> dict[str, Any]:
@@ -113,6 +150,8 @@ def save_sidecar_config(db: Session, payload: dict[str, Any]) -> dict[str, Any]:
         updated["db_url"] = str(payload.get("db_url") or "").strip()
     if "trigger_remote_update" in payload:
         updated["trigger_remote_update"] = bool(payload.get("trigger_remote_update"))
+    if "auto_ota_enabled" in payload:
+        updated["auto_ota_enabled"] = bool(payload.get("auto_ota_enabled"))
     if "sync_proxy" in payload:
         updated["sync_proxy"] = bool(payload.get("sync_proxy"))
     if "proxy_override" in payload:
@@ -137,7 +176,7 @@ def save_sidecar_config(db: Session, payload: dict[str, Any]) -> dict[str, Any]:
         updated["auto_managed"] = False
 
     _save_raw(db, updated)
-    return success(_format_for_client(updated), message="AVdb 同步引擎配置已保存")
+    return success(_format_for_client(updated, _load_ota_state(db)), message="AVdb 同步引擎配置已保存")
 
 
 def test_and_bootstrap_sidecar(
@@ -190,10 +229,16 @@ def test_and_bootstrap_sidecar(
                 proxy_to_sync = None
                 if sync_proxy:
                     proxy_to_sync = proxy_override or str(getattr(config_manager.get(), "PROXY", "") or "").strip()
+                auto_ota_enabled = bool(
+                    ov.get("auto_ota_enabled")
+                    if ov.get("auto_ota_enabled") is not None
+                    else existing.get("auto_ota_enabled", True)
+                )
                 warnings = client.sync_runtime_settings(
                     token,
                     proxy_url=proxy_to_sync,
                     silence_sidecar_extras=bool(new_creds),
+                    auto_ota_enabled=auto_ota_enabled,
                 )
                 api_status["connected"] = True
                 api_status["warnings"] = warnings
@@ -221,7 +266,7 @@ def test_and_bootstrap_sidecar(
     result_data = {
         "api": api_status,
         "db": db_status,
-        "config": _format_for_client(existing),
+        "config": _format_for_client(existing, _load_ota_state(db)),
     }
 
     if api_status["connected"] and db_status["connected"]:
@@ -244,3 +289,48 @@ def test_and_bootstrap_sidecar(
             message=f"AVdb 本地库可读（共 {db_status['total_articles']} 条），但 API 暂不可用：{api_status['error']}",
         )
     return error(f"AVdb 连接测试失败：API({api_status['error']})；本地库({db_status['error']})")
+
+
+def trigger_avdb_ota(
+    db: Session,
+    override: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """手动检查并应用 AVdb 应用内 OTA 更新。"""
+    existing = _load_raw(db)
+    ov = override or {}
+
+    api_url = (
+        str(ov.get("api_url") if ov.get("api_url") is not None else existing.get("api_url") or "").strip()
+        or str(os.environ.get("AVDB_API_URL") or "").strip()
+    )
+    if not api_url:
+        return error("未配置 AVdb API 地址（且环境变量 AVDB_API_URL 为空）")
+
+    username = str(
+        ov.get("username") if ov.get("username") is not None else existing.get("username") or ""
+    ).strip()
+    raw_input_password = str(ov.get("password") or "").strip()
+    password = raw_input_password or _decrypt_password(str(existing.get("password") or ""))
+
+    try:
+        with AvdbClient(api_url) as client:
+            token, new_creds = client.ensure_authenticated(username=username, password=password)
+            if new_creds:
+                existing["username"] = new_creds["username"]
+                existing["password"] = encrypt_secret(new_creds["password"])
+                existing["auto_managed"] = True
+                _save_raw(db, existing)
+
+            ota_result = client.check_and_apply_ota(token, wait_restart=True)
+            _save_ota_state(db, ota_result)
+            return success(
+                {
+                    "ota": ota_result,
+                    "config": _format_for_client(existing, _load_ota_state(db)),
+                },
+                message=str(ota_result.get("message") or "AVdb OTA 检查完成"),
+            )
+    except AvdbClientError as exc:
+        return error(str(exc))
+    except Exception as exc:
+        return error(f"触发 AVdb OTA 异常: {exc}")

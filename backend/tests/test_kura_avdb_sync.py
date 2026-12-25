@@ -376,6 +376,88 @@ class TestAvdbSyncScheduler(unittest.TestCase):
             self.assertTrue(is_encrypted_secret(raw_json["password"]))
             self.assertNotIn("my-secret-password", raw_cfg.content)
 
+    def test_avdb_client_ota_check_apply_and_on_failure_retry(self):
+        def _resp(payload, status_code=200):
+            r = MagicMock()
+            r.ok = 200 <= status_code < 300
+            r.status_code = status_code
+            r.json.return_value = payload
+            r.text = json.dumps(payload)
+            return r
+
+        with AvdbClient("http://avdb:8000") as client:
+            with (
+                patch.object(
+                    client.session,
+                    "post",
+                    side_effect=[
+                        _resp({
+                            "code": 0,
+                            "data": {
+                                "current_version": "go-20261224",
+                                "latest_version": "go-20261225",
+                                "has_update": True,
+                            },
+                        }),
+                        _resp({"code": 0, "message": "已启动应用内更新"}),
+                    ],
+                ),
+                patch.object(
+                    client.session,
+                    "get",
+                    return_value=_resp({"code": 0, "data": {"initialized": True}}),
+                ),
+                patch("app.modules.avdb_client.time.sleep"),
+            ):
+                ota_res = client.check_and_apply_ota("jwt-1", wait_restart=True)
+                self.assertTrue(ota_res["has_update"])
+                self.assertTrue(ota_res["applied"])
+                self.assertTrue(ota_res["restarted"])
+
+        # 验证同步失败时自动触发 OTA 并在重启后自动重试一次远端更新
+        kura_db = _InMemoryKuraDB()
+        fake_client = MagicMock()
+        fake_client.__enter__.return_value = fake_client
+        fake_client.__exit__.return_value = None
+        fake_client.ensure_authenticated.side_effect = [("tok-1", None), ("tok-2", None)]
+        fake_client.sync_runtime_settings.return_value = []
+        fake_client.trigger_online_update.side_effect = [
+            AvdbClientError("MAC check failed"),
+            {"started": True, "already_running": False, "message": "ok"},
+        ]
+        fake_client.wait_for_update_completion.return_value = {
+            "completed": True,
+            "timed_out": False,
+            "error": "",
+            "message": "done",
+        }
+        fake_client.check_and_apply_ota.return_value = {
+            "checked": True,
+            "has_update": True,
+            "applied": True,
+            "restarted": True,
+            "current_version": "v1",
+            "latest_version": "v2",
+            "message": "upgraded",
+        }
+
+        with (
+            patch.object(avdb_sync_scheduler, "session_scope", kura_db.session_scope),
+            patch.object(avdb_sync_scheduler, "_is_daily_ota_due", return_value=False),
+            patch.object(avdb_sync_scheduler, "AvdbClient", return_value=fake_client),
+        ):
+            res = avdb_sync_scheduler._trigger_remote_avdb_update(
+                api_url="http://avdb:8000",
+                websites=["sehuatang"],
+                force_full=False,
+                sidecar_cfg={"username": "kura_sync", "password": "pw", "auto_ota_enabled": True},
+                poll_timeout_seconds=60,
+            )
+            self.assertTrue(res["triggered"])
+            self.assertTrue(res["completed"])
+            self.assertTrue(res["ota"]["applied"])
+            self.assertEqual(fake_client.trigger_online_update.call_count, 2)
+
 
 class TestImgProxy(unittest.TestCase):
     def test_normalize_and_dynamic_referer_with_retry(self):

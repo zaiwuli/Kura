@@ -217,8 +217,9 @@ class AvdbClient:
         *,
         proxy_url: str | None = None,
         silence_sidecar_extras: bool = False,
+        auto_ota_enabled: bool | None = None,
     ) -> list[str]:
-        """向 AVdb 同步必要运行配置（如代理）；失败仅记录告警不中断主流程。"""
+        """向 AVdb 同步必要运行配置（如代理、自动 OTA）；失败仅记录告警不中断主流程。"""
         warnings: list[str] = []
         headers = self._auth_headers(token)
 
@@ -237,6 +238,17 @@ class AvdbClient:
                     )
             except requests.RequestException as exc:
                 warnings.append(f"同步代理配置到 AVdb 异常: {exc}")
+
+        if auto_ota_enabled is not None:
+            try:
+                self.session.patch(
+                    self._url("/api/v1/config/System.FrontendAutoUpdate"),
+                    json={"enabled": bool(auto_ota_enabled)},
+                    headers=headers,
+                    timeout=self.timeout,
+                )
+            except requests.RequestException:
+                pass
 
         if silence_sidecar_extras:
             # 仅对 Kura 自动托管的全新 Sidecar 关闭多余通知与重复任务
@@ -259,6 +271,130 @@ class AvdbClient:
         for item in warnings:
             logger.warning(item)
         return warnings
+
+    def check_ota_update(self, token: str) -> dict[str, Any]:
+        """检查 AVdb 是否有可用的应用内 OTA 更新。"""
+        try:
+            resp = self.session.post(
+                self._url("/api/v1/config/frontend-upgrade/check"),
+                headers=self._auth_headers(token),
+                timeout=max(self.timeout, 30),
+            )
+        except requests.RequestException as exc:
+            raise AvdbClientError(f"检查 AVdb OTA 更新失败: {exc}") from exc
+
+        payload = self._parse_json(resp)
+        if not resp.ok or (payload.get("code") not in (None, 0)):
+            raise AvdbClientError(
+                f"检查 AVdb OTA 更新被拒绝: {_extract_error_message(resp, payload)}"
+            )
+        data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
+        current_ver = str(
+            data.get("current_version") or data.get("version") or ""
+        ).strip()
+        latest_ver = str(
+            data.get("latest_version") or data.get("target_version") or ""
+        ).strip()
+        action = str(data.get("action") or "").strip().lower()
+        requires_image = (
+            action == "image_update_required"
+            or bool(data.get("requires_image_update"))
+        )
+        has_update = bool(
+            data.get("has_update")
+            or data.get("update_available")
+            or data.get("available")
+            or (latest_ver and current_ver and latest_ver != current_ver)
+        )
+        can_apply = bool(has_update and not requires_image and not data.get("update_error"))
+        msg = str(
+            data.get("update_error")
+            or payload.get("message")
+            or ("发现新版本可升级" if has_update else "当前已是最新版本")
+        ).strip()
+        return {
+            "checked": True,
+            "has_update": has_update,
+            "can_apply": can_apply,
+            "requires_image_update": requires_image,
+            "current_version": current_ver,
+            "latest_version": latest_ver,
+            "message": msg,
+            "raw": data,
+        }
+
+    def apply_ota_update(self, token: str) -> dict[str, Any]:
+        """触发 AVdb 立即应用内 OTA 更新。"""
+        try:
+            resp = self.session.post(
+                self._url("/api/v1/config/frontend-upgrade/apply"),
+                headers=self._auth_headers(token),
+                timeout=max(self.timeout, 30),
+            )
+        except requests.RequestException as exc:
+            raise AvdbClientError(f"触发 AVdb OTA 更新失败: {exc}") from exc
+
+        payload = self._parse_json(resp)
+        if not resp.ok or (payload.get("code") not in (None, 0)):
+            raise AvdbClientError(
+                f"应用 AVdb OTA 更新被拒绝: {_extract_error_message(resp, payload)}"
+            )
+        return {
+            "applied": True,
+            "message": str(payload.get("message") or "已触发 AVdb 应用内 OTA 更新"),
+        }
+
+    def wait_until_ready(
+        self,
+        *,
+        timeout_seconds: int = 90,
+        poll_interval: float = 3.0,
+    ) -> bool:
+        """等待 AVdb OTA 重启完成后重新就绪。"""
+        deadline = time.monotonic() + max(10, int(timeout_seconds or 90))
+        interval = max(1.0, float(poll_interval or 3.0))
+        time.sleep(min(interval, 3.0))
+        while time.monotonic() < deadline:
+            try:
+                self.check_initialized()
+                return True
+            except AvdbClientError:
+                time.sleep(interval)
+        return False
+
+    def check_and_apply_ota(
+        self,
+        token: str,
+        *,
+        wait_restart: bool = True,
+        restart_timeout: int = 90,
+    ) -> dict[str, Any]:
+        """检查 AVdb OTA，如有可用更新则自动应用并等待服务恢复。"""
+        check_info = self.check_ota_update(token)
+        result = {
+            **check_info,
+            "applied": False,
+            "restarted": False,
+        }
+        if not check_info.get("can_apply"):
+            return result
+
+        logger.info(
+            f"发现 AVdb 新版本，正在自动触发应用内 OTA | current={check_info.get('current_version')}, latest={check_info.get('latest_version')}"
+        )
+        apply_info = self.apply_ota_update(token)
+        result["applied"] = True
+        result["message"] = apply_info.get("message") or result["message"]
+        if wait_restart:
+            restarted = self.wait_until_ready(timeout_seconds=restart_timeout)
+            result["restarted"] = restarted
+            if restarted:
+                result["message"] = (
+                    f"AVdb OTA 更新已应用并重启恢复（{check_info.get('current_version') or '?'} → {check_info.get('latest_version') or 'latest'}）"
+                )
+            else:
+                result["message"] = "AVdb OTA 更新已触发，等待重启恢复超时（后台仍可能正在更新）"
+        return result
 
     def trigger_online_update(
         self,
