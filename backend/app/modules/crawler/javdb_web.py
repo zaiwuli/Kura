@@ -69,9 +69,13 @@ def _save_state(state: dict) -> None:
         json.dump(state, fp, ensure_ascii=False, indent=2)
 
 
-def get_base_url() -> str:
-    """获取 JavDB 网页基址，未配置时回退默认 BASE_URL。"""
-    raw = (getattr(config_manager.get(), 'JAVDB_WEB_HOST', None) or '').strip().rstrip('/')
+def get_base_url(override: str | None = None) -> str:
+    """获取 JavDB 网页基址，优先使用显式参数，未配置时回退系统配置或默认 BASE_URL。"""
+    raw = (
+        str(override).strip().rstrip('/')
+        if override is not None and str(override).strip()
+        else (getattr(config_manager.get(), 'JAVDB_WEB_HOST', None) or '').strip().rstrip('/')
+    )
     if not raw:
         return BASE_URL
     if not raw.lower().startswith(('http://', 'https://')):
@@ -430,14 +434,14 @@ def _parse_ranking_movies(html_text: str) -> list[dict]:
     return movies
 
 
-def fetch_ranking_movies(section_type: str, period: str) -> list[dict]:
+def fetch_ranking_movies(section_type: str, period: str, base_url: str | None = None) -> list[dict]:
     """匿名抓取 JavDB 网页端榜单。"""
     t = _RANKING_SECTION_MAP.get(str(section_type))
     if not t:
         logger.warning(f'JavDB 网页榜单不支持的分区类型 | section_type={section_type}')
         return []
 
-    url = f'{get_base_url()}/rankings/movies?p={period}&t={t}'
+    url = f'{get_base_url(base_url)}/rankings/movies?p={period}&t={t}'
     session = _new_session()
     resp = session.get(url, proxies=_proxies(), timeout=20)
     if not check_blocked(resp, label=f'ranking {t} {period}', throttle_retry=True):
@@ -490,10 +494,10 @@ def parse_popular_actors_html(html: str) -> list[dict]:
     return actors
 
 
-def fetch_popular_actors(category: str = 'censored', timeout: int = 20) -> list[dict]:
+def fetch_popular_actors(category: str = 'censored', timeout: int = 20, base_url: str | None = None) -> list[dict]:
     """匿名抓取 JavDB 热门演员榜（默认有码 /actors/censored）。"""
     path = f'/actors/{category}' if category else '/actors'
-    url = f'{get_base_url()}{path}'
+    url = f'{get_base_url(base_url)}{path}'
     try:
         with _new_session() as session:
             resp = session.get(url, proxies=_proxies(), timeout=timeout)

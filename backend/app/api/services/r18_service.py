@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.models.article import Article
 from app.models.movie import Movie
 from app.modules.crawler import metatube
+from app.scheduler.avdb_sync_scheduler import query_avdb_r18_videos
 from app.schemas.movie import MoviePosterBatchParam
 from app.schemas.response import success
 from app.utils.movie_number import extract_primary_movie_number
@@ -346,6 +347,23 @@ def get_movie_poster(
                     )
                 )
 
+        avdb_r18_hits = query_avdb_r18_videos([norm_number])
+        r18_hit = avdb_r18_hits.get(norm_number)
+        if r18_hit and r18_hit.get('poster'):
+            return success(
+                _build_poster_item(
+                    number=norm_number,
+                    source='avdb_r18',
+                    cached=True,
+                    poster=r18_hit.get('poster') or '',
+                    banner=r18_hit.get('banner') or r18_hit.get('poster') or '',
+                    still_photos=r18_hit.get('still_photos') or [],
+                    title=r18_hit.get('title'),
+                    release_date=r18_hit.get('release_date'),
+                    proxy_url=proxy_url,
+                )
+            )
+
     if fallback_online and metatube.is_configured():
         online_data = _fetch_metatube_online(norm_number, force_refresh=force_refresh)
         if online_data:
@@ -395,6 +413,9 @@ def get_movie_posters_batch(param: MoviePosterBatchParam, db: Session):
             if images:
                 article_map[key] = (article, images)
 
+    missing_for_r18 = [n for n in missing_for_article if n not in article_map]
+    avdb_r18_map = query_avdb_r18_videos(missing_for_r18) if missing_for_r18 else {}
+
     max_online = min(max(int(param.max_online_lookups or 0), 0), 20)
     online_used = 0
     results: list[dict[str, Any]] = []
@@ -419,6 +440,23 @@ def get_movie_posters_batch(param: MoviePosterBatchParam, db: Session):
                     banner=images[0],
                     still_photos=images,
                     title=article.title,
+                    proxy_url=param.proxy_url,
+                )
+            )
+            continue
+
+        r18_hit = avdb_r18_map.get(norm_number)
+        if r18_hit and r18_hit.get('poster'):
+            results.append(
+                _build_poster_item(
+                    number=norm_number,
+                    source='avdb_r18',
+                    cached=True,
+                    poster=r18_hit.get('poster') or '',
+                    banner=r18_hit.get('banner') or r18_hit.get('poster') or '',
+                    still_photos=r18_hit.get('still_photos') or [],
+                    title=r18_hit.get('title'),
+                    release_date=r18_hit.get('release_date'),
                     proxy_url=param.proxy_url,
                 )
             )

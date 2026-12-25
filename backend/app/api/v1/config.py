@@ -23,6 +23,7 @@ class AvdbSidecarPayload(BaseModel):
     db_url: str | None = None
     trigger_remote_update: bool | None = None
     auto_ota_enabled: bool | None = None
+    r18_cover_enabled: bool | None = None
     sync_proxy: bool | None = None
     proxy_override: str | None = None
     websites: list[str] | None = None
@@ -68,6 +69,16 @@ def trigger_avdb_sidecar_ota(
 ):
     override = payload.model_dump(exclude_unset=True) if payload else {}
     return avdb_sidecar_service.trigger_avdb_ota(db, override=override)
+
+
+@router.post('/avdb-sidecar/r18-sync')
+def trigger_avdb_sidecar_r18_sync(
+    payload: AvdbSidecarPayload | None = Body(default=None),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    override = payload.model_dump(exclude_unset=True) if payload else {}
+    return avdb_sidecar_service.trigger_avdb_r18_sync(db, override=override)
 
 
 @router.post('/metatube/test')

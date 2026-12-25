@@ -12,10 +12,14 @@ export interface ArgRule {
   placeholder?: string
 }
 
-interface TaskFunc {
+export interface TaskFunc {
   func_name: string
   func_label: string
-  func_args: string[]
+  category?: string
+  description?: string
+  default_enable?: boolean
+  default_hours?: number
+  func_args?: string[]
   func_args_rule: ArgRule[]
 }
 

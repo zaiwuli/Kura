@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronUp,
   Database,
+  Image,
   Loader2,
   PlugZap,
   RefreshCw,
@@ -21,6 +22,7 @@ import {
   saveAvdbSidecarConfig,
   testAvdbSidecarConfig,
   triggerAvdbSidecarOta,
+  triggerAvdbSidecarR18Sync,
 } from '@/api/config'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -49,6 +51,7 @@ interface FormState {
   db_url: string
   trigger_remote_update: boolean
   auto_ota_enabled: boolean
+  r18_cover_enabled: boolean
   sync_proxy: boolean
   proxy_override: string
   websites: string[]
@@ -63,6 +66,7 @@ const DEFAULT_STATE: FormState = {
   db_url: '',
   trigger_remote_update: true,
   auto_ota_enabled: true,
+  r18_cover_enabled: true,
   sync_proxy: true,
   proxy_override: '',
   websites: ['sehuatang', 'ltxjav', 'ltx'],
@@ -78,6 +82,7 @@ function mapConfigToForm(cfg: AvdbSidecarConfig): FormState {
     db_url: cfg.db_url ?? '',
     trigger_remote_update: cfg.trigger_remote_update ?? true,
     auto_ota_enabled: cfg.auto_ota_enabled ?? true,
+    r18_cover_enabled: cfg.r18_cover_enabled ?? true,
     sync_proxy: cfg.sync_proxy ?? true,
     proxy_override: cfg.proxy_override ?? '',
     websites:
@@ -98,6 +103,7 @@ export function AvdbSidecarCard() {
   const [isSaving, setIsSaving] = useState(false)
   const [isTesting, setIsTesting] = useState(false)
   const [isCheckingOta, setIsCheckingOta] = useState(false)
+  const [isSyncingR18, setIsSyncingR18] = useState(false)
   const [testResult, setTestResult] = useState<AvdbSidecarTestResult | null>(
     null
   )
@@ -131,6 +137,7 @@ export function AvdbSidecarCard() {
     db_url: form.db_url.trim(),
     trigger_remote_update: form.trigger_remote_update,
     auto_ota_enabled: form.auto_ota_enabled,
+    r18_cover_enabled: form.r18_cover_enabled,
     sync_proxy: form.sync_proxy,
     proxy_override: form.proxy_override.trim(),
     websites:
@@ -199,6 +206,18 @@ export function AvdbSidecarCard() {
     }
   }
 
+  const handleR18Sync = async () => {
+    setIsSyncingR18(true)
+    try {
+      const res = await triggerAvdbSidecarR18Sync(buildPayload())
+      if (res.code === 0) {
+        toast.success(res.message || '已触发 AVdb R18 封面库同步')
+      }
+    } finally {
+      setIsSyncingR18(false)
+    }
+  }
+
   const autoManaged =
     testResult?.api.auto_managed ?? configData?.auto_managed ?? false
   const hasPassword = configData?.has_password ?? false
@@ -257,7 +276,7 @@ export function AvdbSidecarCard() {
         </div>
 
         {/* 核心开关 */}
-        <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-3'>
+        <div className='grid gap-4 sm:grid-cols-2'>
           <div className='flex items-center justify-between gap-3 rounded-lg border p-3'>
             <div className='space-y-0.5'>
               <Label htmlFor='avdb-trigger-remote'>
@@ -288,6 +307,23 @@ export function AvdbSidecarCard() {
               checked={form.auto_ota_enabled}
               onCheckedChange={(checked) =>
                 updateForm({ auto_ota_enabled: checked })
+              }
+            />
+          </div>
+
+          <div className='flex items-center justify-between gap-3 rounded-lg border p-3'>
+            <div className='space-y-0.5'>
+              <Label htmlFor='avdb-r18-cover'>启用 AVdb 本地 R18 封面库</Label>
+              <p className='text-xs text-muted-foreground'>
+                免部署
+                MetaTube，直接只读共享卷秒查高清封面与剧照（每日自动增量）
+              </p>
+            </div>
+            <Switch
+              id='avdb-r18-cover'
+              checked={form.r18_cover_enabled}
+              onCheckedChange={(checked) =>
+                updateForm({ r18_cover_enabled: checked })
               }
             />
           </div>
@@ -452,7 +488,11 @@ export function AvdbSidecarCard() {
                       testResult.db.site_counts
                     )
                       .map(([k, v]) => `${k}: ${v}`)
-                      .join(' / ')}）`
+                      .join(' / ')}）${
+                      typeof testResult.db.r18_count === 'number'
+                        ? ` · R18 封面库 ${testResult.db.r18_count} 条`
+                        : ''
+                    }`
                   : testResult.db.error}
               </span>
             </div>
@@ -512,6 +552,19 @@ export function AvdbSidecarCard() {
               <RefreshCw className='mr-2 h-4 w-4' />
             )}
             检查 / 更新 AVdb (OTA)
+          </Button>
+          <Button
+            type='button'
+            variant='outline'
+            onClick={handleR18Sync}
+            disabled={isSyncingR18}
+          >
+            {isSyncingR18 ? (
+              <Loader2 className='mr-2 h-4 w-4 animate-spin' />
+            ) : (
+              <Image className='mr-2 h-4 w-4' />
+            )}
+            导入 / 更新 R18 封面库
           </Button>
         </div>
       </CardContent>

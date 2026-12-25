@@ -10,7 +10,6 @@ import { Button } from '@/components/ui/button.tsx'
 import {
   Form,
   FormControl,
-  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -18,20 +17,9 @@ import {
 } from '@/components/ui/form.tsx'
 import { Input } from '@/components/ui/input'
 
-const DEFAULT_MOSTWANTED_FALLBACK_URL =
-  'https://mostwanted.gentlewind2391.workers.dev/mostwanted'
-
 const formScheme = z.object({
   FLARE_SOLVERR_URL: z.string(),
   PROXY: z.string(),
-  JAVDB_WEB_HOST: z.string(),
-  LIBRARY_MOSTWANTED_FALLBACK_URL: z
-    .string()
-    .trim()
-    .refine(
-      (val) => val === '' || /^https?:\/\/.+/i.test(val),
-      '请输入以 http:// 或 https:// 开头的地址，或留空关闭'
-    ),
   METATUBE_URL: z.string(),
   METATUBE_TOKEN: z.string(),
 })
@@ -43,8 +31,6 @@ const CONFIG_QUERY_KEY = [CONFIG_KEY] as const
 const DEFAULT_VALUES: formValues = {
   FLARE_SOLVERR_URL: '',
   PROXY: '',
-  JAVDB_WEB_HOST: '',
-  LIBRARY_MOSTWANTED_FALLBACK_URL: DEFAULT_MOSTWANTED_FALLBACK_URL,
   METATUBE_URL: '',
   METATUBE_TOKEN: '',
 }
@@ -57,8 +43,18 @@ export function SystemConfigForm() {
     defaultValues: DEFAULT_VALUES,
   })
 
-  const handleSubmit = async (data: formValues) => {
-    const res = await postConfig(CONFIG_KEY, data as never)
+  const { data } = useQuery({
+    queryKey: CONFIG_QUERY_KEY,
+    queryFn: async () => {
+      const res = await getConfig<Record<string, unknown>>(CONFIG_KEY)
+      return res.data
+    },
+    staleTime: 5 * 60 * 1000,
+  })
+
+  const handleSubmit = async (values: formValues) => {
+    const merged = { ...(data ?? {}), ...values }
+    const res = await postConfig(CONFIG_KEY, merged as never)
     await queryClient.invalidateQueries({
       queryKey: CONFIG_QUERY_KEY,
       exact: true,
@@ -89,31 +85,13 @@ export function SystemConfigForm() {
     }
   }
 
-  const { data } = useQuery({
-    queryKey: CONFIG_QUERY_KEY,
-    queryFn: async () => {
-      const res = await getConfig<Partial<formValues>>(CONFIG_KEY)
-      return res.data
-    },
-    staleTime: 5 * 60 * 1000,
-  })
-
   useEffect(() => {
     if (data) {
-      const hasFallbackKey =
-        Object.prototype.hasOwnProperty.call(
-          data,
-          'LIBRARY_MOSTWANTED_FALLBACK_URL'
-        ) && data.LIBRARY_MOSTWANTED_FALLBACK_URL !== null
       form.reset({
-        ...DEFAULT_VALUES,
-        ...data,
-        JAVDB_WEB_HOST: data.JAVDB_WEB_HOST ?? '',
-        LIBRARY_MOSTWANTED_FALLBACK_URL: hasFallbackKey
-          ? (data.LIBRARY_MOSTWANTED_FALLBACK_URL ?? '')
-          : DEFAULT_MOSTWANTED_FALLBACK_URL,
-        METATUBE_URL: data.METATUBE_URL ?? '',
-        METATUBE_TOKEN: data.METATUBE_TOKEN ?? '',
+        FLARE_SOLVERR_URL: String(data.FLARE_SOLVERR_URL ?? ''),
+        PROXY: String(data.PROXY ?? ''),
+        METATUBE_URL: String(data.METATUBE_URL ?? ''),
+        METATUBE_TOKEN: String(data.METATUBE_TOKEN ?? ''),
       })
     }
   }, [data, form])
@@ -152,48 +130,13 @@ export function SystemConfigForm() {
         />
         <FormField
           control={form.control}
-          name='JAVDB_WEB_HOST'
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>JavDB 网页地址</FormLabel>
-              <FormControl>
-                <Input
-                  placeholder='默认 https://javdb.com（换域名/镜像时填写）'
-                  {...field}
-                />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        <FormField
-          control={form.control}
-          name='LIBRARY_MOSTWANTED_FALLBACK_URL'
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>JavLibrary 最想要榜兜底地址</FormLabel>
-              <FormControl>
-                <Input
-                  placeholder={DEFAULT_MOSTWANTED_FALLBACK_URL}
-                  {...field}
-                />
-              </FormControl>
-              <FormDescription>
-                仅在 FlareSolverr / Byparr 抓取最想要榜失败时兜底，留空关闭
-              </FormDescription>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        <FormField
-          control={form.control}
           name='METATUBE_URL'
           render={({ field }) => (
             <FormItem>
-              <FormLabel>MetaTube Server 地址</FormLabel>
+              <FormLabel>MetaTube Server 地址（可选）</FormLabel>
               <FormControl>
                 <Input
-                  placeholder='如 http://127.0.0.1:8080（留空不启用）'
+                  placeholder='如 http://127.0.0.1:8080（留空不启用，可用下方 AVdb R18 替代）'
                   {...field}
                 />
               </FormControl>
@@ -206,7 +149,7 @@ export function SystemConfigForm() {
           name='METATUBE_TOKEN'
           render={({ field }) => (
             <FormItem>
-              <FormLabel>MetaTube Token</FormLabel>
+              <FormLabel>MetaTube Token（可选）</FormLabel>
               <FormControl>
                 <Input
                   type='password'
@@ -230,7 +173,7 @@ export function SystemConfigForm() {
             onClick={handleTestMetaTube}
           >
             {isTesting ? <Loader2 className='animate-spin' /> : <PlugZap />}
-            测试连接
+            测试 MetaTube
           </Button>
         </div>
       </form>

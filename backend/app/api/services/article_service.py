@@ -108,6 +108,20 @@ def _fetch_fallback_covers(db: Session, match_numbers: list[str]) -> dict[str, s
                     fallback_map[number] = cover
                     break
 
+    # 3. 对仍缺图的番号，只读查询 AVdb 共享卷 r18_video 封面兜底
+    still_missing = [n for n in match_numbers if n not in fallback_map]
+    if still_missing:
+        from app.scheduler.avdb_sync_scheduler import query_avdb_r18_videos
+
+        r18_hits = query_avdb_r18_videos(still_missing)
+        for number in still_missing:
+            hit = r18_hits.get(str(number).strip().upper())
+            if not hit:
+                continue
+            cover = _wrap_img_proxy_url(hit.get('poster') or hit.get('banner'))
+            if cover:
+                fallback_map[number] = cover
+
     return fallback_map
 
 

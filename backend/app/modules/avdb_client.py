@@ -497,3 +497,68 @@ class AvdbClient:
                     "status": last_status,
                 }
             time.sleep(interval)
+
+    def get_r18_status(self, token: str) -> dict[str, Any]:
+        """查询 AVdb 本地 R18.dev 封面库导入状态。"""
+        try:
+            resp = self.session.get(
+                self._url("/api/v1/r18/dump/status"),
+                headers=self._auth_headers(token),
+                timeout=self.timeout,
+            )
+        except requests.RequestException as exc:
+            raise AvdbClientError(f"查询 AVdb R18 状态失败: {exc}") from exc
+
+        payload = self._parse_json(resp)
+        if not resp.ok or (payload.get("code") not in (None, 0)):
+            raise AvdbClientError(
+                f"查询 AVdb R18 状态被拒绝: {_extract_error_message(resp, payload)}"
+            )
+        data = payload.get("data")
+        return data if isinstance(data, dict) else {}
+
+    def trigger_r18_sync(self, token: str) -> dict[str, Any]:
+        """按 AVdb 当前 R18 库状态自动选择增量更新或首次全量导入。"""
+        status = {}
+        try:
+            status = self.get_r18_status(token)
+        except AvdbClientError:
+            status = {}
+
+        total_rows = int(
+            status.get("total_videos")
+            or status.get("total_rows")
+            or status.get("count")
+            or 0
+        )
+        has_dump = bool(total_rows > 0 or status.get("imported") or status.get("dump_version"))
+        endpoint = "/api/v1/r18/update-source/apply" if has_dump else "/api/v1/r18/dump/import"
+        mode = "incremental" if has_dump else "dump_import"
+
+        try:
+            resp = self.session.post(
+                self._url(endpoint),
+                headers=self._auth_headers(token),
+                timeout=max(self.timeout, 30),
+            )
+        except requests.RequestException as exc:
+            raise AvdbClientError(f"触发 AVdb R18 库同步失败: {exc}") from exc
+
+        payload = self._parse_json(resp)
+        msg = _extract_error_message(resp, payload)
+        if resp.ok and payload.get("code") in (None, 0):
+            return {
+                "triggered": True,
+                "mode": mode,
+                "message": msg or ("已触发 R18 增量更新" if has_dump else "已启动 R18 全量封面库导入"),
+                "data": payload.get("data"),
+            }
+        if resp.ok and payload.get("code") == 1 and "运行" in msg:
+            return {
+                "triggered": False,
+                "already_running": True,
+                "mode": mode,
+                "message": msg,
+                "data": payload.get("data"),
+            }
+        raise AvdbClientError(f"触发 AVdb R18 库同步被拒绝: {msg}")

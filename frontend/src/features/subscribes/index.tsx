@@ -31,8 +31,8 @@ export function Subscribes() {
           title={isSimple ? '订阅管理' : '灵契簿'}
           description={
             isSimple
-              ? '管理影片、演员和综合订阅，了解订阅状态。'
-              : '统摄影片、演员与综合订阅，观其流转与停转。'
+              ? '管理影片和演员订阅，了解订阅状态。'
+              : '统摄影片与演员订阅，观其流转与停转。'
           }
           icon={<Heart className='h-8 w-8 text-primary' />}
         />

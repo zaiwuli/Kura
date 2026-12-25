@@ -66,6 +66,7 @@ export interface AvdbSidecarConfig {
   db_url: string
   trigger_remote_update: boolean
   auto_ota_enabled: boolean
+  r18_cover_enabled: boolean
   sync_proxy: boolean
   proxy_override: string
   websites: string[]
@@ -86,6 +87,7 @@ export interface AvdbSidecarSavePayload {
   db_url?: string
   trigger_remote_update?: boolean
   auto_ota_enabled?: boolean
+  r18_cover_enabled?: boolean
   sync_proxy?: boolean
   proxy_override?: string
   websites?: string[]
@@ -94,6 +96,16 @@ export interface AvdbSidecarSavePayload {
   username?: string
   password?: string
   clear_password?: boolean
+}
+
+export interface AvdbR18SyncResult {
+  r18: {
+    triggered: boolean
+    already_running?: boolean
+    mode: string
+    message: string
+  }
+  config: AvdbSidecarConfig
 }
 
 export interface AvdbOtaResult {
@@ -125,6 +137,7 @@ export interface AvdbSidecarTestResult {
     db_target: string
     site_counts: Record<string, number>
     total_articles: number
+    r18_count?: number
     error: string
   }
   config: AvdbSidecarConfig
@@ -156,6 +169,14 @@ export function testAvdbSidecarConfig(data?: AvdbSidecarSavePayload) {
 export function triggerAvdbSidecarOta(data?: AvdbSidecarSavePayload) {
   return request<AvdbOtaResult>({
     url: '/config/avdb-sidecar/ota',
+    method: 'post',
+    data: data ?? {},
+  })
+}
+
+export function triggerAvdbSidecarR18Sync(data?: AvdbSidecarSavePayload) {
+  return request<AvdbR18SyncResult>({
+    url: '/config/avdb-sidecar/r18-sync',
     method: 'post',
     data: data ?? {},
   })

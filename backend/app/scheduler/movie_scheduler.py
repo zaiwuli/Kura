@@ -10,9 +10,10 @@ from app.core.database import session_scope
 from app.models.cast import Cast
 from app.models.config import Config
 from app.models.movie import Movie
-from app.modules.crawler import metatube
+from app.modules.crawler import gfriends, metatube
 from app.modules.crawler.avbase import av_base
 from app.modules.crawler.javdb import javdb
+from app.scheduler.avdb_sync_scheduler import query_avdb_r18_videos
 from app.utils import logger
 from app.utils.db_lock import acquire_cast_movie_write_lock
 from app.utils.wrapper import task_monitor
@@ -351,6 +352,11 @@ def sync_movies():
         primary_movie = avbase_movies[0] if avbase_movies else None
         combined_casts = list(avbase_casts or [])
 
+        if _movie_needs_fallback(primary_movie, bool(combined_casts)):
+            r18_hit = query_avdb_r18_videos([number]).get(str(number or '').strip().upper())
+            if r18_hit:
+                primary_movie = _merge_movie(primary_movie, r18_hit)
+
         if _movie_needs_fallback(primary_movie, bool(combined_casts)) and metatube.is_configured():
             logger.info(f'AvBase 信息不足，尝试使用 MetaTube 兜底 | number={number}')
             mt_movies, mt_casts = metatube.get_movie(number)
@@ -518,9 +524,15 @@ def sync_missing_cast_avatars(limit: int = 100, cooldown_days: int = 7):
             avbase_transient_error = True
             logger.warning(f'AvBase 演员头像查询异常 | name={cast_name}, error={exc}')
 
+        alias_queries = [item.get('cn_name'), *(item.get('former_name') or [])]
+        gfriends_available = True
+        if not found_avatar:
+            gf_avatar, gfriends_available = gfriends.lookup_avatar(cast_name, aliases=alias_queries)
+            if gf_avatar and metatube.is_valid_public_image_url(gf_avatar):
+                found_avatar = gf_avatar
+
         mt_definitive_miss = False
         if not found_avatar and metatube_ready:
-            alias_queries = [item.get('cn_name'), *(item.get('former_name') or [])]
             mt_actor, mt_definitive_miss = metatube.get_actor(cast_name, aliases=alias_queries)
             if isinstance(mt_actor, dict):
                 candidate_avatar = (mt_actor.get('avatar') or '').strip()
@@ -552,7 +564,13 @@ def sync_missing_cast_avatars(limit: int = 100, cooldown_days: int = 7):
             logger.info(f'演员头像补全成功 | name={cast_name}')
             continue
 
-        if metatube_ready and mt_definitive_miss and not avbase_transient_error:
+        # 未配置 MetaTube 时，只要 AvBase 与 Gfriends 均正常查询且未命中，同样写入冷却避免每次空转
+        can_cooldown = (
+            not avbase_transient_error
+            and gfriends_available
+            and (not metatube_ready or mt_definitive_miss)
+        )
+        if can_cooldown:
             miss_cache[cast_key] = now.isoformat()
             cache_dirty = True
             cooled_down += 1

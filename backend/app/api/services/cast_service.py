@@ -2,7 +2,7 @@ from sqlalchemy import any_, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import Cast, CastSubscribe, Movie
-from app.modules.crawler import metatube
+from app.modules.crawler import gfriends, metatube
 from app.modules.crawler.avbase import av_base
 from app.schemas.cast import CastSearchParam
 from app.schemas.response import paginated, success
@@ -214,7 +214,22 @@ def network_search_casts(param: CastSearchParam, db: Session):
     if talent:
         source = 'avbase'
 
-    # AvBase 未命中或缺少头像时，使用 MetaTube（携带本地别名）进行兜底补全
+    # AvBase 未命中或缺少头像时，先查免费公开 Gfriends 静态头像索引
+    if not talent or not _normalize_cast_image_url(talent.get('avatar')):
+        gf_avatar, _ = gfriends.lookup_avatar(keyword, aliases=alias_candidates[1:])
+        gf_avatar = _normalize_cast_image_url(gf_avatar)
+        if gf_avatar:
+            if talent:
+                talent['avatar'] = gf_avatar
+            else:
+                talent = {
+                    'name': keyword,
+                    'former_name': [],
+                    'avatar': gf_avatar,
+                }
+                source = 'gfriends'
+
+    # 仍缺少头像时，使用 MetaTube（携带本地别名）进行兜底补全
     if (not talent or not _normalize_cast_image_url(talent.get('avatar'))) and metatube.is_configured():
         attempted_keywords.extend(alias_candidates)
         mt_actor, _ = metatube.get_actor(keyword, aliases=alias_candidates[1:])
@@ -242,7 +257,7 @@ def network_search_casts(param: CastSearchParam, db: Session):
         source = 'local'
 
     cast = local_cast or _upsert_cast_from_network(db, talent)
-    if cast is not None and source in ('avbase', 'metatube'):
+    if cast is not None and source in ('avbase', 'gfriends', 'metatube'):
         saved_count = 1
 
     rows = _load_cast_rows(db, cast.id) if cast is not None else []

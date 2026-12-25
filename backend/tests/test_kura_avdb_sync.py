@@ -458,6 +458,102 @@ class TestAvdbSyncScheduler(unittest.TestCase):
             self.assertTrue(res["ota"]["applied"])
             self.assertEqual(fake_client.trigger_online_update.call_count, 2)
 
+    def test_avdb_r18_readonly_lookup_and_gfriends_parser(self):
+        from app.modules.crawler import gfriends
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_file = Path(tmpdir) / "avdb.db"
+            conn = sqlite3.connect(str(db_file))
+            try:
+                conn.execute(
+                    """
+                    CREATE TABLE r18_video (
+                        content_id TEXT,
+                        service_code TEXT,
+                        dvd_id TEXT,
+                        title_ja TEXT,
+                        title_en TEXT,
+                        release_date TEXT,
+                        jacket_full_url TEXT,
+                        gallery_full_first_url TEXT,
+                        gallery_full_last_url TEXT
+                    )
+                    """
+                )
+                conn.executemany(
+                    "INSERT INTO r18_video VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    [
+                        ("ssis00001_mono", "mono", "SSIS-001", "Mono Title", "", "2026-01-01", "https://r18.test/mono.jpg", "", ""),
+                        ("ssis00001", "digital", "SSIS-001", "Digital Title", "", "2026-01-02", "https://r18.test/digital.jpg", "https://r18.test/g1.jpg", "https://r18.test/g2.jpg"),
+                    ],
+                )
+                conn.commit()
+            finally:
+                conn.close()
+
+            hits = avdb_sync_scheduler.query_avdb_r18_videos(["SSIS-001"], avdb_db_url=str(db_file), force=True)
+            self.assertIn("SSIS-001", hits)
+            self.assertEqual(hits["SSIS-001"]["poster"], "https://r18.test/digital.jpg")
+            self.assertEqual(hits["SSIS-001"]["title"], "Digital Title")
+            self.assertEqual(len(hits["SSIS-001"]["still_photos"]), 2)
+
+        # 验证 Gfriends Filetree 解析与别名匹配
+        parsed = gfriends._parse_filetree({
+            "Content": {
+                "S1": {
+                    "三上悠亜.jpg": "AI-Fix-三上悠亜.jpg?t=123",
+                }
+            }
+        })
+        with patch.object(gfriends, "_load_index", return_value=(parsed, True)):
+            url, ok = gfriends.lookup_avatar("三上悠亚", aliases=["三上悠亜"])
+            self.assertTrue(ok)
+            self.assertIn("AI-Fix-", url)
+
+    def test_preset_tasks_migration_and_interval_trigger(self):
+        from apscheduler.triggers.interval import IntervalTrigger
+        from app.models.task import Task
+        from app.scheduler import FUNC_MAP, build_trigger, ensure_preset_tasks, parse_interval_hours
+
+        trigger = build_trigger("interval:12h")
+        self.assertIsInstance(trigger, IntervalTrigger)
+        self.assertEqual(parse_interval_hours("interval:12h"), 12)
+        self.assertEqual(parse_interval_hours("0 */6 * * *"), 6)
+
+        engine = create_engine("sqlite:///:memory:")
+        Base.metadata.create_all(engine, tables=[Task.__table__])
+        SessionLocal = sessionmaker(bind=engine)
+        session = SessionLocal()
+        try:
+            # 插入旧榜单任务、已退役任务，以及用户已修改的 AVDB 任务
+            session.add_all([
+                Task(task_name="旧JavDB榜", task_func="sync_javdb_top_movie", task_args="{}", task_cron="0 * * * *", enable=True),
+                Task(task_name="旧轮询", task_func="p115_extract_poll", task_args="{}", task_cron="*/5 * * * *", enable=True),
+                Task(task_name="AVDB", task_func="sync_avdb_library", task_args="{}", task_cron="interval:8h", enable=False),
+            ])
+            session.commit()
+
+            changed = ensure_preset_tasks(session)
+            session.commit()
+            self.assertTrue(changed)
+
+            rows = session.query(Task).all()
+            funcs = {r.task_func: r for r in rows}
+            self.assertNotIn("sync_javdb_top_movie", funcs)
+            self.assertNotIn("p115_extract_poll", funcs)
+            self.assertIn("sync_ranks", funcs)
+            self.assertTrue(funcs["sync_ranks"].enable)
+            self.assertEqual(funcs["sync_ranks"].task_cron, "interval:12h")
+            # 用户已改过的 AVDB 任务保持原值不覆盖
+            self.assertFalse(funcs["sync_avdb_library"].enable)
+            self.assertEqual(funcs["sync_avdb_library"].task_cron, "interval:8h")
+            # 所有预设任务均已补齐（含 cleanup_small_files 与 sync_sht_by_max_page）
+            self.assertEqual(len(funcs), len(FUNC_MAP))
+            self.assertIn("cleanup_small_files", funcs)
+            self.assertIn("sync_sht_by_max_page", funcs)
+        finally:
+            session.close()
+
 
 class TestImgProxy(unittest.TestCase):
     def test_normalize_and_dynamic_referer_with_retry(self):

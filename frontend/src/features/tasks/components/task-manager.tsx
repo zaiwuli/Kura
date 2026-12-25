@@ -1,41 +1,37 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import * as z from 'zod'
-import { useForm, useWatch } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
+import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Brush, Clock, HelpCircle, Zap } from 'lucide-react'
+import {
+  Clock,
+  Loader2,
+  Play,
+  Settings2,
+  SlidersHorizontal,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import {
-  addTask,
-  deleteTask,
   fetchFuncList,
   getRunningTasks,
   getTasks,
   runTask,
   type ArgRule,
   type Task,
+  type TaskFunc,
   updateTask,
 } from '@/api/task.ts'
-import { cn } from '@/lib/utils.ts'
-import { useIsMobile } from '@/hooks/use-mobile.tsx'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog.tsx'
-import {
-  Form,
-  FormControl,
-  FormDescription,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from '@/components/ui/form'
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import {
   Select,
   SelectContent,
@@ -43,90 +39,59 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Switch } from '@/components/ui/switch.tsx'
-import { Textarea } from '@/components/ui/textarea.tsx'
+import { Switch } from '@/components/ui/switch'
+import { Textarea } from '@/components/ui/textarea'
 import { DirectoryPicker } from '@/features/tasks/components/directory-picker.tsx'
-import { TaskTableDesktop } from '@/features/tasks/components/task-table-desktop.tsx'
-import { TaskTableMobile } from '@/features/tasks/components/task-table-mobile.tsx'
 
-const taskSchema = z.object({
-  task_name: z.string().min(2, '任务名称至少 2 个字符'),
-  task_func: z.string().min(1, '请选择执行函数'),
-  task_args: z.string(),
-  task_cron: z.string().min(5, '请输入有效的 Cron 表达式'),
-  enable: z.boolean(),
-  push_enable: z.boolean(),
-  push_title_template: z.string(),
-  push_message_template: z.string(),
-})
+const PRESET_INTERVAL_HOURS = [1, 2, 4, 6, 12, 24, 48, 72] as const
 
-type TaskValues = z.infer<typeof taskSchema>
-
-const defaultValues: TaskValues = {
-  task_name: '',
-  task_func: '',
-  task_args: '',
-  task_cron: '0 * * * *',
-  enable: true,
-  push_enable: false,
-  push_title_template: '',
-  push_message_template: '',
-}
-
-const pushTemplateVariables = [
-  { key: '{{ task_name }}', description: '任务名称' },
-  { key: '{{ task_func }}', description: '任务函数名' },
-  { key: '{{ task_label }}', description: '任务函数展示名' },
-  { key: '{{ task_cron }}', description: 'Cron 表达式' },
+const CATEGORY_META: Array<{ key: string; title: string; desc: string }> = [
   {
-    key: '{{ status }}',
-    description: '执行状态标记：success / failed / empty',
-  },
-  { key: '{{ status_text }}', description: '执行状态文本：成功 / 失败' },
-  { key: '{{ duration_seconds }}', description: '执行耗时，单位秒' },
-  { key: '{{ start_time }}', description: '开始时间，格式化文本' },
-  { key: '{{ end_time }}', description: '结束时间，格式化文本' },
-  { key: '{{ error_last_line }}', description: '异常最后一行' },
-  { key: '{{ summary_text }}', description: '默认摘要文本' },
-  { key: '{{ result_json }}', description: '执行结果 JSON 字符串' },
-  { key: '{{ task_args_json }}', description: '任务参数 JSON 字符串' },
-  {
-    key: '{{ args.xxx }} / {{ task_args.xxx }}',
-    description: '任务参数对象访问方式',
-  },
-  { key: '{{ arg_xxx }}', description: '任务参数会额外注入 arg_ 前缀字段' },
-  { key: '{{ result.xxx }}', description: '结果对象访问方式' },
-  {
-    key: '{{ count }} / {{ message }}',
-    description: '结果为 dict 时，顶层字段会尽量直接展开',
+    key: 'data',
+    title: '数据与榜单',
+    desc: '核心资源库同步、榜单抓取与影片/演员元数据补全',
   },
   {
-    key: '{{ result_xxx }}',
-    description: '结果对象会额外注入 result_ 前缀字段',
-  },
-  { key: '{{ target_dir }}', description: '清理任务中的目标目录' },
-  {
-    key: '{{ arg_min_age_hours }} / {{ arg_max_age_hours }}',
-    description: '清理任务的文件年龄范围参数（单位小时）',
+    key: 'subscribe',
+    title: '订阅与规则',
+    desc: '自动匹配订阅资源、演员追新与规则入库',
   },
   {
-    key: '{{ scanned_count }} / {{ matched_count }} / {{ selected_count }}',
-    description: '扫描、匹配、最终处理数量',
-  },
-  {
-    key: '{{ deleted_count }} / {{ freed_bytes }}',
-    description: '实际删除数量与释放字节数',
+    key: 'maintenance',
+    title: '补充与维护',
+    desc: '按需开启的补充爬虫、115 维护与目录清理',
   },
 ]
 
 const isRuleRequired = (rule: ArgRule) => rule.required ?? rule.require ?? false
 
+function parseHoursFromCron(expr: string | undefined, fallback = 12): number {
+  const text = String(expr || '').trim()
+  const intervalMatch = /^interval:(\d+)h$/i.exec(text)
+  if (intervalMatch) {
+    return Math.max(1, Number(intervalMatch[1]) || fallback)
+  }
+  const parts = text.split(/\s+/)
+  if (
+    parts.length === 5 &&
+    parts[2] === '*' &&
+    parts[3] === '*' &&
+    parts[4] === '*'
+  ) {
+    if (parts[1] === '*') return 1
+    if (parts[1].startsWith('*/')) {
+      const h = Number(parts[1].slice(2))
+      if (Number.isFinite(h) && h > 0) return h
+    }
+    if (/^\d+$/.test(parts[1])) return 24
+  }
+  return fallback
+}
+
 function parseDynamicArgs(
   taskArgs: string | undefined,
   rules: ArgRule[]
 ): Record<string, string | string[] | boolean> {
-  if (!rules.length) return {}
-
   let existing: Record<string, unknown> = {}
   try {
     const parsed = JSON.parse(taskArgs || '{}')
@@ -139,690 +104,576 @@ function parseDynamicArgs(
 
   const initial: Record<string, string | string[] | boolean> = {}
   rules.forEach((rule) => {
+    const rawValue = existing[rule.key]
     if (rule.type === 'multi-select') {
-      const rawValues = existing[rule.key]
-      const values = Array.isArray(rawValues) ? (rawValues as string[]) : []
-      initial[rule.key] = values.filter((v) =>
-        rule.options?.some((opt) => opt.value === v)
-      )
+      const values = Array.isArray(rawValue) ? rawValue.map(String) : []
+      initial[rule.key] = rule.options?.length
+        ? values.filter((v) => rule.options?.some((opt) => opt.value === v))
+        : values
       return
     }
     if (rule.type === 'select') {
-      const rawValue = existing[rule.key]
-      if (Array.isArray(rawValue)) {
-        initial[rule.key] = String(rawValue[0] ?? '')
-        return
-      }
-      initial[rule.key] = String(rawValue ?? '')
+      initial[rule.key] = Array.isArray(rawValue)
+        ? String(rawValue[0] ?? '')
+        : String(rawValue ?? '')
       return
     }
     if (rule.type === 'boolean') {
-      const rawValue = existing[rule.key]
-      initial[rule.key] =
-        rawValue === true ||
-        rawValue === 'true' ||
-        rawValue === 1 ||
-        rawValue === '1'
+      initial[rule.key] = Boolean(rawValue)
       return
     }
-    initial[rule.key] = String(existing[rule.key] ?? '')
+    initial[rule.key] =
+      rawValue !== undefined && rawValue !== null ? String(rawValue) : ''
   })
   return initial
 }
 
-const defaultPushMessageTemplate = `任务: {{ task_name }}
-状态: {{ status_text }}
-耗时: {{ duration_seconds }}s
+function serializeDynamicArgs(
+  values: Record<string, string | string[] | boolean>,
+  rules: ArgRule[]
+): { json: string; error?: string } {
+  const payload: Record<string, unknown> = {}
+  for (const rule of rules) {
+    const val = values[rule.key]
+    if (rule.type === 'multi-select') {
+      const list = Array.isArray(val) ? val : []
+      if (isRuleRequired(rule) && list.length === 0) {
+        return { json: '', error: `请至少选择一个「${rule.label}」` }
+      }
+      if (list.length > 0 || isRuleRequired(rule)) {
+        payload[rule.key] = list
+      }
+      continue
+    }
+    if (rule.type === 'boolean') {
+      payload[rule.key] = Boolean(val)
+      continue
+    }
+    if (rule.type === 'number') {
+      const str = String(val ?? '').trim()
+      if (!str) {
+        if (isRuleRequired(rule)) {
+          return { json: '', error: `请填写「${rule.label}」` }
+        }
+        continue
+      }
+      const num = Number(str)
+      if (!Number.isFinite(num)) {
+        return { json: '', error: `「${rule.label}」必须是有效数字` }
+      }
+      payload[rule.key] = num
+      continue
+    }
+    const str = String(val ?? '').trim()
+    if (!str && isRuleRequired(rule)) {
+      return { json: '', error: `请填写「${rule.label}」` }
+    }
+    payload[rule.key] = str
+  }
+  return { json: JSON.stringify(payload) }
+}
 
-{% if count is defined %}数量: {{ count }}
-{% endif %}{% if saved_count is defined %}保存数: {{ saved_count }}
-{% endif %}{% if completed is defined %}完成数: {{ completed }}
-{% endif %}{% if failed is defined %}失败数: {{ failed }}
-{% endif %}{% if success_count is defined %}成功数: {{ success_count }}
-{% endif %}{% if fail_count is defined %}失败数: {{ fail_count }}
-{% endif %}{% if total is defined %}总数: {{ total }}
-{% endif %}{% if message is defined and message %}说明: {{ message }}
-{% endif %}{% if error_last_line %}错误: {{ error_last_line }}
-{% endif %}`
+function hasMissingRequiredArgs(task: Task, funcMeta?: TaskFunc): boolean {
+  const rules = funcMeta?.func_args_rule || []
+  const requiredRules = rules.filter(isRuleRequired)
+  if (!requiredRules.length) return false
+  const parsed = parseDynamicArgs(task.task_args, rules)
+  return requiredRules.some((rule) => {
+    const val = parsed[rule.key]
+    if (rule.type === 'multi-select') {
+      return !Array.isArray(val) || val.length === 0
+    }
+    return String(val ?? '').trim() === ''
+  })
+}
 
 export default function TaskManager() {
+  const queryClient = useQueryClient()
   const [editingTask, setEditingTask] = useState<Task | null>(null)
-  const [isFormOpen, setIsFormOpen] = useState(false)
-  const [isTemplateHelpOpen, setIsTemplateHelpOpen] = useState(false)
+  const [editHours, setEditHours] = useState<number>(12)
+  const [editEnable, setEditEnable] = useState<boolean>(true)
+  const [editPushEnable, setEditPushEnable] = useState<boolean>(false)
+  const [editPushTitle, setEditPushTitle] = useState<string>('')
+  const [editPushMsg, setEditPushMsg] = useState<string>('')
   const [dynamicArgs, setDynamicArgs] = useState<
     Record<string, string | string[] | boolean>
   >({})
-  const [submittingTaskIds, setSubmittingTaskIds] = useState<number[]>([])
-  const taskFunctionsRef = useRef<typeof taskFunctions>(undefined)
-  const queryClient = useQueryClient()
-  const isMobile = useIsMobile()
 
-  const { data: tasks, isLoading } = useQuery({
+  const { data: tasks = [], isLoading: isTasksLoading } = useQuery({
     queryKey: ['tasks'],
-    queryFn: async () => {
-      const res = await getTasks()
-      return res.data
-    },
+    queryFn: async () => (await getTasks()).data ?? [],
+  })
+
+  const { data: funcList = [] } = useQuery({
+    queryKey: ['task-funcs'],
+    queryFn: async () => (await fetchFuncList()).data ?? [],
     staleTime: 5 * 60 * 1000,
   })
 
-  const { data: taskFunctions } = useQuery({
-    queryKey: ['taskFunc'],
-    queryFn: async () => {
-      const res = await fetchFuncList()
-      return res.data
-    },
-    staleTime: 5 * 60 * 1000,
+  const { data: runningIds = [] } = useQuery({
+    queryKey: ['tasks-running'],
+    queryFn: async () => (await getRunningTasks()).data?.task_ids ?? [],
+    refetchInterval: 3000,
   })
 
-  const { data: runningTaskData } = useQuery({
-    queryKey: ['task-running'],
-    queryFn: async () => {
-      const res = await getRunningTasks()
-      return res.data
-    },
-    refetchInterval: 2000,
-    staleTime: 0,
-  })
+  const funcMap = useMemo(() => {
+    const map = new Map<string, TaskFunc>()
+    funcList.forEach((item) => map.set(item.func_name, item))
+    return map
+  }, [funcList])
 
-  const saveTaskMutation = useMutation({
-    mutationFn: async (values: TaskValues) => {
-      if (editingTask) {
-        return updateTask({ ...values, id: editingTask.id })
-      }
-      return addTask({ ...values, id: 0 })
-    },
+  const runningSet = useMemo(() => new Set(runningIds), [runningIds])
+
+  const updateMutation = useMutation({
+    mutationFn: (payload: Task) => updateTask(payload),
     onSuccess: (res) => {
-      if (res.code !== 0) return
-      toast.success(res.message)
-      queryClient.invalidateQueries({ queryKey: ['tasks'] })
-      setIsFormOpen(false)
-      setEditingTask(null)
-    },
-  })
-
-  const deleteTaskMutation = useMutation({
-    mutationFn: deleteTask,
-    onSuccess: (res) => {
-      if (res.code !== 0) return
-      toast.success(res.message)
-      queryClient.invalidateQueries({ queryKey: ['tasks'] })
-    },
-  })
-
-  const form = useForm<TaskValues>({
-    resolver: zodResolver(taskSchema),
-    defaultValues,
-  })
-
-  const selectedFunc = useWatch({
-    control: form.control,
-    name: 'task_func',
-  })
-  const pushEnabled = useWatch({
-    control: form.control,
-    name: 'push_enable',
-  })
-
-  // 表单关闭或推送未启用时派生为不显示帮助，不必再 effect 里复位状态
-  const templateHelpOpen = isTemplateHelpOpen && isFormOpen && !!pushEnabled
-
-  const selectedTaskFunc = useMemo(
-    () => taskFunctions?.find((item) => item.func_name === selectedFunc),
-    [selectedFunc, taskFunctions]
-  )
-  const funcArgRules = useMemo(
-    () => selectedTaskFunc?.func_args_rule ?? [],
-    [selectedTaskFunc]
-  )
-  const hasCoreArgs = Boolean(
-    selectedTaskFunc?.func_args?.length || funcArgRules.length
-  )
-
-  const runningTaskIds = useMemo(() => {
-    const ids = new Set<number>(runningTaskData?.task_ids ?? [])
-    submittingTaskIds.forEach((id) => ids.add(id))
-    return Array.from(ids)
-  }, [runningTaskData?.task_ids, submittingTaskIds])
-
-  useEffect(() => {
-    taskFunctionsRef.current = taskFunctions
-  }, [taskFunctions])
-
-  useEffect(() => {
-    if (!funcArgRules.length) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setDynamicArgs((prev) => (Object.keys(prev).length === 0 ? prev : {}))
-      return
-    }
-
-    setDynamicArgs(parseDynamicArgs(form.getValues('task_args'), funcArgRules))
-  }, [form, funcArgRules, selectedFunc])
-
-  useEffect(() => {
-    if (!selectedTaskFunc) return
-    if (!hasCoreArgs) {
-      form.setValue('task_args', '')
-      return
-    }
-    if (!funcArgRules.length) return
-    form.setValue('task_args', JSON.stringify(dynamicArgs))
-  }, [dynamicArgs, form, funcArgRules.length, hasCoreArgs, selectedTaskFunc])
-
-  useEffect(() => {
-    if (!isFormOpen) return
-    if (editingTask) {
-      form.reset({
-        ...defaultValues,
-        ...editingTask,
-        push_title_template: editingTask.push_title_template ?? '',
-        push_message_template: editingTask.push_message_template ?? '',
-      })
-      const targetFunc = taskFunctionsRef.current?.find(
-        (item) => item.func_name === editingTask.task_func
-      )
-      setDynamicArgs(
-        parseDynamicArgs(
-          editingTask.task_args,
-          targetFunc?.func_args_rule ?? []
-        )
-      )
-      return
-    }
-    form.reset(defaultValues)
-    setDynamicArgs({})
-  }, [editingTask, form, isFormOpen])
-
-  const handleDelete = (id: number) => {
-    deleteTaskMutation.mutate(id)
-  }
-
-  const handleRunTask = async (taskId: number) => {
-    if (runningTaskIds.includes(taskId)) return
-
-    setSubmittingTaskIds((prev) =>
-      prev.includes(taskId) ? prev : [...prev, taskId]
-    )
-    try {
-      const res = await runTask(taskId)
       if (res.code === 0) {
-        toast.success(res.message)
-        await queryClient.refetchQueries({ queryKey: ['task-running'] })
-        return
+        toast.success('任务设置已更新')
+        queryClient.invalidateQueries({ queryKey: ['tasks'] })
       }
-      return
-    } catch (error) {
-      const message = error instanceof Error ? error.message : '任务执行失败'
-      toast.error(message)
-    } finally {
-      setSubmittingTaskIds((prev) => prev.filter((id) => id !== taskId))
-    }
+    },
+  })
+
+  const runMutation = useMutation({
+    mutationFn: (taskId: number) => runTask(taskId),
+    onSuccess: (res) => {
+      if (res.code === 0) {
+        toast.success('任务已开始执行')
+        queryClient.invalidateQueries({ queryKey: ['tasks-running'] })
+      }
+    },
+  })
+
+  const openConfigDialog = (task: Task, forceEnable?: boolean) => {
+    const meta = funcMap.get(task.task_func)
+    setEditingTask(task)
+    setEditHours(parseHoursFromCron(task.task_cron, meta?.default_hours ?? 12))
+    setEditEnable(forceEnable ?? Boolean(task.enable))
+    setEditPushEnable(Boolean(task.push_enable))
+    setEditPushTitle(task.push_title_template ?? '')
+    setEditPushMsg(task.push_message_template ?? '')
+    setDynamicArgs(parseDynamicArgs(task.task_args, meta?.func_args_rule ?? []))
   }
+
+  const handleToggleEnable = (task: Task, nextEnable: boolean) => {
+    const meta = funcMap.get(task.task_func)
+    if (nextEnable && hasMissingRequiredArgs(task, meta)) {
+      toast.info('该任务需要先配置必填参数再启用')
+      openConfigDialog(task, true)
+      return
+    }
+    updateMutation.mutate({
+      ...task,
+      enable: nextEnable,
+    })
+  }
+
+  const handleIntervalChange = (task: Task, hoursStr: string) => {
+    const hours = Math.max(1, Number(hoursStr) || 12)
+    updateMutation.mutate({
+      ...task,
+      task_cron: `interval:${hours}h`,
+    })
+  }
+
+  const handleSaveDialog = () => {
+    if (!editingTask) return
+    const meta = funcMap.get(editingTask.task_func)
+    const rules = meta?.func_args_rule ?? []
+    const hours = Math.max(1, Math.min(720, Number(editHours) || 12))
+    const serialized = serializeDynamicArgs(dynamicArgs, rules)
+    if (editEnable && serialized.error) {
+      toast.error(serialized.error)
+      return
+    }
+
+    updateMutation.mutate(
+      {
+        ...editingTask,
+        task_cron: `interval:${hours}h`,
+        task_args: serialized.error ? editingTask.task_args : serialized.json,
+        enable: editEnable,
+        push_enable: editPushEnable,
+        push_title_template: editPushTitle,
+        push_message_template: editPushMsg,
+      },
+      {
+        onSuccess: (res) => {
+          if (res.code === 0) {
+            setEditingTask(null)
+          }
+        },
+      }
+    )
+  }
+
+  const groupedTasks = useMemo(() => {
+    const groups: Record<string, Task[]> = {
+      data: [],
+      subscribe: [],
+      maintenance: [],
+    }
+    tasks.forEach((task) => {
+      const cat = funcMap.get(task.task_func)?.category || 'maintenance'
+      if (!groups[cat]) groups[cat] = []
+      groups[cat].push(task)
+    })
+    return groups
+  }, [tasks, funcMap])
+
+  const editingMeta = editingTask
+    ? funcMap.get(editingTask.task_func)
+    : undefined
 
   return (
-    <div className='flex h-full flex-col space-y-2 overflow-hidden'>
-      <div className='shrink-0'>
-        <div className='flex items-center justify-between rounded-2xl border p-4 shadow-sm'>
-          <div className='space-y-1'>
-            <p className='flex items-center gap-1 text-xs text-muted-foreground'>
-              <Zap className='h-3 w-3 fill-amber-500 text-amber-500' />
-              当前激活任务：{tasks?.filter((item) => item.enable).length || 0}
-            </p>
-          </div>
+    <div className='scrollbar-hide flex-1 space-y-5 overflow-auto pb-8'>
+      {isTasksLoading && (
+        <div className='flex items-center justify-center py-16 text-muted-foreground'>
+          <Loader2 className='mr-2 h-5 w-5 animate-spin' />
+          加载任务列表中...
+        </div>
+      )}
 
-          <Dialog open={isFormOpen} onOpenChange={setIsFormOpen}>
-            <DialogTrigger asChild>
-              <Button variant='outline' onClick={() => setEditingTask(null)}>
-                <Brush />
-                铭刻阵纹
-              </Button>
-            </DialogTrigger>
-            <DialogContent
-              onOpenAutoFocus={(event) => event.preventDefault()}
-              className='scrollbar-hide overflow-auto'
-            >
-              <DialogHeader>
-                <DialogTitle>
-                  {editingTask ? '编辑阵纹' : '创建阵纹'}
-                </DialogTitle>
-              </DialogHeader>
+      {!isTasksLoading &&
+        CATEGORY_META.map((cat) => {
+          const items = groupedTasks[cat.key] || []
+          if (items.length === 0) return null
+          return (
+            <Card key={cat.key}>
+              <CardHeader className='pb-3'>
+                <CardTitle className='flex items-center gap-2 text-base'>
+                  <SlidersHorizontal className='h-4 w-4 text-primary' />
+                  {cat.title}
+                </CardTitle>
+                <p className='text-xs text-muted-foreground'>{cat.desc}</p>
+              </CardHeader>
+              <CardContent className='divide-y p-0'>
+                {items.map((task) => {
+                  const meta = funcMap.get(task.task_func)
+                  const hours = parseHoursFromCron(
+                    task.task_cron,
+                    meta?.default_hours ?? 12
+                  )
+                  const isRunning = runningSet.has(task.id)
+                  const hourOptions = Array.from(
+                    new Set([...PRESET_INTERVAL_HOURS, hours])
+                  ).sort((a, b) => a - b)
 
-              <Form {...form}>
-                <form
-                  onSubmit={form.handleSubmit((values) =>
-                    saveTaskMutation.mutate(values)
-                  )}
-                  className='space-y-4'
-                >
-                  <FormField
-                    control={form.control}
-                    name='task_name'
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>任务名称</FormLabel>
-                        <FormControl>
-                          <Input placeholder='输入任务名称' {...field} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
+                  return (
+                    <div
+                      key={task.id}
+                      className='flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between'
+                    >
+                      <div className='min-w-0 flex-1 space-y-1'>
+                        <div className='flex flex-wrap items-center gap-2'>
+                          <span className='font-medium'>
+                            {meta?.func_label || task.task_name}
+                          </span>
+                          {isRunning ? (
+                            <Badge variant='default' className='gap-1 text-xs'>
+                              <Loader2 className='h-3 w-3 animate-spin' />
+                              执行中
+                            </Badge>
+                          ) : task.enable ? (
+                            <Badge variant='secondary' className='text-xs'>
+                              已开启
+                            </Badge>
+                          ) : (
+                            <Badge
+                              variant='outline'
+                              className='text-xs text-muted-foreground'
+                            >
+                              未开启
+                            </Badge>
+                          )}
+                        </div>
+                        {meta?.description && (
+                          <p className='text-xs text-muted-foreground'>
+                            {meta.description}
+                          </p>
+                        )}
+                      </div>
 
-                  <FormField
-                    control={form.control}
-                    name='task_func'
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>任务核心</FormLabel>
-                        <FormControl>
+                      <div className='flex flex-wrap items-center gap-2.5 sm:shrink-0'>
+                        <div className='flex items-center gap-1.5'>
+                          <Clock className='h-3.5 w-3.5 text-muted-foreground' />
                           <Select
-                            onValueChange={field.onChange}
-                            value={field.value}
+                            value={String(hours)}
+                            onValueChange={(val) =>
+                              handleIntervalChange(task, val)
+                            }
+                            disabled={updateMutation.isPending}
                           >
-                            <SelectTrigger className='w-full'>
-                              <SelectValue placeholder='选择任务核心' />
+                            <SelectTrigger className='h-8 w-[112px] text-xs'>
+                              <SelectValue />
                             </SelectTrigger>
-                            <SelectContent className='w-full'>
-                              {taskFunctions?.map((item) => (
-                                <SelectItem
-                                  key={item.func_name}
-                                  value={item.func_name}
-                                >
-                                  {item.func_label}
+                            <SelectContent>
+                              {hourOptions.map((h) => (
+                                <SelectItem key={h} value={String(h)}>
+                                  每 {h} 小时
                                 </SelectItem>
                               ))}
                             </SelectContent>
                           </Select>
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
+                        </div>
 
-                  {hasCoreArgs && (
-                    <FormField
-                      control={form.control}
-                      name='task_args'
-                      render={() => (
-                        <FormItem>
-                          <FormLabel>核心参数</FormLabel>
-                          {funcArgRules.length ? (
-                            <div className='space-y-3 rounded-md border p-3'>
-                              {funcArgRules.map((rule) => (
-                                <div key={rule.key} className='space-y-1'>
-                                  <div className='flex items-center gap-1 text-sm'>
-                                    <span>{rule.label}</span>
-                                    {isRuleRequired(rule) && (
-                                      <span className='text-destructive'>
-                                        *
-                                      </span>
-                                    )}
-                                  </div>
+                        <Button
+                          type='button'
+                          size='sm'
+                          variant='outline'
+                          className='h-8 px-2.5 text-xs'
+                          onClick={() => openConfigDialog(task)}
+                        >
+                          <Settings2 className='mr-1 h-3.5 w-3.5' />
+                          参数
+                        </Button>
 
-                                  {rule.type === 'string' && (
-                                    <Input
-                                      value={
-                                        (dynamicArgs[rule.key] as string) ?? ''
-                                      }
-                                      onChange={(event) =>
-                                        setDynamicArgs((prev) => ({
-                                          ...prev,
-                                          [rule.key]: event.target.value,
-                                        }))
-                                      }
-                                      placeholder={
-                                        rule.placeholder ??
-                                        `请输入${rule.label}`
-                                      }
-                                    />
-                                  )}
-
-                                  {rule.type === 'directory' && (
-                                    <DirectoryPicker
-                                      value={String(
-                                        dynamicArgs[rule.key] ?? ''
-                                      )}
-                                      onChange={(value) =>
-                                        setDynamicArgs((prev) => ({
-                                          ...prev,
-                                          [rule.key]: value,
-                                        }))
-                                      }
-                                      placeholder={
-                                        rule.placeholder ??
-                                        `请选择${rule.label}`
-                                      }
-                                    />
-                                  )}
-
-                                  {rule.type === 'number' && (
-                                    <Input
-                                      type='number'
-                                      value={
-                                        (dynamicArgs[rule.key] as string) ?? ''
-                                      }
-                                      onChange={(event) =>
-                                        setDynamicArgs((prev) => ({
-                                          ...prev,
-                                          [rule.key]: event.target.value,
-                                        }))
-                                      }
-                                      placeholder={
-                                        rule.placeholder ??
-                                        `请输入${rule.label}`
-                                      }
-                                    />
-                                  )}
-
-                                  {rule.type === 'select' && (
-                                    <Select
-                                      value={String(
-                                        dynamicArgs[rule.key] ?? ''
-                                      )}
-                                      onValueChange={(value) =>
-                                        setDynamicArgs((prev) => ({
-                                          ...prev,
-                                          [rule.key]: value,
-                                        }))
-                                      }
-                                    >
-                                      <SelectTrigger className='w-full'>
-                                        <SelectValue
-                                          placeholder={
-                                            rule.placeholder ??
-                                            `请选择${rule.label}`
-                                          }
-                                        />
-                                      </SelectTrigger>
-                                      <SelectContent className='w-full'>
-                                        {rule.options?.map((opt) => (
-                                          <SelectItem
-                                            key={opt.value}
-                                            value={opt.value}
-                                          >
-                                            {opt.label}
-                                          </SelectItem>
-                                        ))}
-                                      </SelectContent>
-                                    </Select>
-                                  )}
-
-                                  {rule.type === 'boolean' && (
-                                    <div className='flex justify-end'>
-                                      <Switch
-                                        checked={Boolean(dynamicArgs[rule.key])}
-                                        onCheckedChange={(checked) =>
-                                          setDynamicArgs((prev) => ({
-                                            ...prev,
-                                            [rule.key]: checked,
-                                          }))
-                                        }
-                                      />
-                                    </div>
-                                  )}
-
-                                  {rule.type === 'multi-select' && (
-                                    <div className='flex flex-wrap gap-2'>
-                                      {rule.options?.map((opt) => {
-                                        const selected = (
-                                          (dynamicArgs[rule.key] as string[]) ??
-                                          []
-                                        ).includes(opt.value)
-                                        return (
-                                          <Button
-                                            key={opt.value}
-                                            type='button'
-                                            size='sm'
-                                            variant={
-                                              selected ? 'default' : 'outline'
-                                            }
-                                            className={cn(
-                                              'transition-all duration-150 active:scale-95',
-                                              selected
-                                                ? 'scale-105 shadow-sm'
-                                                : 'border-dashed opacity-60 hover:opacity-90'
-                                            )}
-                                            onClick={() => {
-                                              setDynamicArgs((prev) => {
-                                                const current =
-                                                  (prev[
-                                                    rule.key
-                                                  ] as string[]) ?? []
-                                                return {
-                                                  ...prev,
-                                                  [rule.key]: selected
-                                                    ? current.filter(
-                                                        (value) =>
-                                                          value !== opt.value
-                                                      )
-                                                    : [...current, opt.value],
-                                                }
-                                              })
-                                            }}
-                                          >
-                                            {opt.label}
-                                          </Button>
-                                        )
-                                      })}
-                                    </div>
-                                  )}
-
-                                  {rule.description && (
-                                    <p className='text-xs text-muted-foreground'>
-                                      {rule.description}
-                                    </p>
-                                  )}
-                                </div>
-                              ))}
-                            </div>
+                        <Button
+                          type='button'
+                          size='sm'
+                          variant='outline'
+                          className='h-8 px-2.5 text-xs'
+                          disabled={isRunning || runMutation.isPending}
+                          onClick={() => runMutation.mutate(task.id)}
+                        >
+                          {isRunning ? (
+                            <Loader2 className='mr-1 h-3.5 w-3.5 animate-spin' />
                           ) : (
-                            <FormControl>
-                              <Textarea
-                                {...form.register('task_args')}
-                                placeholder='{"arg_name":"arg_value"}'
-                              />
-                            </FormControl>
+                            <Play className='mr-1 h-3.5 w-3.5' />
                           )}
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
+                          立即运行
+                        </Button>
+
+                        <Switch
+                          checked={Boolean(task.enable)}
+                          disabled={updateMutation.isPending}
+                          onCheckedChange={(checked) =>
+                            handleToggleEnable(task, checked)
+                          }
+                          aria-label={`启用 ${meta?.func_label || task.task_name}`}
+                        />
+                      </div>
+                    </div>
+                  )
+                })}
+              </CardContent>
+            </Card>
+          )
+        })}
+
+      <Dialog
+        open={Boolean(editingTask)}
+        onOpenChange={(open) => {
+          if (!open) setEditingTask(null)
+        }}
+      >
+        <DialogContent className='max-h-[85vh] overflow-y-auto sm:max-w-lg'>
+          <DialogHeader>
+            <DialogTitle>
+              {editingMeta?.func_label || editingTask?.task_name} — 参数设置
+            </DialogTitle>
+            {editingMeta?.description && (
+              <DialogDescription>{editingMeta.description}</DialogDescription>
+            )}
+          </DialogHeader>
+
+          <div className='space-y-4 py-2'>
+            <div className='grid gap-4 sm:grid-cols-2'>
+              <div className='space-y-1.5'>
+                <Label htmlFor='task-interval-hours'>运行周期（小时）</Label>
+                <Input
+                  id='task-interval-hours'
+                  type='number'
+                  min={1}
+                  max={720}
+                  value={editHours}
+                  onChange={(e) =>
+                    setEditHours(Math.max(1, Number(e.target.value) || 1))
+                  }
+                />
+              </div>
+              <div className='flex items-center justify-between rounded-lg border px-3 py-2'>
+                <Label htmlFor='task-enable-switch'>启用该定时任务</Label>
+                <Switch
+                  id='task-enable-switch'
+                  checked={editEnable}
+                  onCheckedChange={setEditEnable}
+                />
+              </div>
+            </div>
+
+            {(editingMeta?.func_args_rule || []).map((rule) => {
+              const value = dynamicArgs[rule.key]
+              const required = isRuleRequired(rule)
+              return (
+                <div key={rule.key} className='space-y-1.5'>
+                  <Label>
+                    {rule.label}
+                    {required && (
+                      <span className='ms-1 text-destructive'>*</span>
+                    )}
+                  </Label>
+                  {rule.description && (
+                    <p className='text-xs text-muted-foreground'>
+                      {rule.description}
+                    </p>
                   )}
 
-                  <FormField
-                    control={form.control}
-                    name='task_cron'
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>运行周期</FormLabel>
-                        <FormControl>
-                          <div className='relative'>
-                            <Input {...field} />
-                            <Clock className='absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-muted-foreground' />
-                          </div>
-                        </FormControl>
-                        <FormDescription>
-                          <span className='rounded bg-muted px-1.5 py-0.5 italic'>
-                            */5 * * * *（每 5 分钟）
-                          </span>
-                          <span className='ml-2 rounded bg-muted px-1.5 py-0.5 italic'>
-                            0 0 * * *（每天）
-                          </span>
-                        </FormDescription>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name='enable'
-                    render={({ field }) => (
-                      <FormItem className='flex items-center justify-between'>
-                        <FormLabel>启用任务</FormLabel>
-                        <FormControl>
-                          <Switch
-                            checked={field.value}
-                            onCheckedChange={field.onChange}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name='push_enable'
-                    render={({ field }) => (
-                      <FormItem className='flex items-center justify-between'>
-                        <div className='space-y-1'>
-                          <FormLabel>启用推送</FormLabel>
-                          <FormDescription>
-                            任务执行后可作为是否推送的配置开关。
-                          </FormDescription>
-                        </div>
-                        <FormControl>
-                          <Switch
-                            checked={field.value}
-                            onCheckedChange={field.onChange}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  {pushEnabled && (
-                    <div className='space-y-4 rounded-lg border p-4'>
-                      <div className='space-y-3 rounded-md border bg-muted/20 p-3'>
-                        <div className='flex items-start justify-between gap-3'>
-                          <div className='space-y-1'>
-                            <p className='text-sm font-medium'>推送模板</p>
-                            <p className='text-xs text-muted-foreground'>
-                              支持使用 Jinja 变量，留空时会回退到系统默认模板。
-                            </p>
-                          </div>
-                          <Button
-                            type='button'
-                            variant='outline'
-                            size='sm'
-                            className='shrink-0'
-                            onClick={() =>
-                              setIsTemplateHelpOpen((prev) => !prev)
-                            }
-                          >
-                            <HelpCircle className='h-4 w-4' />
-                            可用字段
-                          </Button>
-                        </div>
-
-                        {templateHelpOpen && (
-                          <div className='max-h-96 touch-pan-y space-y-4 overflow-y-auto overscroll-contain rounded-md border bg-background/95 p-4 text-sm shadow-sm'>
-                            <div className='space-y-1'>
-                              <p className='font-medium'>可用字段说明</p>
-                              <p className='text-xs text-muted-foreground'>
-                                下面这些变量可以直接写进标题或正文模板，系统会在任务执行后自动替换成真实内容。
-                              </p>
-                            </div>
-
-                            <div className='grid gap-2 rounded-md border bg-muted/30 p-3 text-xs'>
-                              {pushTemplateVariables.map((item) => (
-                                <div
-                                  key={item.key}
-                                  className='grid gap-1 md:grid-cols-[220px_1fr]'
-                                >
-                                  <code className='text-[11px] break-all'>
-                                    {item.key}
-                                  </code>
-                                  <span className='text-muted-foreground'>
-                                    {item.description}
-                                  </span>
-                                </div>
-                              ))}
-                            </div>
-
-                            <div className='space-y-3'>
-                              <div className='space-y-2'>
-                                <p className='text-xs font-medium'>
-                                  正文默认模板
-                                </p>
-                                <pre className='rounded-md border bg-muted/30 p-3 text-[11px] whitespace-pre-wrap'>
-                                  {defaultPushMessageTemplate}
-                                </pre>
-                              </div>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-
-                      <FormField
-                        control={form.control}
-                        name='push_message_template'
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>推送正文模板</FormLabel>
-                            <FormControl>
-                              <Textarea
-                                {...field}
-                                rows={8}
-                                placeholder={defaultPushMessageTemplate}
-                              />
-                            </FormControl>
-                            <FormDescription>
-                              留空时使用默认正文模板。
-                            </FormDescription>
-                            <FormMessage />
-                          </FormItem>
-                        )}
+                  {rule.type === 'boolean' && (
+                    <div className='flex items-center gap-2 pt-1'>
+                      <Switch
+                        checked={Boolean(value)}
+                        onCheckedChange={(checked) =>
+                          setDynamicArgs((prev) => ({
+                            ...prev,
+                            [rule.key]: checked,
+                          }))
+                        }
                       />
+                      <span className='text-xs text-muted-foreground'>
+                        {value ? '已开启' : '已关闭'}
+                      </span>
                     </div>
                   )}
 
-                  <Button
-                    type='submit'
-                    disabled={saveTaskMutation.isPending}
-                    className='w-full'
-                  >
-                    {saveTaskMutation.isPending ? '保存中...' : '保存配置'}
-                  </Button>
-                </form>
-              </Form>
-            </DialogContent>
-          </Dialog>
-        </div>
-      </div>
+                  {rule.type === 'select' && (
+                    <Select
+                      value={String(value ?? '')}
+                      onValueChange={(nextVal) =>
+                        setDynamicArgs((prev) => ({
+                          ...prev,
+                          [rule.key]: nextVal,
+                        }))
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder='请选择' />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {(rule.options || []).map((opt) => (
+                          <SelectItem key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
 
-      <div
-        className='scrollbar-hide flex-1 overflow-auto'
-        data-main-scroll-container
-      >
-        {isMobile ? (
-          <TaskTableMobile
-            data={tasks}
-            isLoading={isLoading}
-            onRun={handleRunTask}
-            runningTaskIds={runningTaskIds}
-            onDelete={handleDelete}
-            onEdit={(task) => {
-              setEditingTask(task)
-              setIsFormOpen(true)
-            }}
-          />
-        ) : (
-          <TaskTableDesktop
-            data={tasks}
-            isLoading={isLoading}
-            onRun={handleRunTask}
-            runningTaskIds={runningTaskIds}
-            onDelete={handleDelete}
-            onEdit={(task) => {
-              setEditingTask(task)
-              setIsFormOpen(true)
-            }}
-          />
-        )}
-      </div>
+                  {rule.type === 'multi-select' && (
+                    <div className='flex flex-wrap gap-3 rounded-lg border p-3'>
+                      {(rule.options || []).map((opt) => {
+                        const selected = Array.isArray(value)
+                          ? value.includes(opt.value)
+                          : false
+                        return (
+                          <label
+                            key={opt.value}
+                            className='flex cursor-pointer items-center gap-2 text-sm'
+                          >
+                            <Checkbox
+                              checked={selected}
+                              onCheckedChange={(checked) => {
+                                const current = Array.isArray(value)
+                                  ? value
+                                  : []
+                                const next = checked
+                                  ? Array.from(new Set([...current, opt.value]))
+                                  : current.filter((item) => item !== opt.value)
+                                setDynamicArgs((prev) => ({
+                                  ...prev,
+                                  [rule.key]: next,
+                                }))
+                              }}
+                            />
+                            <span>{opt.label}</span>
+                          </label>
+                        )
+                      })}
+                      {(rule.options || []).length === 0 && (
+                        <span className='text-xs text-muted-foreground'>
+                          暂无可选项
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {rule.type === 'directory' && (
+                    <DirectoryPicker
+                      value={String(value ?? '')}
+                      onChange={(nextPath) =>
+                        setDynamicArgs((prev) => ({
+                          ...prev,
+                          [rule.key]: nextPath,
+                        }))
+                      }
+                    />
+                  )}
+
+                  {(rule.type === 'string' || rule.type === 'number') && (
+                    <Input
+                      type={rule.type === 'number' ? 'number' : 'text'}
+                      value={String(value ?? '')}
+                      placeholder={rule.placeholder || ''}
+                      onChange={(e) =>
+                        setDynamicArgs((prev) => ({
+                          ...prev,
+                          [rule.key]: e.target.value,
+                        }))
+                      }
+                    />
+                  )}
+                </div>
+              )
+            })}
+
+            <div className='space-y-3 rounded-lg border border-dashed p-3'>
+              <div className='flex items-center justify-between'>
+                <Label htmlFor='task-push-switch'>执行完成后推送通知</Label>
+                <Switch
+                  id='task-push-switch'
+                  checked={editPushEnable}
+                  onCheckedChange={setEditPushEnable}
+                />
+              </div>
+              {editPushEnable && (
+                <div className='space-y-2'>
+                  <Input
+                    value={editPushTitle}
+                    onChange={(e) => setEditPushTitle(e.target.value)}
+                    placeholder='通知标题模板（可选）'
+                  />
+                  <Textarea
+                    rows={3}
+                    value={editPushMsg}
+                    onChange={(e) => setEditPushMsg(e.target.value)}
+                    placeholder='通知正文模板（可选，支持 {{ message }} 等变量）'
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button
+              type='button'
+              variant='outline'
+              onClick={() => setEditingTask(null)}
+            >
+              取消
+            </Button>
+            <Button
+              type='button'
+              onClick={handleSaveDialog}
+              disabled={updateMutation.isPending}
+            >
+              {updateMutation.isPending && (
+                <Loader2 className='mr-2 h-4 w-4 animate-spin' />
+              )}
+              保存设置
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

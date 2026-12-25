@@ -1,6 +1,6 @@
 ﻿import { useMemo, useRef, useState, useEffect, type ComponentType } from 'react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { Film, Loader2, SearchIcon, Sparkles, Users } from 'lucide-react'
+import { Film, Loader2, SearchIcon, Users } from 'lucide-react'
 import type { Cast } from '@/api/cast.ts'
 import { type Movie } from '@/api/movie.ts'
 import {
@@ -19,12 +19,10 @@ import { CastSubscribeDialog } from '@/features/rank/cast/subscribe-dialog.tsx'
 import { MovieCard } from '@/features/rank/movie/movie-card.tsx'
 import { SubscribeDialog } from '@/features/rank/movie/subscribe-dialog.tsx'
 import { CastCard } from '@/features/subscribes/cast-subscribe-card.tsx'
-import { GeneralSubscribePanel } from '@/features/subscribes/general-subscribe-panel.tsx'
 
-type SubscribeEntityTab = 'movie' | 'cast' | 'general'
+type SubscribeEntityTab = 'movie' | 'cast'
 type MovieSubscribeStatusTab = 'active' | 'completed' | 'paused'
 type CastSubscribeStatusTab = 'active' | 'paused'
-type GeneralSubscribeStatusTab = 'active' | 'paused'
 
 const ENTITY_TABS: Array<{
   value: SubscribeEntityTab
@@ -34,7 +32,6 @@ const ENTITY_TABS: Array<{
 }> = [
   { value: 'movie', label: '影片订阅', mobileLabel: '影片', icon: Film },
   { value: 'cast', label: '演员订阅', mobileLabel: '演员', icon: Users },
-  { value: 'general', label: '综合订阅', mobileLabel: '综合', icon: Sparkles },
 ]
 
 const MOVIE_STATUS_TABS: Array<{
@@ -54,23 +51,12 @@ const CAST_STATUS_TABS: Array<{
   { value: 'paused', label: '已暂停' },
 ]
 
-const GENERAL_STATUS_TABS: Array<{
-  value: GeneralSubscribeStatusTab
-  label: string
-}> = [
-  { value: 'active', label: '订阅中' },
-  { value: 'paused', label: '已暂停' },
-]
-
 export function SubscribeList() {
   const isMobile = useIsMobile()
   const [entityType, setEntityType] = useState<SubscribeEntityTab>('movie')
   const [movieStatus, setMovieStatus] =
     useState<MovieSubscribeStatusTab>('active')
   const [castStatus, setCastStatus] = useState<CastSubscribeStatusTab>('active')
-  const [generalStatus, setGeneralStatus] =
-    useState<GeneralSubscribeStatusTab>('active')
-  const [generalTotal, setGeneralTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [keyword, setKeyword] = useState('')
   const debouncedKeyword = useDebounce(keyword, 300)
@@ -87,7 +73,7 @@ export function SubscribeList() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPage(1)
-  }, [entityType, movieStatus, castStatus, generalStatus, debouncedKeyword])
+  }, [entityType, movieStatus, castStatus, debouncedKeyword])
 
   const desktopMovieQuery = useQuery({
     queryKey: [
@@ -171,20 +157,11 @@ export function SubscribeList() {
   const activeMobileQuery =
     entityType === 'movie' ? mobileMovieQuery : mobileCastQuery
   const activeStatusTabs =
-    entityType === 'movie'
-      ? MOVIE_STATUS_TABS
-      : entityType === 'cast'
-        ? CAST_STATUS_TABS
-        : GENERAL_STATUS_TABS
-  const activeStatusValue =
-    entityType === 'movie'
-      ? movieStatus
-      : entityType === 'cast'
-        ? castStatus
-        : generalStatus
+    entityType === 'movie' ? MOVIE_STATUS_TABS : CAST_STATUS_TABS
+  const activeStatusValue = entityType === 'movie' ? movieStatus : castStatus
 
   useEffect(() => {
-    if (!isMobile || entityType === 'general' || !loadMoreRef.current) return
+    if (!isMobile || !loadMoreRef.current) return
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (
@@ -199,7 +176,7 @@ export function SubscribeList() {
     )
     observer.observe(loadMoreRef.current)
     return () => observer.disconnect()
-  }, [activeMobileQuery, entityType, isMobile])
+  }, [activeMobileQuery, isMobile])
 
   const movieItems = useMemo(() => {
     if (entityType !== 'movie') return []
@@ -230,9 +207,6 @@ export function SubscribeList() {
   ])
 
   const total = useMemo(() => {
-    if (entityType === 'general') {
-      return generalTotal
-    }
     if (entityType === 'movie') {
       return isMobile
         ? (mobileMovieQuery.data?.pages[0]?.total ?? 0)
@@ -245,7 +219,6 @@ export function SubscribeList() {
     desktopCastQuery.data?.total,
     desktopMovieQuery.data?.total,
     entityType,
-    generalTotal,
     isMobile,
     mobileCastQuery.data?.pages,
     mobileMovieQuery.data?.pages,
@@ -254,33 +227,21 @@ export function SubscribeList() {
   const pageSize =
     entityType === 'movie'
       ? desktopMovieQuery.data?.pageSize || 20
-      : entityType === 'cast'
-        ? desktopCastQuery.data?.pageSize || 20
-        : 20
+      : desktopCastQuery.data?.pageSize || 20
 
   const isLoading =
-    entityType === 'general'
-      ? false
-      : entityType === 'movie'
-        ? isMobile
-          ? mobileMovieQuery.isLoading
-          : desktopMovieQuery.isLoading
-        : isMobile
-          ? mobileCastQuery.isLoading
-          : desktopCastQuery.isLoading
+    entityType === 'movie'
+      ? isMobile
+        ? mobileMovieQuery.isLoading
+        : desktopMovieQuery.isLoading
+      : isMobile
+        ? mobileCastQuery.isLoading
+        : desktopCastQuery.isLoading
 
   const placeholder =
-    entityType === 'movie'
-      ? '搜索番号、标题、描述、演员姓名'
-      : entityType === 'cast'
-        ? '搜索演员姓名'
-        : '搜索番号前缀、发行商、系列、制作商、类型'
+    entityType === 'movie' ? '搜索番号、标题、描述、演员姓名' : '搜索演员姓名'
   const hasItems =
-    entityType === 'general'
-      ? true
-      : entityType === 'movie'
-        ? movieItems.length > 0
-        : castItems.length > 0
+    entityType === 'movie' ? movieItems.length > 0 : castItems.length > 0
 
   return (
     <div className='-mx-4 flex flex-col space-y-3 overflow-hidden md:mx-0 md:w-full'>
@@ -315,11 +276,7 @@ export function SubscribeList() {
               setMovieStatus(value as MovieSubscribeStatusTab)
               return
             }
-            if (entityType === 'cast') {
-              setCastStatus(value as CastSubscribeStatusTab)
-              return
-            }
-            setGeneralStatus(value as GeneralSubscribeStatusTab)
+            setCastStatus(value as CastSubscribeStatusTab)
           }}
         >
           <TabsList className='w-full gap-2 bg-transparent p-0'>
@@ -352,16 +309,8 @@ export function SubscribeList() {
         className='scrollbar-hide flex-1 overflow-auto'
         data-main-scroll-container
       >
-        {entityType !== 'general' && isLoading && <Loading />}
-        {entityType !== 'general' && !isLoading && !hasItems && <EmptyState />}
-
-        {entityType === 'general' && (
-          <GeneralSubscribePanel
-            status={generalStatus}
-            keyword={debouncedKeyword || undefined}
-            onTotalChange={setGeneralTotal}
-          />
-        )}
+        {isLoading && <Loading />}
+        {!isLoading && !hasItems && <EmptyState />}
 
         {entityType === 'movie' && (
           <div className='grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-6'>
@@ -412,7 +361,7 @@ export function SubscribeList() {
           </div>
         )}
 
-        {isMobile && entityType !== 'general' && (
+        {isMobile && (
           <div ref={loadMoreRef} className='py-4 text-center'>
             {activeMobileQuery.isFetchingNextPage && (
               <div className='flex items-center justify-center gap-2 text-muted-foreground'>
@@ -429,7 +378,7 @@ export function SubscribeList() {
         )}
       </div>
 
-      {!isMobile && entityType !== 'general' && (
+      {!isMobile && (
         <div className='mx-4 shrink-0'>
           <CommonPagination
             page={page}

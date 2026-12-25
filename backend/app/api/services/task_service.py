@@ -21,7 +21,17 @@ from app.utils.task_runtime import is_task_running, mark_task_running, unmark_ta
 
 
 def list_task(db: Session):
-    task_list = db.query(Task).order_by(Task.enable.desc(), Task.id.asc()).all()
+    from app.scheduler import PRESET_ORDER, ensure_preset_tasks, restart_scheduler
+
+    changed = ensure_preset_tasks(db)
+    if changed:
+        db.commit()
+        try:
+            restart_scheduler()
+        except Exception:
+            logger.warning('预设任务初始化后重载调度器失败', exc_info=True)
+    task_list = db.query(Task).order_by(Task.id.asc()).all()
+    task_list.sort(key=lambda item: (PRESET_ORDER.get(item.task_func, 999), item.id))
     return success(task_list)
 
 
@@ -148,19 +158,26 @@ def _get_required_arg_keys(func_meta: dict | None) -> list[str]:
 
 
 def _validate_task_form(task_form: TaskForm) -> str | None:
-    from app.scheduler import find_func
+    from app.scheduler import build_trigger, find_func
 
     func_meta = find_func(task_form.task_func)
     if not func_meta:
         return f'未找到任务函数: {task_form.task_func}'
 
+    try:
+        build_trigger(task_form.task_cron)
+    except Exception as exc:
+        return f'无效的定时设置（{task_form.task_cron}）：{exc}'
+
     parsed_args, parse_error = _parse_task_args(task_form.task_args)
     if parse_error:
         return parse_error
 
-    is_valid, message = validate_func_args(parsed_args, _get_required_arg_keys(func_meta))
-    if not is_valid:
-        return message
+    # 仅在启用任务时强制检查必填参数，方便预设任务在未填写参数时先保持关闭状态
+    if task_form.enable:
+        is_valid, message = validate_func_args(parsed_args, _get_required_arg_keys(func_meta))
+        if not is_valid:
+            return message
 
     report_error = _validate_subscription_report_args(parsed_args, task_form.task_func)
     if report_error:

@@ -310,3 +310,114 @@ def sync_javdb_top_movie(rank_type_list):
                 'message': 'JavDB榜单无结果',
             })
     return results
+
+
+DEFAULT_RANK_TARGETS = [
+    f'javdb-0-{javdb.DAILY}',
+    f'javdb-0-{javdb.WEEKLY}',
+    f'javdb-0-{javdb.MONTHLY}',
+    f'library-{Library.MOSTWANTED}',
+    'cast-popular',
+]
+
+
+@task_monitor
+def sync_ranks(
+    rank_targets: list[str] | None = None,
+    javdb_web_host: str | None = None,
+    library_mostwanted_fallback_url: str | None = None,
+):
+    """统一榜单同步任务：合并 JavDB 影片榜、图书馆最想要兜底榜、JavDB 热门演员榜。"""
+    targets = [str(item).strip() for item in (rank_targets or DEFAULT_RANK_TARGETS) if str(item).strip()]
+    if not targets:
+        targets = list(DEFAULT_RANK_TARGETS)
+
+    clean_javdb_host = str(javdb_web_host or '').strip() or None
+    clean_fallback_url = str(library_mostwanted_fallback_url or '').strip() or None
+
+    results: list[dict] = []
+    synced_count = 0
+    total_items = 0
+
+    for target in targets:
+        if target == 'cast-popular':
+            logger.info(f"统一榜单同步：开始抓取热门演员榜 | javdb_host={clean_javdb_host or '(默认)'}")
+            try:
+                top_casts = javdb_web.fetch_popular_actors('censored', base_url=clean_javdb_host) or []
+            except Exception as exc:
+                logger.warning(f"JavDB 热门演员榜抓取异常 | error={exc}")
+                top_casts = []
+            rank_name = f'library-{library.STAR_MOSTFAV}'
+            if top_casts:
+                save_result = save_top_cast(top_casts, rank_name)
+                synced_count += 1
+                total_items += len(top_casts)
+                results.append({
+                    'rank_name': rank_name,
+                    'count': len(top_casts),
+                    'saved': save_result.get('saved', False),
+                    'saved_count': save_result.get('count', 0),
+                    'source': 'javdb_web',
+                    'message': save_result.get('message') or '女修榜同步完成',
+                })
+            else:
+                results.append({'rank_name': rank_name, 'count': 0, 'saved': False, 'message': '热门演员榜无结果'})
+            continue
+
+        if target == f'library-{Library.MOSTWANTED}':
+            logger.info(
+                f"统一榜单同步：开始抓取图书馆最想要榜（兜底接口） | url={clean_fallback_url or '(默认)'}"
+            )
+            top_movie = library.get_mostwanted_fallback(fallback_url=clean_fallback_url) or []
+            rank_name = f'library-{Library.MOSTWANTED}'
+            if top_movie:
+                save_result = save_top_movie(top_movie, rank_name)
+                synced_count += 1
+                total_items += len(top_movie)
+                results.append({
+                    'rank_name': rank_name,
+                    'count': len(top_movie),
+                    'saved': save_result.get('saved', False),
+                    'saved_count': save_result.get('count', 0),
+                    'source': 'worker_fallback',
+                    'message': save_result.get('message') or '图书馆最想要榜同步完成',
+                })
+            else:
+                results.append({'rank_name': rank_name, 'count': 0, 'saved': False, 'message': '图书馆最想要榜无结果'})
+            continue
+
+        if target.startswith('javdb-'):
+            parts = target.split('-')
+            if len(parts) == 3:
+                _, section_type, period = parts
+                logger.info(f"统一榜单同步：开始抓取 JavDB 榜单 | rank={target}")
+                top_movies = javdb.get_top_movie(section_type, period)
+                if not top_movies:
+                    top_movies = javdb_web.fetch_ranking_movies(
+                        section_type, period, base_url=clean_javdb_host
+                    )
+                if top_movies:
+                    save_result = save_top_movie(top_movies, target)
+                    synced_count += 1
+                    total_items += len(top_movies)
+                    results.append({
+                        'rank_name': target,
+                        'count': len(top_movies),
+                        'saved': save_result.get('saved', False),
+                        'saved_count': save_result.get('count', 0),
+                        'message': save_result.get('message') or '榜单同步完成',
+                    })
+                else:
+                    results.append({'rank_name': target, 'count': 0, 'saved': False, 'message': 'JavDB 榜单无结果'})
+            continue
+
+        logger.warning(f"统一榜单同步跳过未知目标 | target={target}")
+
+    message = f"榜单同步完成：成功 {synced_count}/{len(targets)} 个榜单，共处理 {total_items} 条"
+    logger.info(message)
+    return {
+        'count': total_items,
+        'synced_ranks': synced_count,
+        'results': results,
+        'message': message,
+    }

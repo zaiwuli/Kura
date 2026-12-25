@@ -116,6 +116,7 @@ def _format_for_client(raw: dict[str, Any], ota_state: dict[str, Any] | None = N
         "db_url": db_url,
         "trigger_remote_update": bool(raw.get("trigger_remote_update", True)),
         "auto_ota_enabled": bool(raw.get("auto_ota_enabled", True)),
+        "r18_cover_enabled": bool(raw.get("r18_cover_enabled", True)),
         "sync_proxy": bool(raw.get("sync_proxy", True)),
         "proxy_override": str(raw.get("proxy_override") or "").strip(),
         "websites": _normalize_websites(raw.get("websites")),
@@ -152,6 +153,8 @@ def save_sidecar_config(db: Session, payload: dict[str, Any]) -> dict[str, Any]:
         updated["trigger_remote_update"] = bool(payload.get("trigger_remote_update"))
     if "auto_ota_enabled" in payload:
         updated["auto_ota_enabled"] = bool(payload.get("auto_ota_enabled"))
+    if "r18_cover_enabled" in payload:
+        updated["r18_cover_enabled"] = bool(payload.get("r18_cover_enabled"))
     if "sync_proxy" in payload:
         updated["sync_proxy"] = bool(payload.get("sync_proxy"))
     if "proxy_override" in payload:
@@ -334,3 +337,47 @@ def trigger_avdb_ota(
         return error(str(exc))
     except Exception as exc:
         return error(f"触发 AVdb OTA 异常: {exc}")
+
+
+def trigger_avdb_r18_sync(
+    db: Session,
+    override: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """手动触发 AVdb 导入或增量更新 R18.dev 本地封面库。"""
+    existing = _load_raw(db)
+    ov = override or {}
+
+    api_url = (
+        str(ov.get("api_url") if ov.get("api_url") is not None else existing.get("api_url") or "").strip()
+        or str(os.environ.get("AVDB_API_URL") or "").strip()
+    )
+    if not api_url:
+        return error("未配置 AVdb API 地址（且环境变量 AVDB_API_URL 为空）")
+
+    username = str(
+        ov.get("username") if ov.get("username") is not None else existing.get("username") or ""
+    ).strip()
+    raw_input_password = str(ov.get("password") or "").strip()
+    password = raw_input_password or _decrypt_password(str(existing.get("password") or ""))
+
+    try:
+        with AvdbClient(api_url) as client:
+            token, new_creds = client.ensure_authenticated(username=username, password=password)
+            if new_creds:
+                existing["username"] = new_creds["username"]
+                existing["password"] = encrypt_secret(new_creds["password"])
+                existing["auto_managed"] = True
+                _save_raw(db, existing)
+
+            r18_result = client.trigger_r18_sync(token)
+            return success(
+                {
+                    "r18": r18_result,
+                    "config": _format_for_client(existing, _load_ota_state(db)),
+                },
+                message=str(r18_result.get("message") or "已触发 AVdb R18 封面库同步"),
+            )
+    except AvdbClientError as exc:
+        return error(str(exc))
+    except Exception as exc:
+        return error(f"触发 AVdb R18 库同步异常: {exc}")

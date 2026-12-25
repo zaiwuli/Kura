@@ -147,11 +147,16 @@ class Library:
 
         return movies
 
-    def get_mostwanted_fallback(self) -> list[dict]:
+    def get_mostwanted_fallback(self, fallback_url: str | None = None) -> list[dict]:
         """当 FlareSolverr/Byparr 抓取 vl_mostwanted 失败或为空时请求兜底 JSON 接口。"""
-        fallback_url = get_mostwanted_fallback_url()
-        if not fallback_url:
+        effective_url = (
+            str(fallback_url).strip()
+            if fallback_url is not None and str(fallback_url).strip()
+            else get_mostwanted_fallback_url()
+        )
+        if not effective_url:
             return []
+        fallback_url = effective_url
 
         proxy = (getattr(config_manager.get(), 'PROXY', None) or '').strip()
         proxies = {'http': proxy, 'https': proxy} if proxy else None

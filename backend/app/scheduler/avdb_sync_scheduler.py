@@ -42,6 +42,7 @@ DEFAULT_INSERT_BATCH_SIZE = 500
 DEFAULT_OTA_INTERVAL_HOURS = 24
 SYNC_WATERMARK_PREFIX = "KuraSync."
 OTA_WATERMARK_KEY = "KuraSync.avdb_ota"
+R18_WATERMARK_KEY = "KuraSync.avdb_r18"
 
 ARTICLE_COLUMN_MAX_LENGTHS: dict[str, int] = {
     "title": 255,
@@ -87,6 +88,14 @@ _SQLITE_STATS_SQL = (
     "SELECT LOWER(website), COUNT(*) FROM article "
     "WHERE COALESCE(rejected, 0) = 0 GROUP BY LOWER(website)"
 )
+_SQLITE_R18_COUNT_SQL = "SELECT COUNT(*) FROM r18_video"
+_SQLITE_R18_LOOKUP_SQL = (
+    "SELECT dvd_id, service_code, title_ja, title_en, release_date, "
+    "jacket_full_url, gallery_full_first_url, gallery_full_last_url "
+    "FROM r18_video WHERE UPPER(dvd_id) = ? "
+    "ORDER BY CASE WHEN LOWER(COALESCE(service_code, '')) = 'digital' THEN 0 ELSE 1 END ASC "
+    "LIMIT 1"
+)
 
 _PG_SNAPSHOT_SQL = text(
     "SELECT COUNT(*), COALESCE(MAX(tid), 0), "
@@ -108,6 +117,14 @@ _PG_INCR_PAGE_SQL = text(
 _PG_STATS_SQL = text(
     "SELECT LOWER(website), COUNT(*) FROM article "
     "WHERE COALESCE(rejected, FALSE) = FALSE GROUP BY LOWER(website)"
+)
+_PG_R18_COUNT_SQL = text("SELECT COUNT(*) FROM r18_video")
+_PG_R18_LOOKUP_SQL = text(
+    "SELECT dvd_id, service_code, title_ja, title_en, release_date, "
+    "jacket_full_url, gallery_full_first_url, gallery_full_last_url "
+    "FROM r18_video WHERE UPPER(dvd_id) = :dvd_id "
+    "ORDER BY CASE WHEN LOWER(COALESCE(service_code, '')) = 'digital' THEN 0 ELSE 1 END ASC "
+    "LIMIT 1"
 )
 _PG_SET_READ_ONLY_SQL = text("SET TRANSACTION READ ONLY")
 
@@ -570,17 +587,107 @@ class _AvdbSourceReader:
                     yield item
 
 
+    def get_r18_count(self) -> int:
+        try:
+            if self.kind == "sqlite":
+                assert self._sqlite_conn is not None
+                row = self._sqlite_conn.execute(_SQLITE_R18_COUNT_SQL).fetchone()
+            else:
+                assert self._pg_conn is not None
+                row = self._pg_conn.execute(_PG_R18_COUNT_SQL).fetchone()
+            return int(row[0] or 0) if row else 0
+        except Exception:
+            return 0
+
+    def lookup_r18_video(self, dvd_id_upper: str) -> dict[str, Any] | None:
+        try:
+            if self.kind == "sqlite":
+                assert self._sqlite_conn is not None
+                row = self._sqlite_conn.execute(_SQLITE_R18_LOOKUP_SQL, (dvd_id_upper,)).fetchone()
+                return dict(row) if row is not None else None
+            assert self._pg_conn is not None
+            row = self._pg_conn.execute(_PG_R18_LOOKUP_SQL, {"dvd_id": dvd_id_upper}).mappings().first()
+            return dict(row) if row is not None else None
+        except Exception:
+            return None
+
+
 def probe_avdb_db_stats(avdb_db_url: str | None = None) -> dict[str, Any]:
-    """只读探测 AVdb 源库路径及各站点文章统计，供设置页状态展示。"""
+    """只读探测 AVdb 源库路径及各站点文章统计与 R18 封面库条数，供设置页状态展示。"""
     kind, target = resolve_avdb_db_source(avdb_db_url)
     with _AvdbSourceReader(kind, target) as reader:
         counts = reader.get_site_counts()
+        r18_count = reader.get_r18_count()
     return {
         "db_kind": kind,
         "db_target": target if kind == "sqlite" else "postgresql://***",
         "site_counts": counts,
         "total_articles": sum(counts.values()),
+        "r18_count": r18_count,
     }
+
+
+def query_avdb_r18_videos(
+    numbers: list[str],
+    *,
+    avdb_db_url: str | None = None,
+    force: bool = False,
+) -> dict[str, dict[str, Any]]:
+    """从 AVdb 共享卷只读查询 r18_video 本地高清封面与元数据（不向 Kura 搬表）。"""
+    cleaned_numbers: list[str] = []
+    seen: set[str] = set()
+    for raw in numbers or []:
+        norm = str(raw or "").strip().upper()
+        if norm and norm not in seen:
+            seen.add(norm)
+            cleaned_numbers.append(norm)
+    if not cleaned_numbers:
+        return {}
+
+    sidecar_cfg = _load_sidecar_config_raw()
+    if not force and not bool(sidecar_cfg.get("r18_cover_enabled", True)):
+        return {}
+
+    effective_db_url = str(avdb_db_url or "").strip() or str(sidecar_cfg.get("db_url") or "").strip()
+    try:
+        kind, target = resolve_avdb_db_source(effective_db_url)
+    except AvdbSyncError:
+        return {}
+
+    results: dict[str, dict[str, Any]] = {}
+    try:
+        with _AvdbSourceReader(kind, target) as reader:
+            for norm in cleaned_numbers:
+                compact = norm.replace("-", "")
+                candidates = [norm] if compact == norm else [norm, compact]
+                hit = None
+                for cand in candidates:
+                    hit = reader.lookup_r18_video(cand)
+                    if hit:
+                        break
+                if not hit:
+                    continue
+                jacket = _normalize_public_image_url(hit.get("jacket_full_url"))
+                stills: list[str] = []
+                for key in ("gallery_full_first_url", "gallery_full_last_url"):
+                    cleaned = _normalize_public_image_url(hit.get(key))
+                    if cleaned and cleaned not in stills:
+                        stills.append(cleaned)
+                poster = jacket or (stills[0] if stills else "")
+                if not poster and not hit.get("title_ja") and not hit.get("title_en"):
+                    continue
+                results[norm] = {
+                    "number": norm,
+                    "title": str(hit.get("title_ja") or hit.get("title_en") or "").strip() or None,
+                    "release_date": _parse_date(hit.get("release_date")),
+                    "poster": poster,
+                    "banner": poster,
+                    "still_photos": stills,
+                }
+    except Exception as exc:
+        logger.warning(f"只读查询 AVdb r18_video 异常，已安全跳过 | error={exc}")
+        return {}
+    return results
 
 
 def _get_sync_watermark(website: str) -> dict[str, Any]:
@@ -624,19 +731,19 @@ def _save_sync_watermark(
 
 
 def _load_sidecar_config_raw() -> dict[str, Any]:
-    with session_scope() as session:
-        cfg = (
-            session.query(Config)
-            .filter(Config.key == SystemConfigEnum.AVDB_SIDECAR_CONFIG.value)
-            .first()
-        )
-        if not cfg or not cfg.content:
-            return {}
-        try:
+    try:
+        with session_scope() as session:
+            cfg = (
+                session.query(Config)
+                .filter(Config.key == SystemConfigEnum.AVDB_SIDECAR_CONFIG.value)
+                .first()
+            )
+            if not cfg or not cfg.content:
+                return {}
             data = json.loads(cfg.content)
             return data if isinstance(data, dict) else {}
-        except json.JSONDecodeError:
-            return {}
+    except Exception:
+        return {}
 
 
 def _persist_managed_credentials(username: str, password: str, auto_managed: bool) -> None:
@@ -756,6 +863,35 @@ def _run_ota_safely(
         return {"checked": False, "applied": False, "error": str(exc)}
 
 
+def _get_r18_sync_state() -> dict[str, Any]:
+    with session_scope() as session:
+        cfg = session.query(Config).filter(Config.key == R18_WATERMARK_KEY).first()
+        if not cfg or not cfg.content:
+            return {}
+        try:
+            data = json.loads(cfg.content)
+            return data if isinstance(data, dict) else {}
+        except json.JSONDecodeError:
+            return {}
+
+
+def _save_r18_sync_state(info: dict[str, Any]) -> None:
+    payload = json.dumps(
+        {
+            "last_checked_at": datetime.now(timezone.utc).isoformat(),
+            "mode": str(info.get("mode") or ""),
+            "message": str(info.get("message") or ""),
+        },
+        ensure_ascii=False,
+    )
+    with session_scope() as session:
+        cfg = session.query(Config).filter(Config.key == R18_WATERMARK_KEY).first()
+        if cfg:
+            cfg.content = payload
+        else:
+            session.add(Config(key=R18_WATERMARK_KEY, content=payload))
+
+
 def _trigger_remote_avdb_update(
     *,
     api_url: str,
@@ -769,11 +905,14 @@ def _trigger_remote_avdb_update(
     若开启 `auto_ota_enabled`（默认开启）：
     - 距离上次 OTA 检查 >= 24 小时时，在拉取前自动检查并应用 OTA；
     - 拉取触发或执行报异常/失败时，若本次尚未跑过 OTA，自动尝试 OTA 升级并重试一次拉取。
+    若开启 `r18_cover_enabled`（默认开启）：
+    - 每 24 小时顺带驱动 AVdb 执行一次 R18.dev 封面库导入/增量更新（非阻塞，失败不阻断主同步）。
     """
     username = str(sidecar_cfg.get("username") or "").strip()
     password = _decrypt_stored_password(str(sidecar_cfg.get("password") or ""))
     auto_managed = bool(sidecar_cfg.get("auto_managed"))
     auto_ota_enabled = bool(sidecar_cfg.get("auto_ota_enabled", True))
+    r18_cover_enabled = bool(sidecar_cfg.get("r18_cover_enabled", True))
 
     with AvdbClient(api_url) as client:
         token, new_creds = client.ensure_authenticated(username=username, password=password)
@@ -836,6 +975,18 @@ def _trigger_remote_avdb_update(
         if trigger_error is not None:
             raise trigger_error
 
+        r18_info: dict[str, Any] | None = None
+        if r18_cover_enabled and _is_daily_ota_due(_get_r18_sync_state()):
+            try:
+                r18_info = client.trigger_r18_sync(token)
+                _save_r18_sync_state(r18_info)
+                logger.info(
+                    f"已顺带触发 AVdb R18 封面库同步 | mode={r18_info.get('mode')}, msg={r18_info.get('message')}"
+                )
+            except (AvdbClientError, Exception) as exc:
+                logger.warning(f"顺带触发 AVdb R18 封面库同步失败（忽略不影响主流程） | error={exc}")
+                r18_info = {"triggered": False, "error": str(exc)}
+
         return {
             "triggered": True,
             "bootstrapped": bool(new_creds),
@@ -845,6 +996,7 @@ def _trigger_remote_avdb_update(
             "error": str(wait_info.get("error") or ""),
             "message": str(wait_info.get("message") or trigger_info.get("message") or ""),
             "ota": ota_info,
+            "r18": r18_info,
         }
 
 
