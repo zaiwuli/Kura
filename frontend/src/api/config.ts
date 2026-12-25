@@ -52,6 +52,7 @@ export interface AvdbSidecarConfig {
   clear_avdb_articles_after_sync: boolean
   sync_proxy: boolean
   proxy_override: string
+  github_token: string
   websites: string[]
   lookback_hours: number
   poll_timeout_seconds: number
@@ -74,6 +75,7 @@ export interface AvdbSidecarSavePayload {
   clear_avdb_articles_after_sync?: boolean
   sync_proxy?: boolean
   proxy_override?: string
+  github_token?: string
   websites?: string[]
   lookback_hours?: number
   poll_timeout_seconds?: number

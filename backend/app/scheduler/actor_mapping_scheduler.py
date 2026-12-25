@@ -297,10 +297,21 @@ def sync_actor_mapping(
         }
     )
 
+    # 同步完演员映射表后，顺手用本地缓存的 Gfriends 索引全量回填缺失头像
+    avatar_updated = 0
+    try:
+        from app.scheduler.movie_scheduler import backfill_missing_cast_avatars_from_gfriends
+
+        gf_stats = backfill_missing_cast_avatars_from_gfriends()
+        avatar_updated = int(gf_stats.get("updated") or 0)
+    except Exception as exc:
+        logger.warning(f"演员映射表同步后回填 Gfriends 头像失败（忽略不阻断）| error={exc}")
+
     saved_count = inserted + updated
+    avatar_note = f"，本地 Gfriends 匹配补全头像 {avatar_updated} 条" if avatar_updated > 0 else ""
     message = (
         f"演员映射表同步完成：共解析 {len(records)} 条，"
-        f"新增 {inserted} 条，更新 {updated} 条，跳过 {skipped} 条"
+        f"新增 {inserted} 条，更新 {updated} 条，跳过 {skipped} 条{avatar_note}"
     )
     logger.info(f"{message} | sha256={sha256}, source={resolved_url}")
     return {
@@ -308,6 +319,7 @@ def sync_actor_mapping(
         "inserted": inserted,
         "updated": updated,
         "skipped": skipped,
+        "avatar_updated": avatar_updated,
         "sha256": sha256,
         "message": message,
     }

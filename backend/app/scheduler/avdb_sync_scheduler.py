@@ -927,9 +927,15 @@ def _trigger_remote_avdb_update(
             auto_managed = True
 
         proxy_url = _resolve_proxy_for_avdb(sidecar_cfg)
+        github_token = (
+            str(sidecar_cfg.get("github_token") or "").strip()
+            if "github_token" in sidecar_cfg
+            else None
+        )
         client.sync_runtime_settings(
             token,
             proxy_url=proxy_url,
+            github_token=github_token,
             silence_sidecar_extras=auto_managed and bool(new_creds),
             auto_ota_enabled=auto_ota_enabled,
         )

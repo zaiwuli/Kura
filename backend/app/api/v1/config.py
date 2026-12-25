@@ -21,6 +21,7 @@ class AvdbSidecarPayload(BaseModel):
     clear_avdb_articles_after_sync: bool | None = None
     sync_proxy: bool | None = None
     proxy_override: str | None = None
+    github_token: str | None = None
     websites: list[str] | None = None
     lookback_hours: int | None = None
     poll_timeout_seconds: int | None = None

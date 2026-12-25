@@ -339,7 +339,7 @@ class TestAvdbSyncScheduler(unittest.TestCase):
                         _resp({"code": 0, "message": "已启动"}),  # trigger_online_update
                     ],
                 ),
-                patch.object(client.session, "patch", return_value=_resp({"code": 0})),
+                patch.object(client.session, "patch", return_value=_resp({"code": 0})) as mock_patch,
                 patch("app.modules.avdb_client.time.sleep"),
             ):
                 token, new_creds = client.ensure_authenticated()
@@ -348,8 +348,22 @@ class TestAvdbSyncScheduler(unittest.TestCase):
                 self.assertEqual(new_creds["username"], "kura_sync")
                 self.assertTrue(new_creds["auto_managed"])
 
-                warnings = client.sync_runtime_settings(token, proxy_url="http://127.0.0.1:7890", silence_sidecar_extras=True)
+                warnings = client.sync_runtime_settings(
+                    token,
+                    proxy_url="http://127.0.0.1:7890",
+                    github_token="ghp_test_token_123",
+                    silence_sidecar_extras=True,
+                )
                 self.assertEqual(warnings, [])
+                sys_patch_calls = [
+                    c for c in mock_patch.call_args_list
+                    if c.args[0].endswith("/api/v1/config/SystemConfig")
+                ]
+                self.assertEqual(len(sys_patch_calls), 1)
+                self.assertEqual(
+                    sys_patch_calls[0].kwargs["json"],
+                    {"PROXY": "http://127.0.0.1:7890", "GITHUB_API_TOKEN": "ghp_test_token_123"},
+                )
 
                 trig = client.trigger_online_update(token, websites=["sehuatang", "ltxjav"], force=False)
                 self.assertTrue(trig["started"])
@@ -367,12 +381,14 @@ class TestAvdbSyncScheduler(unittest.TestCase):
                     "api_url": "http://avdb:8000",
                     "username": "admin",
                     "password": "my-secret-password",
+                    "github_token": "ghp_plain_visible",
                     "websites": ["sehuatang", "ltxjav"],
                 },
             )
             self.assertEqual(save_res["code"], 0)
             self.assertTrue(save_res["data"]["has_password"])
             self.assertEqual(save_res["data"]["password"], "")
+            self.assertEqual(save_res["data"]["github_token"], "ghp_plain_visible")
 
             raw_cfg = session.query(Config).filter(Config.key == "AvdbSidecarConfig").first()
             raw_json = json.loads(raw_cfg.content)
@@ -528,10 +544,12 @@ class TestAvdbSyncScheduler(unittest.TestCase):
         SessionLocal = sessionmaker(bind=engine)
         session = SessionLocal()
         try:
-            # 插入旧榜单任务、已退役任务，以及用户已修改的 AVDB 任务
+            # 插入旧榜单任务、已退役任务、历史 1 小时高频任务，以及用户已修改的 AVDB 任务
             session.add_all([
                 Task(task_name="旧JavDB榜", task_func="sync_javdb_top_movie", task_args="{}", task_cron="0 * * * *", enable=True),
                 Task(task_name="旧轮询", task_func="p115_extract_poll", task_args="{}", task_cron="*/5 * * * *", enable=True),
+                Task(task_name="影片元数据", task_func="sync_movies", task_args="{}", task_cron="0 * * * *", enable=True),
+                Task(task_name="订阅执行", task_func="execute_subscribe", task_args="{}", task_cron="interval:1h", enable=True),
                 Task(task_name="AVDB", task_func="sync_avdb_library", task_args="{}", task_cron="interval:8h", enable=False),
             ])
             session.commit()
@@ -547,6 +565,9 @@ class TestAvdbSyncScheduler(unittest.TestCase):
             self.assertIn("sync_ranks", funcs)
             self.assertTrue(funcs["sync_ranks"].enable)
             self.assertEqual(funcs["sync_ranks"].task_cron, "interval:12h")
+            # 历史 5 段 1 小时 Cron 平滑迁移到 8 小时，但用户显式设置的 interval:1h 不覆盖
+            self.assertEqual(funcs["sync_movies"].task_cron, "interval:8h")
+            self.assertEqual(funcs["execute_subscribe"].task_cron, "interval:1h")
             # 用户已改过的 AVDB 任务保持原值不覆盖
             self.assertFalse(funcs["sync_avdb_library"].enable)
             self.assertEqual(funcs["sync_avdb_library"].task_cron, "interval:8h")
@@ -758,6 +779,58 @@ class TestTrgmMigrationSavepoint(unittest.TestCase):
         ensure_article_title_trgm_index(fake_session)
         fake_session.begin_nested.assert_called_once()
         fake_session.execute.assert_called_once()
+
+
+class TestGfriendsBulkBackfillAndCastSort(unittest.TestCase):
+    def test_bulk_backfill_and_search_casts_avatar_first(self):
+        from sqlalchemy import BigInteger
+        from sqlalchemy.dialects.postgresql import ARRAY
+        from sqlalchemy.ext.compiler import compiles
+        from app.api.services.cast_service import search_casts
+        from app.models import Cast, CastSubscribe
+        from app.scheduler.movie_scheduler import backfill_missing_cast_avatars_from_gfriends
+        from app.schemas.cast import CastSearchParam
+
+        @compiles(BigInteger, "sqlite")
+        def _bi(_t, _c, **_kw):
+            return "INTEGER"
+
+        @compiles(ARRAY, "sqlite")
+        def _ar(_t, _c, **_kw):
+            return "JSON"
+
+        engine = create_engine("sqlite:///:memory:")
+        Base.metadata.create_all(engine, tables=[Cast.__table__, CastSubscribe.__table__])
+        SessionLocal = sessionmaker(bind=engine)
+
+        @contextmanager
+        def _fake_scope():
+            s = SessionLocal()
+            try:
+                yield s
+                s.commit()
+            finally:
+                s.close()
+
+        with _fake_scope() as s:
+            s.add_all([
+                Cast(name="河北彩花", cn_name="河北彩花", avatar=""),
+                Cast(name="無名演員", cn_name="无名演员", avatar=""),
+            ])
+
+        fake_index = {"河北彩花": "https://raw.githubusercontent.com/gfriends/gfriends/master/Content/a.jpg"}
+        with (
+            patch("app.scheduler.movie_scheduler.session_scope", _fake_scope),
+            patch("app.modules.crawler.gfriends.load_index", return_value=(fake_index, True)),
+        ):
+            stats = backfill_missing_cast_avatars_from_gfriends()
+            self.assertEqual(stats, {"available": True, "scanned": 2, "updated": 1})
+
+        with _fake_scope() as s:
+            res = search_casts(CastSearchParam(page=1, pageSize=10), s)
+            names = [item["name"] for item in res["data"]["items"]]
+            # 有头像的演员排在前面，即使 id 更小
+            self.assertEqual(names, ["河北彩花", "無名演員"])
 
 
 if __name__ == "__main__":

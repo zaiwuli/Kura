@@ -1,4 +1,4 @@
-from sqlalchemy import any_, or_, select
+from sqlalchemy import and_, any_, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import Cast, CastSubscribe, Movie
@@ -161,7 +161,19 @@ def _upsert_cast_from_network(db: Session, talent: dict):
 
 
 def search_casts(param: CastSearchParam, db: Session):
-    query = db.query(Cast, CastSubscribe).outerjoin(CastSubscribe, CastSubscribe.cast_id == Cast.id)
+    latest_sub_sq = (
+        select(
+            CastSubscribe.cast_id.label('cast_id'),
+            func.max(CastSubscribe.id).label('max_id'),
+        )
+        .group_by(CastSubscribe.cast_id)
+        .subquery()
+    )
+    query = (
+        db.query(Cast, CastSubscribe)
+        .outerjoin(latest_sub_sq, latest_sub_sq.c.cast_id == Cast.id)
+        .outerjoin(CastSubscribe, CastSubscribe.id == latest_sub_sq.c.max_id)
+    )
 
     if param.keyword:
         keyword = (param.keyword or '').strip()
@@ -182,10 +194,25 @@ def search_casts(param: CastSearchParam, db: Session):
                 Cast.id.in_(movie_cast_subquery),
             )
         )
-    query = query.distinct(Cast.id)
+
     total = query.count()
     offset = (param.page - 1) * param.page_size
-    rows = query.order_by(Cast.id.desc()).offset(offset).limit(param.page_size).all()
+    has_avatar_expr = case(
+        (
+            or_(
+                and_(Cast.avatar.isnot(None), Cast.avatar != ''),
+                and_(Cast.photo.isnot(None), Cast.photo != ''),
+            ),
+            1,
+        ),
+        else_=0,
+    )
+    rows = (
+        query.order_by(has_avatar_expr.desc(), Cast.id.desc())
+        .offset(offset)
+        .limit(param.page_size)
+        .all()
+    )
     items = _build_cast_search_items(rows)
 
     return paginated(items, total, param.page, param.page_size)

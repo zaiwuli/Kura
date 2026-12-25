@@ -3,14 +3,14 @@ export const DASHBOARD_CONFIG_QUERY_KEY = [DASHBOARD_CONFIG_KEY] as const
 
 export const DASHBOARD_SECTION_DEFINITIONS = [
   {
-    key: 'summary_cards',
-    title: '资源汇总',
-    description: '总分类数、总资源数与资源规模概览',
-  },
-  {
     key: 'download_dashboard',
     title: '下载总览',
     description: '累计下载次数与各板块分布图表',
+  },
+  {
+    key: 'summary_cards',
+    title: '资源汇总',
+    description: '总分类数、总资源数与资源规模概览',
   },
   {
     key: 'category_cards',

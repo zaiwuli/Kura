@@ -55,6 +55,7 @@ interface FormState {
   clear_avdb_articles_after_sync: boolean
   sync_proxy: boolean
   proxy_override: string
+  github_token: string
   websites: string[]
   lookback_hours: number
   poll_timeout_seconds: number
@@ -71,6 +72,7 @@ const DEFAULT_STATE: FormState = {
   clear_avdb_articles_after_sync: true,
   sync_proxy: true,
   proxy_override: '',
+  github_token: '',
   websites: ['sehuatang', 'ltxjav', 'ltx'],
   lookback_hours: 48,
   poll_timeout_seconds: 300,
@@ -88,6 +90,7 @@ function mapConfigToForm(cfg: AvdbSidecarConfig): FormState {
     clear_avdb_articles_after_sync: cfg.clear_avdb_articles_after_sync ?? true,
     sync_proxy: cfg.sync_proxy ?? true,
     proxy_override: cfg.proxy_override ?? '',
+    github_token: cfg.github_token ?? '',
     websites:
       Array.isArray(cfg.websites) && cfg.websites.length > 0
         ? cfg.websites
@@ -144,6 +147,7 @@ export function AvdbSidecarCard() {
     clear_avdb_articles_after_sync: form.clear_avdb_articles_after_sync,
     sync_proxy: form.sync_proxy,
     proxy_override: form.proxy_override.trim(),
+    github_token: form.github_token.trim(),
     websites:
       form.websites.length > 0 ? form.websites : ['sehuatang', 'ltxjav', 'ltx'],
     lookback_hours: Math.max(1, Number(form.lookback_hours) || 48),
@@ -376,6 +380,24 @@ export function AvdbSidecarCard() {
             />
           </div>
         )}
+
+        <div className='space-y-1.5'>
+          <Label htmlFor='avdb-github-token'>GitHub Token（明码显示）</Label>
+          <Input
+            id='avdb-github-token'
+            type='text'
+            autoComplete='off'
+            spellCheck={false}
+            className='font-mono'
+            value={form.github_token}
+            onChange={(e) => updateForm({ github_token: e.target.value })}
+            placeholder='ghp_... 或 github_pat_...（留空则不带 Token）'
+          />
+          <p className='text-xs text-muted-foreground'>
+            保存、测试或同步时会自动下发至 AVdb 的 <code>GITHUB_API_TOKEN</code>
+            ，供上游更新、R18 封面库与 OTA 使用。
+          </p>
+        </div>
 
         {/* 高级 / 接管已有 AVdb 实例 */}
         <div className='space-y-3 rounded-lg border border-dashed p-3'>

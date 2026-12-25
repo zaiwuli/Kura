@@ -138,6 +138,31 @@ def _load_index() -> tuple[dict[str, str], bool]:
             return _INDEX, bool(_INDEX)
 
 
+def load_index() -> tuple[dict[str, str], bool]:
+    """对外暴露：加载（或刷新）Gfriends 静态头像索引，返回 `(index_dict, is_available)`。"""
+    return _load_index()
+
+
+def lookup_in_index(
+    index: dict[str, str],
+    name: str,
+    aliases: Iterable[str | None] | None = None,
+) -> str | None:
+    """使用已加载的内存索引按演员名及别名查找头像 URL（纯内存毫秒级）。"""
+    if not index:
+        return None
+    seen: set[str] = set()
+    for raw in [name, *(aliases or [])]:
+        key = _normalize_actor_key(raw)
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        hit = index.get(key)
+        if hit:
+            return hit
+    return None
+
+
 def lookup_avatar(
     name: str,
     aliases: Iterable[str | None] | None = None,
@@ -146,22 +171,8 @@ def lookup_avatar(
 
     返回 `(avatar_url_or_None, index_available)`。
     """
-    candidates: list[str] = []
-    seen: set[str] = set()
-    for raw in [name, *(aliases or [])]:
-        key = _normalize_actor_key(raw)
-        if key and key not in seen:
-            seen.add(key)
-            candidates.append(key)
-    if not candidates:
-        return None, True
-
     index, available = _load_index()
     if not available or not index:
         return None, False
 
-    for key in candidates:
-        hit = index.get(key)
-        if hit:
-            return hit, True
-    return None, True
+    return lookup_in_index(index, name, aliases=aliases), True

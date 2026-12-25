@@ -120,6 +120,7 @@ def _format_for_client(raw: dict[str, Any], ota_state: dict[str, Any] | None = N
         "clear_avdb_articles_after_sync": bool(raw.get("clear_avdb_articles_after_sync", True)),
         "sync_proxy": bool(raw.get("sync_proxy", True)),
         "proxy_override": str(raw.get("proxy_override") or "").strip(),
+        "github_token": str(raw.get("github_token") or "").strip(),
         "websites": _normalize_websites(raw.get("websites")),
         "lookback_hours": max(1, int(raw.get("lookback_hours") or DEFAULT_LOOKBACK_HOURS)),
         "poll_timeout_seconds": max(
@@ -162,6 +163,8 @@ def save_sidecar_config(db: Session, payload: dict[str, Any]) -> dict[str, Any]:
         updated["sync_proxy"] = bool(payload.get("sync_proxy"))
     if "proxy_override" in payload:
         updated["proxy_override"] = str(payload.get("proxy_override") or "").strip()
+    if "github_token" in payload:
+        updated["github_token"] = str(payload.get("github_token") or "").strip()
     if "websites" in payload:
         updated["websites"] = _normalize_websites(payload.get("websites"))
     if "lookback_hours" in payload and payload.get("lookback_hours") is not None:
@@ -235,6 +238,11 @@ def test_and_bootstrap_sidecar(
                 proxy_to_sync = None
                 if sync_proxy:
                     proxy_to_sync = proxy_override or str(getattr(config_manager.get(), "PROXY", "") or "").strip()
+                github_token_to_sync: str | None = None
+                if "github_token" in ov and ov.get("github_token") is not None:
+                    github_token_to_sync = str(ov.get("github_token") or "").strip()
+                elif "github_token" in existing:
+                    github_token_to_sync = str(existing.get("github_token") or "").strip()
                 auto_ota_enabled = bool(
                     ov.get("auto_ota_enabled")
                     if ov.get("auto_ota_enabled") is not None
@@ -243,6 +251,7 @@ def test_and_bootstrap_sidecar(
                 warnings = client.sync_runtime_settings(
                     token,
                     proxy_url=proxy_to_sync,
+                    github_token=github_token_to_sync,
                     silence_sidecar_extras=bool(new_creds),
                     auto_ota_enabled=auto_ota_enabled,
                 )
@@ -327,6 +336,14 @@ def trigger_avdb_ota(
                 existing["auto_managed"] = True
                 _save_raw(db, existing)
 
+            github_token_to_sync: str | None = None
+            if "github_token" in ov and ov.get("github_token") is not None:
+                github_token_to_sync = str(ov.get("github_token") or "").strip()
+            elif "github_token" in existing:
+                github_token_to_sync = str(existing.get("github_token") or "").strip()
+            if github_token_to_sync is not None:
+                client.sync_runtime_settings(token, github_token=github_token_to_sync)
+
             ota_result = client.check_and_apply_ota(token, wait_restart=True)
             _save_ota_state(db, ota_result)
             return success(
@@ -371,6 +388,14 @@ def trigger_avdb_r18_sync(
                 existing["password"] = encrypt_secret(new_creds["password"])
                 existing["auto_managed"] = True
                 _save_raw(db, existing)
+
+            github_token_to_sync: str | None = None
+            if "github_token" in ov and ov.get("github_token") is not None:
+                github_token_to_sync = str(ov.get("github_token") or "").strip()
+            elif "github_token" in existing:
+                github_token_to_sync = str(existing.get("github_token") or "").strip()
+            if github_token_to_sync is not None:
+                client.sync_runtime_settings(token, github_token=github_token_to_sync)
 
             r18_result = client.trigger_r18_sync(token)
             return success(

@@ -1,4 +1,4 @@
-﻿import { type ReactNode, useState } from 'react'
+﻿import { type ReactNode, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   Building2,
@@ -46,6 +46,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import { LazyImage } from '@/components/lazy-image'
+import { buildCastImageCandidates } from '@/features/subscribes/cast-image.ts'
 
 const RANK_CONFIG: Record<
   number,
@@ -123,16 +124,27 @@ function getCastDisplayName(cast: Cast) {
 }
 
 function CastAvatar({ cast }: { cast: Cast }) {
-  const [err, setErr] = useState(false)
   const displayName = getCastDisplayName(cast)
+  const candidates = useMemo(
+    () =>
+      buildCastImageCandidates(
+        { photo: cast.photo, avatar: cast.avatar },
+        import.meta.env.VITE_API_BASE_URL
+      ),
+    [cast.avatar, cast.photo]
+  )
+  const imageKey = `${cast.id}:${cast.photo || ''}:${cast.avatar || ''}`
+  const [imgState, setImgState] = useState({ key: imageKey, index: 0 })
+  const activeIndex = imgState.key === imageKey ? imgState.index : 0
+  const avatarUrl = candidates[activeIndex]
 
-  return !err && cast.avatar ? (
+  return avatarUrl ? (
     <LazyImage
-      src={cast.avatar}
+      src={avatarUrl}
       alt={displayName}
       referrerPolicy='no-referrer'
       className='h-full w-full object-cover'
-      onError={() => setErr(true)}
+      onError={() => setImgState({ key: imageKey, index: activeIndex + 1 })}
     />
   ) : (
     <div className='flex h-full w-full items-center justify-center bg-muted text-[10px] font-medium text-muted-foreground'>
@@ -207,7 +219,20 @@ export function MovieCard({
   onCreateCastSubscribe?: (cast: Cast) => void
   onEditCastSubscribe?: (cast: Cast) => void
 }) {
-  const [imageError, setImageError] = useState(false)
+  const posterCandidates = useMemo(
+    () =>
+      buildCastImageCandidates(
+        { photo: movie.banner, avatar: movie.poster },
+        import.meta.env.VITE_API_BASE_URL
+      ),
+    [movie.banner, movie.poster]
+  )
+  const posterKey = `${movie.id}:${movie.banner || ''}:${movie.poster || ''}`
+  const [posterState, setPosterState] = useState({ key: posterKey, index: 0 })
+  const activePosterIndex =
+    posterState.key === posterKey ? posterState.index : 0
+  const posterUrl = posterCandidates[activePosterIndex]
+  const hasPosterSource = posterCandidates.length > 0
   const { mode } = useImageMode()
   const rank = typeof index === 'number' ? index + 1 : null
   const isTop3 = rank !== null && rank <= 3
@@ -294,20 +319,26 @@ export function MovieCard({
 
   return (
     <Card className='group glass-card relative flex w-full max-w-full cursor-pointer flex-col gap-0 overflow-hidden rounded-none border-0 py-0 shadow-none ring-0 transition-all duration-300 md:rounded-2xl'>
-      {movie.banner && mode !== 'hide' && (
+      {hasPosterSource && mode !== 'hide' && (
         <div
           className='relative w-full cursor-pointer overflow-hidden'
           onClick={onImgClick}
         >
-          {!imageError ? (
+          {posterUrl ? (
             <>
               <LazyImage
-                src={movie.banner}
+                src={posterUrl}
                 alt={movie.title}
+                referrerPolicy='no-referrer'
                 className={`h-full w-full object-cover transition-all duration-500 group-hover:scale-110 ${
                   mode === 'blur' ? 'blur-md' : ''
                 }`}
-                onError={() => setImageError(true)}
+                onError={() =>
+                  setPosterState({
+                    key: posterKey,
+                    index: activePosterIndex + 1,
+                  })
+                }
               />
 
               {movie.still_photos && movie.still_photos.length > 1 && (

@@ -494,7 +494,21 @@ def ensure_preset_tasks(session=None) -> bool:
                 db.delete(old_row)
             changed = True
 
-        # 3. 补齐缺失的预设任务（已存在的任务保持用户设置不变）
+        # 3. 将历史 5 段 Cron 中每小时/小于 1 小时的过于频繁任务平滑迁移为 interval:8h
+        #    （不覆盖用户主动通过下拉/弹窗保存的 interval:Nh 配置）
+        for fn, task_rows in by_func.items():
+            for row in task_rows:
+                raw_cron = str(row.task_cron or "").strip()
+                if not raw_cron or INTERVAL_EXPR_RE.match(raw_cron):
+                    continue
+                if parse_interval_hours(raw_cron) == 1:
+                    logger.info(
+                        f"已将历史高频 Cron 任务默认周期调整为 8 小时 | func={fn}, old_cron={raw_cron}"
+                    )
+                    row.task_cron = "interval:8h"
+                    changed = True
+
+        # 4. 补齐缺失的预设任务（已存在的任务保持用户设置不变）
         sys_cfg = config_manager.get()
         for spec in FUNC_MAP:
             fn = spec["func_name"]

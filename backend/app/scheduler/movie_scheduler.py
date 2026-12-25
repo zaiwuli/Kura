@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.api.services.r18_service import is_valid_public_image_url
 from app.core.database import session_scope
 from app.models.cast import Cast
+from app.models.cast_subscribe import CastSubscribe
 from app.models.config import Config
 from app.models.movie import Movie
 from app.modules.crawler import gfriends
@@ -441,6 +442,69 @@ def _merge_cast_former_names(existing: list[str] | None, additions: list[str] | 
     return merged
 
 
+def backfill_missing_cast_avatars_from_gfriends(
+    batch_size: int = 500,
+) -> dict[str, int | bool]:
+    """使用本地缓存的 Gfriends 索引全量毫秒级回填缺失演员头像（零额外图片占盘）。"""
+    index, available = gfriends.load_index()
+    if not available or not index:
+        logger.warning('Gfriends 索引不可用，跳过本地全量头像回填')
+        return {'available': False, 'scanned': 0, 'updated': 0}
+
+    with session_scope() as session:
+        rows = (
+            session.query(Cast.id, Cast.name, Cast.cn_name, Cast.former_name)
+            .filter(or_(Cast.avatar.is_(None), Cast.avatar == ''))
+            .order_by(Cast.id.asc())
+            .all()
+        )
+
+    updates: list[tuple[int, str]] = []
+    for cast_id, name, cn_name, former_name in rows:
+        cast_name = (name or '').strip()
+        if not cast_name:
+            continue
+        aliases = [cn_name, *(former_name or [])]
+        hit = gfriends.lookup_in_index(index, cast_name, aliases=aliases)
+        if hit and is_valid_public_image_url(hit):
+            updates.append((cast_id, hit[:255]))
+
+    updated = 0
+    step = max(1, int(batch_size or 500))
+    for start in range(0, len(updates), step):
+        chunk = updates[start : start + step]
+        id_to_url = {cid: url for cid, url in chunk}
+        with session_scope() as session:
+            casts = session.query(Cast).filter(Cast.id.in_(list(id_to_url.keys()))).all()
+            for cast_row in casts:
+                if not (cast_row.avatar or '').strip():
+                    cast_row.avatar = id_to_url[cast_row.id]
+                    updated += 1
+
+    logger.info(
+        f'Gfriends 本地全量头像匹配完成 | scanned={len(rows)}, matched={len(updates)}, updated={updated}'
+    )
+    return {'available': True, 'scanned': len(rows), 'updated': updated}
+
+
+def _collect_priority_cast_ids(session: Session) -> set[int]:
+    """收集需要优先补全头像的演员 ID（已订阅演员 + 影片库关联演员）。"""
+    priority_ids: set[int] = set()
+    try:
+        sub_rows = session.query(CastSubscribe.cast_id).all()
+        priority_ids.update(int(cid) for (cid,) in sub_rows if cid)
+    except Exception:
+        pass
+    try:
+        movie_rows = session.query(Movie.casts).filter(Movie.casts.isnot(None)).all()
+        for (cast_list,) in movie_rows:
+            if isinstance(cast_list, (list, tuple)):
+                priority_ids.update(int(cid) for cid in cast_list if cid)
+    except Exception:
+        pass
+    return priority_ids
+
+
 @task_monitor
 def sync_missing_cast_avatars(limit: int = 100, cooldown_days: int = 7):
     logger.info(f'开始执行缺失演员头像补全任务 | limit={limit}, cooldown_days={cooldown_days}')
@@ -449,8 +513,15 @@ def sync_missing_cast_avatars(limit: int = 100, cooldown_days: int = 7):
     now = datetime.now(timezone.utc)
     cutoff = now - timedelta(days=cd_days)
 
+    # 第一步：先用本地缓存的 Gfriends 索引做全量毫秒级批量匹配（不受 limit 限制）
+    gf_stats = backfill_missing_cast_avatars_from_gfriends()
+    gfriends_updated = int(gf_stats.get('updated') or 0)
+    gfriends_available = bool(gf_stats.get('available'))
+
+    # 第二步：对仍缺头像的演员（已订阅/影片关联优先），按 limit 联网查询 AvBase 补漏
     with session_scope() as session:
         raw_cache = _load_avatar_miss_cache(session)
+        priority_ids = _collect_priority_cast_ids(session)
         missing_rows = (
             session.query(Cast)
             .filter(or_(Cast.avatar.is_(None), Cast.avatar == ''))
@@ -463,9 +534,11 @@ def sync_missing_cast_avatars(limit: int = 100, cooldown_days: int = 7):
                 'name': cast.name,
                 'cn_name': cast.cn_name,
                 'former_name': list(cast.former_name or []),
+                'priority': 0 if cast.id in priority_ids else 1,
             }
             for cast in missing_rows
         ]
+    candidates.sort(key=lambda item: (item['priority'], item['id']))
 
     missing_id_keys = {str(item['id']) for item in candidates}
     miss_cache: dict[str, str] = {}
@@ -483,7 +556,7 @@ def sync_missing_cast_avatars(limit: int = 100, cooldown_days: int = 7):
         miss_cache[key] = ts_raw
 
     scanned = 0
-    updated = 0
+    avbase_updated = 0
     cooled_down = 0
     skipped_cooldown = 0
     failed = 0
@@ -517,13 +590,6 @@ def sync_missing_cast_avatars(limit: int = 100, cooldown_days: int = 7):
             avbase_transient_error = True
             logger.warning(f'AvBase 演员头像查询异常 | name={cast_name}, error={exc}')
 
-        alias_queries = [item.get('cn_name'), *(item.get('former_name') or [])]
-        gfriends_available = True
-        if not found_avatar:
-            gf_avatar, gfriends_available = gfriends.lookup_avatar(cast_name, aliases=alias_queries)
-            if gf_avatar and is_valid_public_image_url(gf_avatar):
-                found_avatar = gf_avatar
-
         if found_avatar:
             with session_scope() as session:
                 cast_row = session.query(Cast).filter(Cast.id == item['id']).first()
@@ -541,7 +607,7 @@ def sync_missing_cast_avatars(limit: int = 100, cooldown_days: int = 7):
                         cast_row.former_name = merged_aliases
                         row_changed = True
                     if row_changed:
-                        updated += 1
+                        avbase_updated += 1
             if cast_key in miss_cache:
                 miss_cache.pop(cast_key, None)
                 cache_dirty = True
@@ -560,14 +626,18 @@ def sync_missing_cast_avatars(limit: int = 100, cooldown_days: int = 7):
         with session_scope() as session:
             _save_avatar_miss_cache(session, miss_cache)
 
+    total_updated = gfriends_updated + avbase_updated
     message = (
-        f'缺失演员头像补全完成：扫描 {scanned} 条，更新 {updated} 条，'
+        f'缺失演员头像补全完成：Gfriends 本地全量匹配更新 {gfriends_updated} 条，'
+        f'AvBase 联网扫描 {scanned} 条、更新 {avbase_updated} 条，'
         f'冷却 {cooled_down} 条，跳过冷却 {skipped_cooldown} 条，失败 {failed} 条'
     )
     logger.info(message)
     return {
+        'gfriends_updated': gfriends_updated,
+        'avbase_updated': avbase_updated,
         'scanned': scanned,
-        'updated': updated,
+        'updated': total_updated,
         'cooled_down': cooled_down,
         'skipped_cooldown': skipped_cooldown,
         'failed': failed,

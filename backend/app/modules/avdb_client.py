@@ -216,28 +216,35 @@ class AvdbClient:
         token: str,
         *,
         proxy_url: str | None = None,
+        github_token: str | None = None,
         silence_sidecar_extras: bool = False,
         auto_ota_enabled: bool | None = None,
     ) -> list[str]:
-        """向 AVdb 同步必要运行配置（如代理、自动 OTA）；失败仅记录告警不中断主流程。"""
+        """向 AVdb 同步必要运行配置（如代理、GitHub Token、自动 OTA）；失败仅记录告警不中断主流程。"""
         warnings: list[str] = []
         headers = self._auth_headers(token)
 
+        system_config_patch: dict[str, Any] = {}
         if proxy_url is not None:
+            system_config_patch["PROXY"] = str(proxy_url).strip()
+        if github_token is not None:
+            system_config_patch["GITHUB_API_TOKEN"] = str(github_token).strip()
+
+        if system_config_patch:
             try:
                 resp = self.session.patch(
                     self._url("/api/v1/config/SystemConfig"),
-                    json={"PROXY": str(proxy_url).strip()},
+                    json=system_config_patch,
                     headers=headers,
                     timeout=self.timeout,
                 )
                 payload = self._parse_json(resp)
                 if not resp.ok or (payload.get("code") not in (None, 0)):
                     warnings.append(
-                        f"同步代理配置到 AVdb 失败: {_extract_error_message(resp, payload)}"
+                        f"同步系统配置到 AVdb 失败: {_extract_error_message(resp, payload)}"
                     )
             except requests.RequestException as exc:
-                warnings.append(f"同步代理配置到 AVdb 异常: {exc}")
+                warnings.append(f"同步系统配置到 AVdb 异常: {exc}")
 
         if auto_ota_enabled is not None:
             try:

@@ -44,7 +44,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { DirectoryPicker } from '@/features/tasks/components/directory-picker.tsx'
 
-const PRESET_INTERVAL_HOURS = [1, 2, 4, 6, 12, 24, 48, 72] as const
+const PRESET_INTERVAL_HOURS = [1, 2, 4, 6, 8, 12, 24, 48] as const
 
 const CATEGORY_META: Array<{ key: string; title: string; desc: string }> = [
   {
