@@ -6,16 +6,10 @@ from app.api.deps import get_current_user
 from app.api.services import avdb_sidecar_service, config_service
 from app.core.database import get_db
 from app.models import User
-from app.modules.crawler import metatube
 from app.schemas.config import JsonPayload
-from app.schemas.response import error, success
+from app.schemas.response import success
 
 router = APIRouter()
-
-
-class MetaTubeTestPayload(BaseModel):
-    url: str | None = None
-    token: str | None = None
 
 
 class AvdbSidecarPayload(BaseModel):
@@ -79,18 +73,6 @@ def trigger_avdb_sidecar_r18_sync(
 ):
     override = payload.model_dump(exclude_unset=True) if payload else {}
     return avdb_sidecar_service.trigger_avdb_r18_sync(db, override=override)
-
-
-@router.post('/metatube/test')
-def test_metatube_connection(
-    payload: MetaTubeTestPayload | None = Body(default=None),
-    user: User = Depends(get_current_user),
-):
-    body = payload or MetaTubeTestPayload()
-    ok, data, message = metatube.test_connection(url=body.url, token=body.token)
-    if ok:
-        return success(data, message=message)
-    return error(message)
 
 
 @router.get("/{key}")

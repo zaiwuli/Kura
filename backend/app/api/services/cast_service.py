@@ -2,7 +2,7 @@ from sqlalchemy import any_, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import Cast, CastSubscribe, Movie
-from app.modules.crawler import gfriends, metatube
+from app.modules.crawler import gfriends
 from app.modules.crawler.avbase import av_base
 from app.schemas.cast import CastSearchParam
 from app.schemas.response import paginated, success
@@ -229,35 +229,12 @@ def network_search_casts(param: CastSearchParam, db: Session):
                 }
                 source = 'gfriends'
 
-    # 仍缺少头像时，使用 MetaTube（携带本地别名）进行兜底补全
-    if (not talent or not _normalize_cast_image_url(talent.get('avatar'))) and metatube.is_configured():
-        attempted_keywords.extend(alias_candidates)
-        mt_actor, _ = metatube.get_actor(keyword, aliases=alias_candidates[1:])
-        if isinstance(mt_actor, dict):
-            mt_avatar = _normalize_cast_image_url(mt_actor.get('avatar'))
-            if talent:
-                if mt_avatar:
-                    talent['avatar'] = mt_avatar
-                talent['former_name'] = _unique_nonempty_strings([
-                    *(talent.get('former_name') or []),
-                    mt_actor.get('name'),
-                    *(mt_actor.get('former_name') or []),
-                ])
-            elif mt_avatar or mt_actor.get('name'):
-                talent = {
-                    'name': mt_actor.get('name') or keyword,
-                    'former_name': _unique_nonempty_strings(mt_actor.get('former_name') or []),
-                    'avatar': mt_avatar,
-                }
-                source = 'metatube'
-                used_keyword = talent['name']
-
     if talent is None and existing_local_cast is not None:
         local_cast = existing_local_cast
         source = 'local'
 
     cast = local_cast or _upsert_cast_from_network(db, talent)
-    if cast is not None and source in ('avbase', 'gfriends', 'metatube'):
+    if cast is not None and source in ('avbase', 'gfriends'):
         saved_count = 1
 
     rows = _load_cast_rows(db, cast.id) if cast is not None else []

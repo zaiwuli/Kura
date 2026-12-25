@@ -46,14 +46,14 @@ class TestCastService(unittest.TestCase):
 
     @patch("app.api.services.cast_service._load_cast_rows")
     @patch("app.api.services.cast_service._upsert_cast_from_network")
-    @patch("app.api.services.cast_service.metatube")
+    @patch("app.api.services.cast_service.gfriends")
     @patch("app.api.services.cast_service.av_base")
     @patch("app.api.services.cast_service._find_local_cast")
-    def test_network_search_casts_falls_back_to_metatube_with_aliases(
+    def test_network_search_casts_falls_back_to_gfriends_with_aliases(
         self,
         mock_find_local,
         mock_av_base,
-        mock_metatube,
+        mock_gfriends,
         mock_upsert,
         mock_load_rows,
     ):
@@ -64,14 +64,9 @@ class TestCastService(unittest.TestCase):
             former_name=["旧艺名"],
         )
         mock_av_base.get_talent.return_value = None
-        mock_metatube.is_configured.return_value = True
-        mock_metatube.get_actor.return_value = (
-            {
-                "name": "LocalName",
-                "avatar": "//cdn.example.com/mt_avatar.jpg",
-                "former_name": ["AliasA"],
-            },
-            False,
+        mock_gfriends.lookup_avatar.return_value = (
+            "//cdn.example.com/gf_avatar.jpg",
+            True,
         )
         mock_upsert.return_value = SimpleNamespace(id=1)
         mock_load_rows.return_value = [
@@ -80,9 +75,9 @@ class TestCastService(unittest.TestCase):
                     id=1,
                     name="LocalName",
                     cn_name="中文名",
-                    avatar="https://cdn.example.com/mt_avatar.jpg",
+                    avatar="https://cdn.example.com/gf_avatar.jpg",
                     photo=None,
-                    former_name=["旧艺名", "AliasA"],
+                    former_name=["旧艺名"],
                 ),
                 None,
             )
@@ -94,13 +89,13 @@ class TestCastService(unittest.TestCase):
         )
         self.assertEqual(res["code"], 0)
         self.assertTrue(res["data"]["found"])
-        self.assertEqual(res["data"]["source"], "metatube")
+        self.assertEqual(res["data"]["source"], "gfriends")
         self.assertEqual(
             res["data"]["items"][0]["avatar"],
-            "https://cdn.example.com/mt_avatar.jpg",
+            "https://cdn.example.com/gf_avatar.jpg",
         )
-        mock_metatube.get_actor.assert_called_once()
-        _, kwargs = mock_metatube.get_actor.call_args
+        mock_gfriends.lookup_avatar.assert_called_once()
+        _, kwargs = mock_gfriends.lookup_avatar.call_args
         self.assertIn("LocalName", kwargs["aliases"])
         self.assertIn("旧艺名", kwargs["aliases"])
 

@@ -210,7 +210,7 @@ FUNC_MAP = [
         "func_name": "sync_missing_cast_avatars",
         "func_label": "补全缺失演员头像",
         "category": "data",
-        "description": "按 AvBase → Gfriends → MetaTube 顺序补全缺失的演员头像",
+        "description": "按 AvBase → Gfriends 顺序补全缺失的演员头像",
         "default_enable": True,
         "default_hours": 24,
         "default_args": {"limit": 100, "cooldown_days": 7},

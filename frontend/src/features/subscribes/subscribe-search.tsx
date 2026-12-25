@@ -205,8 +205,8 @@ export function SubscribeSearch() {
             ? '本地库'
             : result.source === 'javdb'
               ? 'JavDB'
-              : result.source === 'metatube'
-                ? 'MetaTube'
+              : result.source === 'gfriends'
+                ? 'Gfriends'
                 : 'AvBase'
         const usedKeyword =
           variables.entityType === 'cast' &&

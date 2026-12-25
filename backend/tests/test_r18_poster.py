@@ -96,9 +96,8 @@ class _ArticleQuery(_FakeQuery):
         return [a for a in self._store.articles if a.match_number in self._numbers]
 
 
-class TestR18PosterServiceMetaTube(unittest.TestCase):
+class TestR18PosterService(unittest.TestCase):
     def setUp(self):
-        r18_service.clear_negative_cache()
         self.store = _InMemoryStore()
 
     def test_normalize_and_placeholder_filter(self):
@@ -109,7 +108,7 @@ class TestR18PosterServiceMetaTube(unittest.TestCase):
         self.assertFalse(r18_service.is_valid_public_image_url('http://10.0.0.5:8080/v1/images/a.jpg'))
         self.assertTrue(r18_service.is_valid_public_image_url('https://pics.dmm.co.jp/digital/video/ssis00001/ssis00001pl.jpg'))
 
-    def test_local_movie_and_article_hit_without_metatube(self):
+    def test_local_movie_and_article_hit_without_r18_lookup(self):
         self.store.add(
             Movie(
                 number='SSIS-001',
@@ -131,11 +130,11 @@ class TestR18PosterServiceMetaTube(unittest.TestCase):
             )
         )
 
-        with patch('app.api.services.r18_service.metatube.get_movie') as mock_get:
-            resp_movie = r18_service.get_movie_poster('ssis001', self.store, fallback_online=True)
-            resp_article = r18_service.get_movie_poster('IPX-001', self.store, fallback_online=True)
+        with patch('app.api.services.r18_service.query_avdb_r18_videos') as mock_r18:
+            resp_movie = r18_service.get_movie_poster('ssis001', self.store)
+            resp_article = r18_service.get_movie_poster('IPX-001', self.store)
 
-        mock_get.assert_not_called()
+        mock_r18.assert_not_called()
         self.assertEqual(resp_movie['data']['source'], 'local_movie')
         self.assertTrue(resp_movie['data']['cached'])
         self.assertIn('/api/v1/img-proxy/?url=', resp_movie['data']['proxied_poster'])
@@ -144,80 +143,32 @@ class TestR18PosterServiceMetaTube(unittest.TestCase):
         self.assertEqual(resp_article['data']['poster'], 'https://example.com/ipx001.jpg')
         self.assertNotIn('now_printing', resp_article['data']['poster'])
 
-    def test_metatube_fallback_caches_to_movie_table(self):
-        mt_movie = {
-            'number': 'SSIS-002',
-            'title': 'MetaTube 标题',
-            'description': '简介',
-            'release_date': '2024-01-15',
-            'duration': 120,
-            'poster': 'https://example.com/ssis002_p.jpg',
-            'banner': 'https://example.com/ssis002_b.jpg',
-            'still_photos': ['https://example.com/s1.jpg'],
-            'producer': 'S1',
-            'publisher': 'S1',
-            'series': '系列',
-            'genres': ['剧情'],
-            'cast_names': ['测试演员'],
+    def test_avdb_r18_fallback_hit_and_batch(self):
+        fake_r18 = {
+            'SSIS-002': {
+                'number': 'SSIS-002',
+                'title': 'AVdb R18 标题',
+                'release_date': '2024-01-15',
+                'poster': 'https://example.com/ssis002_p.jpg',
+                'banner': 'https://example.com/ssis002_p.jpg',
+                'still_photos': ['https://example.com/s1.jpg'],
+            }
         }
-        mt_casts = [{'name': '测试演员', 'former_name': [], 'avatar': None}]
+        with patch('app.api.services.r18_service.query_avdb_r18_videos', return_value=fake_r18):
+            res = r18_service.get_movie_poster('SSIS-002', self.store)
+            self.assertEqual(res['data']['source'], 'avdb_r18')
+            self.assertTrue(res['data']['cached'])
+            self.assertIn('/api/v1/img-proxy/?url=', res['data']['proxied_poster'])
 
-        with (
-            patch('app.api.services.r18_service.metatube.is_configured', return_value=True),
-            patch('app.api.services.r18_service.metatube.get_movie', return_value=([mt_movie], mt_casts)) as mock_mt,
-        ):
-            first = r18_service.get_movie_poster('SSIS-002', self.store, fallback_online=True)
-            self.assertEqual(first['data']['source'], 'metatube')
-            self.assertFalse(first['data']['cached'])
-            self.assertIn('/api/v1/img-proxy/?url=', first['data']['proxied_poster'])
-            self.assertEqual(mock_mt.call_count, 1)
+            batch_param = MoviePosterBatchParam(numbers=['SSIS-002', 'MISS-001'])
+            batch_res = r18_service.get_movie_posters_batch(batch_param, self.store)
+            self.assertEqual(len(batch_res['data']), 2)
+            self.assertEqual(batch_res['data'][0]['source'], 'avdb_r18')
+            self.assertEqual(batch_res['data'][1]['source'], 'not_found')
 
-            second = r18_service.get_movie_poster('SSIS-002', self.store, fallback_online=True)
-            self.assertEqual(second['data']['source'], 'local_movie')
-            self.assertTrue(second['data']['cached'])
-            self.assertEqual(mock_mt.call_count, 1)
-
-    def test_negative_cache_and_force_refresh(self):
-        with (
-            patch('app.api.services.r18_service.metatube.is_configured', return_value=True),
-            patch('app.api.services.r18_service.metatube.get_movie', return_value=([], [])) as mock_mt,
-        ):
-            res1 = r18_service.get_movie_poster('MISS-001', self.store, fallback_online=True)
-            res2 = r18_service.get_movie_poster('MISS-001', self.store, fallback_online=True)
-            self.assertEqual(res1['data']['source'], 'not_found')
-            self.assertEqual(res2['data']['source'], 'not_found')
-            self.assertEqual(mock_mt.call_count, 1)
-
-            r18_service.get_movie_poster('MISS-001', self.store, fallback_online=True, force_refresh=True)
-            self.assertEqual(mock_mt.call_count, 2)
-
-    def test_skips_online_lookup_when_metatube_unconfigured(self):
-        with (
-            patch('app.api.services.r18_service.metatube.is_configured', return_value=False),
-            patch('app.api.services.r18_service.metatube.get_movie') as mock_mt,
-        ):
-            resp = r18_service.get_movie_poster('MISS-009', self.store, fallback_online=True)
-        self.assertEqual(resp['data']['source'], 'not_found')
-        mock_mt.assert_not_called()
-
-    def test_batch_validation_and_online_lookup_limit(self):
+    def test_batch_validation_limit(self):
         with self.assertRaises(ValidationError):
             MoviePosterBatchParam(numbers=[f'SSIS-{i:03d}' for i in range(101)])
-
-        param = MoviePosterBatchParam(
-            numbers=['MISS-001', 'MISS-002', 'MISS-003'],
-            fallback_online=True,
-            max_online_lookups=1,
-        )
-        with (
-            patch('app.api.services.r18_service.metatube.is_configured', return_value=True),
-            patch('app.api.services.r18_service.metatube.get_movie', return_value=([], [])) as mock_mt,
-        ):
-            resp = r18_service.get_movie_posters_batch(param, self.store)
-
-        self.assertEqual(mock_mt.call_count, 1)
-        self.assertEqual(len(resp['data']), 3)
-        self.assertTrue(all(item['source'] == 'not_found' for item in resp['data']))
 
 
 if __name__ == '__main__':

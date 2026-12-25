@@ -1,29 +1,21 @@
 from __future__ import annotations
 
+import ipaddress
 import re
-import threading
-import time
 from datetime import date
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
 from sqlalchemy.orm import Session
 
 from app.models.article import Article
 from app.models.movie import Movie
-from app.modules.crawler import metatube
 from app.scheduler.avdb_sync_scheduler import query_avdb_r18_videos
 from app.schemas.movie import MoviePosterBatchParam
 from app.schemas.response import success
 from app.utils.movie_number import extract_primary_movie_number
 
-NEGATIVE_CACHE_TTL_SECONDS = 600
-NEGATIVE_CACHE_MAX_SIZE = 2048
-
 _COMPACT_NUMBER_PATTERN = re.compile(r'^([A-Za-z]{2,10})(\d{2,6})$')
-
-_NEGATIVE_CACHE: dict[str, float] = {}
-_NEGATIVE_CACHE_LOCK = threading.Lock()
 
 
 def normalize_movie_number(raw: str | None) -> str:
@@ -40,9 +32,30 @@ def normalize_movie_number(raw: str | None) -> str:
     return text.upper()
 
 
+def _is_non_public_host(hostname: str) -> bool:
+    host = (hostname or '').strip().lower()
+    if not host or host in {'localhost', '127.0.0.1', '::1', '0.0.0.0'}:
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+        return not ip.is_global
+    except ValueError:
+        return False
+
+
 def is_valid_public_image_url(url: str | None) -> bool:
-    """校验是否为有效的公网图片地址，并过滤 now_printing 占位图。"""
-    return metatube.is_valid_public_image_url(url)
+    """校验是否为有效的公网 http/https 图片地址，并过滤 now_printing 占位图与内网地址。"""
+    text = str(url or '').strip()
+    if not text:
+        return False
+    if 'now_printing' in text.lower():
+        return False
+    parsed = urlparse(text)
+    if parsed.scheme.lower() not in {'http', 'https'}:
+        return False
+    if _is_non_public_host(parsed.hostname or ''):
+        return False
+    return True
 
 
 def proxy_image_url(url: str | None) -> str:
@@ -51,188 +64,6 @@ def proxy_image_url(url: str | None) -> str:
     if not is_valid_public_image_url(text):
         return ''
     return f'/api/v1/img-proxy/?url={quote(text, safe="")}'
-
-
-def _truncate(value: Any, max_length: int = 255) -> str | None:
-    if value is None:
-        return None
-    text = str(value).strip()
-    if not text:
-        return None
-    return text[:max_length]
-
-
-def _parse_release_date(raw: Any) -> date | None:
-    if isinstance(raw, date):
-        return raw
-    text = str(raw or '').strip()
-    if not text:
-        return None
-    try:
-        return date.fromisoformat(text[:10])
-    except ValueError:
-        return None
-
-
-def _parse_duration(raw: Any) -> int | None:
-    if raw is None or raw == '':
-        return None
-    try:
-        value = int(raw)
-        return value if value > 0 else None
-    except (TypeError, ValueError):
-        return None
-
-
-def _is_negatively_cached(number: str) -> bool:
-    now = time.monotonic()
-    with _NEGATIVE_CACHE_LOCK:
-        expires_at = _NEGATIVE_CACHE.get(number)
-        if expires_at is None:
-            return False
-        if now >= expires_at:
-            _NEGATIVE_CACHE.pop(number, None)
-            return False
-        return True
-
-
-def _set_negative_cache(number: str) -> None:
-    now = time.monotonic()
-    expires_at = now + NEGATIVE_CACHE_TTL_SECONDS
-    with _NEGATIVE_CACHE_LOCK:
-        if len(_NEGATIVE_CACHE) >= NEGATIVE_CACHE_MAX_SIZE:
-            expired_keys = [k for k, v in _NEGATIVE_CACHE.items() if now >= v]
-            for key in expired_keys:
-                _NEGATIVE_CACHE.pop(key, None)
-            if len(_NEGATIVE_CACHE) >= NEGATIVE_CACHE_MAX_SIZE:
-                oldest_key = min(_NEGATIVE_CACHE, key=_NEGATIVE_CACHE.get)
-                _NEGATIVE_CACHE.pop(oldest_key, None)
-        _NEGATIVE_CACHE[number] = expires_at
-
-
-def clear_negative_cache() -> None:
-    """清空 MetaTube 在线查询负缓存（主要用于测试）。"""
-    with _NEGATIVE_CACHE_LOCK:
-        _NEGATIVE_CACHE.clear()
-
-
-def _fetch_metatube_online(
-    number: str,
-    *,
-    force_refresh: bool = False,
-) -> dict[str, Any] | None:
-    norm_number = normalize_movie_number(number)
-    if not norm_number or not metatube.is_configured():
-        return None
-    if not force_refresh and _is_negatively_cached(norm_number):
-        return None
-
-    movies, casts = metatube.get_movie(norm_number)
-    if not movies:
-        _set_negative_cache(norm_number)
-        return None
-
-    movie = dict(movies[0])
-    movie['number'] = normalize_movie_number(movie.get('number') or norm_number) or norm_number
-    if not movie.get('cast_names') and casts:
-        names: list[str] = []
-        for cast in casts:
-            name = (cast.get('name') or '').strip()
-            if name and name not in names:
-                names.append(name)
-        movie['cast_names'] = names
-
-    has_image = (
-        is_valid_public_image_url(movie.get('poster'))
-        or is_valid_public_image_url(movie.get('banner'))
-        or any(is_valid_public_image_url(u) for u in (movie.get('still_photos') or []))
-    )
-    if not has_image:
-        _set_negative_cache(norm_number)
-        return None
-
-    return movie
-
-
-def _upsert_movie_metadata(
-    db: Session,
-    payload: dict[str, Any],
-    *,
-    force_refresh: bool = False,
-) -> tuple[Movie | None, str]:
-    """安全回填现有 movie 表；默认仅补空缺字段，不破坏已有完整数据。"""
-    norm_number = normalize_movie_number(payload.get('number'))
-    if not norm_number:
-        return None, 'unchanged'
-
-    poster = _truncate(payload.get('poster'), 255)
-    if poster and not is_valid_public_image_url(poster):
-        poster = None
-    banner = _truncate(payload.get('banner'), 255)
-    if banner and not is_valid_public_image_url(banner):
-        banner = None
-    still_photos = [
-        str(url).strip()
-        for url in (payload.get('still_photos') or [])
-        if is_valid_public_image_url(str(url).strip())
-    ]
-
-    movie = db.query(Movie).filter(Movie.number == norm_number).first()
-    if movie is None:
-        movie = Movie(
-            number=_truncate(norm_number, 255),
-            title=payload.get('title') or None,
-            description=payload.get('description') or None,
-            release_date=_parse_release_date(payload.get('release_date')),
-            duration=_parse_duration(payload.get('duration')),
-            poster=poster,
-            banner=banner,
-            still_photos=still_photos or None,
-            genres=payload.get('genres') or None,
-            series=_truncate(payload.get('series'), 255),
-            producer=_truncate(payload.get('producer'), 255),
-            publisher=_truncate(payload.get('publisher'), 255),
-            cast_names=payload.get('cast_names') or None,
-        )
-        db.add(movie)
-        return movie, 'inserted'
-
-    changed = False
-    if poster and (force_refresh or not is_valid_public_image_url(movie.poster)):
-        if movie.poster != poster:
-            movie.poster = poster
-            changed = True
-    if banner and (force_refresh or not is_valid_public_image_url(movie.banner)):
-        if movie.banner != banner:
-            movie.banner = banner
-            changed = True
-    if still_photos and (force_refresh or not movie.still_photos):
-        if list(movie.still_photos or []) != still_photos:
-            movie.still_photos = still_photos
-            changed = True
-
-    scalar_fields = (
-        ('title', payload.get('title')),
-        ('description', payload.get('description')),
-        ('release_date', _parse_release_date(payload.get('release_date'))),
-        ('duration', _parse_duration(payload.get('duration'))),
-        ('series', _truncate(payload.get('series'), 255)),
-        ('producer', _truncate(payload.get('producer'), 255)),
-        ('publisher', _truncate(payload.get('publisher'), 255)),
-    )
-    for field_name, new_value in scalar_fields:
-        if new_value and not getattr(movie, field_name):
-            setattr(movie, field_name, new_value)
-            changed = True
-
-    if payload.get('genres') and not movie.genres:
-        movie.genres = list(payload['genres'])
-        changed = True
-    if payload.get('cast_names') and not movie.cast_names:
-        movie.cast_names = list(payload['cast_names'])
-        changed = True
-
-    return movie, ('updated' if changed else 'unchanged')
 
 
 def _build_poster_item(
@@ -313,7 +144,8 @@ def get_movie_poster(
     force_refresh: bool = False,
     proxy_url: bool = True,
 ):
-    """按 local_movie -> local_article -> metatube -> not_found 顺序获取影片封面。"""
+    """按 local_movie -> local_article -> avdb_r18 -> not_found 顺序获取影片封面。"""
+    _ = fallback_online
     norm_number = normalize_movie_number(number)
     if not norm_number:
         return success(
@@ -347,30 +179,22 @@ def get_movie_poster(
                     )
                 )
 
-        avdb_r18_hits = query_avdb_r18_videos([norm_number])
-        r18_hit = avdb_r18_hits.get(norm_number)
-        if r18_hit and r18_hit.get('poster'):
-            return success(
-                _build_poster_item(
-                    number=norm_number,
-                    source='avdb_r18',
-                    cached=True,
-                    poster=r18_hit.get('poster') or '',
-                    banner=r18_hit.get('banner') or r18_hit.get('poster') or '',
-                    still_photos=r18_hit.get('still_photos') or [],
-                    title=r18_hit.get('title'),
-                    release_date=r18_hit.get('release_date'),
-                    proxy_url=proxy_url,
-                )
+    avdb_r18_hits = query_avdb_r18_videos([norm_number])
+    r18_hit = avdb_r18_hits.get(norm_number)
+    if r18_hit and r18_hit.get('poster'):
+        return success(
+            _build_poster_item(
+                number=norm_number,
+                source='avdb_r18',
+                cached=True,
+                poster=r18_hit.get('poster') or '',
+                banner=r18_hit.get('banner') or r18_hit.get('poster') or '',
+                still_photos=r18_hit.get('still_photos') or [],
+                title=r18_hit.get('title'),
+                release_date=r18_hit.get('release_date'),
+                proxy_url=proxy_url,
             )
-
-    if fallback_online and metatube.is_configured():
-        online_data = _fetch_metatube_online(norm_number, force_refresh=force_refresh)
-        if online_data:
-            movie, _ = _upsert_movie_metadata(db, online_data, force_refresh=force_refresh)
-            db.commit()
-            if movie is not None:
-                return success(_movie_to_poster_item(movie, source='metatube', cached=False, proxy_url=proxy_url))
+        )
 
     return success(
         _build_poster_item(
@@ -383,7 +207,7 @@ def get_movie_poster(
 
 
 def get_movie_posters_batch(param: MoviePosterBatchParam, db: Session):
-    """批量获取影片封面：先一次 SQL 批量查本地，再按上限通过 MetaTube 补查。"""
+    """批量获取影片封面：按 local_movie -> local_article -> avdb_r18 顺序零外网命中。"""
     normalized_numbers: list[str] = []
     seen: set[str] = set()
     for raw in param.numbers:
@@ -416,12 +240,7 @@ def get_movie_posters_batch(param: MoviePosterBatchParam, db: Session):
     missing_for_r18 = [n for n in missing_for_article if n not in article_map]
     avdb_r18_map = query_avdb_r18_videos(missing_for_r18) if missing_for_r18 else {}
 
-    max_online = min(max(int(param.max_online_lookups or 0), 0), 20)
-    online_used = 0
     results: list[dict[str, Any]] = []
-    dirty = False
-    metatube_ready = metatube.is_configured()
-
     for norm_number in normalized_numbers:
         movie = movie_map.get(norm_number)
         if movie is not None:
@@ -462,24 +281,6 @@ def get_movie_posters_batch(param: MoviePosterBatchParam, db: Session):
             )
             continue
 
-        if param.fallback_online and metatube_ready and online_used < max_online:
-            online_used += 1
-            online_data = _fetch_metatube_online(norm_number)
-            if online_data:
-                saved_movie, action = _upsert_movie_metadata(db, online_data)
-                if action in {'inserted', 'updated'}:
-                    dirty = True
-                if saved_movie is not None:
-                    results.append(
-                        _movie_to_poster_item(
-                            saved_movie,
-                            source='metatube',
-                            cached=False,
-                            proxy_url=param.proxy_url,
-                        )
-                    )
-                    continue
-
         results.append(
             _build_poster_item(
                 number=norm_number,
@@ -488,8 +289,5 @@ def get_movie_posters_batch(param: MoviePosterBatchParam, db: Session):
                 proxy_url=param.proxy_url,
             )
         )
-
-    if dirty:
-        db.commit()
 
     return success(results)

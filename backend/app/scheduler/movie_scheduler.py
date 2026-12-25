@@ -6,11 +6,12 @@ from sqlalchemy import or_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app.api.services.r18_service import is_valid_public_image_url
 from app.core.database import session_scope
 from app.models.cast import Cast
 from app.models.config import Config
 from app.models.movie import Movie
-from app.modules.crawler import gfriends, metatube
+from app.modules.crawler import gfriends
 from app.modules.crawler.avbase import av_base
 from app.modules.crawler.javdb import javdb
 from app.scheduler.avdb_sync_scheduler import query_avdb_r18_videos
@@ -18,7 +19,7 @@ from app.utils import logger
 from app.utils.db_lock import acquire_cast_movie_write_lock
 from app.utils.wrapper import task_monitor
 
-AVATAR_MISS_CACHE_KEY = 'MetaTube.avatar_miss_cache'
+AVATAR_MISS_CACHE_KEY = 'Cast.avatar_miss_cache'
 
 
 def get_incomplete_movies(db: Session) -> list[type[Movie]]:
@@ -357,13 +358,6 @@ def sync_movies():
             if r18_hit:
                 primary_movie = _merge_movie(primary_movie, r18_hit)
 
-        if _movie_needs_fallback(primary_movie, bool(combined_casts)) and metatube.is_configured():
-            logger.info(f'AvBase 信息不足，尝试使用 MetaTube 兜底 | number={number}')
-            mt_movies, mt_casts = metatube.get_movie(number)
-            mt_movie = mt_movies[0] if mt_movies else None
-            primary_movie = _merge_movie(primary_movie, mt_movie)
-            combined_casts.extend(mt_casts or [])
-
         if _movie_needs_fallback(primary_movie, bool(combined_casts)):
             logger.info(f'信息仍不足，尝试使用 JavDB 兜底 | number={number}')
             javdb_movies, javdb_casts = javdb.get_movie(number)
@@ -493,7 +487,6 @@ def sync_missing_cast_avatars(limit: int = 100, cooldown_days: int = 7):
     cooled_down = 0
     skipped_cooldown = 0
     failed = 0
-    metatube_ready = metatube.is_configured()
 
     for item in candidates:
         cast_key = str(item['id'])
@@ -517,7 +510,7 @@ def sync_missing_cast_avatars(limit: int = 100, cooldown_days: int = 7):
             talent = av_base.get_talent(cast_name)
             if isinstance(talent, dict):
                 candidate_avatar = (talent.get('avatar') or '').strip()
-                if candidate_avatar and metatube.is_valid_public_image_url(candidate_avatar):
+                if candidate_avatar and is_valid_public_image_url(candidate_avatar):
                     found_avatar = candidate_avatar
                 new_aliases.extend(talent.get('former_name') or [])
         except Exception as exc:
@@ -528,17 +521,8 @@ def sync_missing_cast_avatars(limit: int = 100, cooldown_days: int = 7):
         gfriends_available = True
         if not found_avatar:
             gf_avatar, gfriends_available = gfriends.lookup_avatar(cast_name, aliases=alias_queries)
-            if gf_avatar and metatube.is_valid_public_image_url(gf_avatar):
+            if gf_avatar and is_valid_public_image_url(gf_avatar):
                 found_avatar = gf_avatar
-
-        mt_definitive_miss = False
-        if not found_avatar and metatube_ready:
-            mt_actor, mt_definitive_miss = metatube.get_actor(cast_name, aliases=alias_queries)
-            if isinstance(mt_actor, dict):
-                candidate_avatar = (mt_actor.get('avatar') or '').strip()
-                if candidate_avatar and metatube.is_valid_public_image_url(candidate_avatar):
-                    found_avatar = candidate_avatar
-                new_aliases.extend(mt_actor.get('former_name') or [])
 
         if found_avatar:
             with session_scope() as session:
@@ -564,13 +548,7 @@ def sync_missing_cast_avatars(limit: int = 100, cooldown_days: int = 7):
             logger.info(f'演员头像补全成功 | name={cast_name}')
             continue
 
-        # 未配置 MetaTube 时，只要 AvBase 与 Gfriends 均正常查询且未命中，同样写入冷却避免每次空转
-        can_cooldown = (
-            not avbase_transient_error
-            and gfriends_available
-            and (not metatube_ready or mt_definitive_miss)
-        )
-        if can_cooldown:
+        if not avbase_transient_error and gfriends_available:
             miss_cache[cast_key] = now.isoformat()
             cache_dirty = True
             cooled_down += 1

@@ -16,8 +16,6 @@ class Settings(BaseSettings):
     JAVDB_API_HOST: str | None = None
     JAVDB_WEB_HOST: str | None = None
     LIBRARY_MOSTWANTED_FALLBACK_URL: str | None = None
-    METATUBE_URL: str | None = None
-    METATUBE_TOKEN: str | None = None
     POSTGRES_HOST: str | None = None
     POSTGRES_PORT: str | None = None
     POSTGRES_USER: str | None = None
@@ -26,6 +24,7 @@ class Settings(BaseSettings):
 
     class Config:
         env_file = os.path.join(env_path)
+        extra = 'ignore'
 
 
 class ConfigManager:

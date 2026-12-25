@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import * as z from 'zod'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Loader2, PlugZap, Save } from 'lucide-react'
+import { Save } from 'lucide-react'
 import { toast } from 'sonner'
-import { getConfig, postConfig, testMetaTubeConfig } from '@/api/config.ts'
+import { getConfig, postConfig } from '@/api/config.ts'
 import { Button } from '@/components/ui/button.tsx'
 import {
   Form,
@@ -20,8 +20,6 @@ import { Input } from '@/components/ui/input'
 const formScheme = z.object({
   FLARE_SOLVERR_URL: z.string(),
   PROXY: z.string(),
-  METATUBE_URL: z.string(),
-  METATUBE_TOKEN: z.string(),
 })
 
 type formValues = z.infer<typeof formScheme>
@@ -31,13 +29,10 @@ const CONFIG_QUERY_KEY = [CONFIG_KEY] as const
 const DEFAULT_VALUES: formValues = {
   FLARE_SOLVERR_URL: '',
   PROXY: '',
-  METATUBE_URL: '',
-  METATUBE_TOKEN: '',
 }
 
 export function SystemConfigForm() {
   const queryClient = useQueryClient()
-  const [isTesting, setIsTesting] = useState(false)
   const form = useForm<formValues>({
     resolver: zodResolver(formScheme),
     defaultValues: DEFAULT_VALUES,
@@ -64,34 +59,11 @@ export function SystemConfigForm() {
     }
   }
 
-  const handleTestMetaTube = async () => {
-    const { METATUBE_URL, METATUBE_TOKEN } = form.getValues()
-    setIsTesting(true)
-    try {
-      const res = await testMetaTubeConfig({
-        url: METATUBE_URL,
-        token: METATUBE_TOKEN,
-      })
-      if (res.code === 0) {
-        const app = res.data?.app || 'metatube'
-        const rawVersion = res.data?.version || ''
-        const version = rawVersion
-          ? ` ${rawVersion.startsWith('v') ? rawVersion : `v${rawVersion}`}`
-          : ''
-        toast.success(res.message || `连接成功：${app}${version}`)
-      }
-    } finally {
-      setIsTesting(false)
-    }
-  }
-
   useEffect(() => {
     if (data) {
       form.reset({
         FLARE_SOLVERR_URL: String(data.FLARE_SOLVERR_URL ?? ''),
         PROXY: String(data.PROXY ?? ''),
-        METATUBE_URL: String(data.METATUBE_URL ?? ''),
-        METATUBE_TOKEN: String(data.METATUBE_TOKEN ?? ''),
       })
     }
   }, [data, form])
@@ -128,54 +100,10 @@ export function SystemConfigForm() {
             </FormItem>
           )}
         />
-        <FormField
-          control={form.control}
-          name='METATUBE_URL'
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>MetaTube Server 地址（可选）</FormLabel>
-              <FormControl>
-                <Input
-                  placeholder='如 http://127.0.0.1:8080（留空不启用，可用下方 AVdb R18 替代）'
-                  {...field}
-                />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        <FormField
-          control={form.control}
-          name='METATUBE_TOKEN'
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>MetaTube Token（可选）</FormLabel>
-              <FormControl>
-                <Input
-                  type='password'
-                  placeholder='可选，无密码可留空'
-                  {...field}
-                />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        <div className='flex items-center gap-2'>
-          <Button type='submit'>
-            <Save />
-            保存配置
-          </Button>
-          <Button
-            type='button'
-            variant='outline'
-            disabled={isTesting}
-            onClick={handleTestMetaTube}
-          >
-            {isTesting ? <Loader2 className='animate-spin' /> : <PlugZap />}
-            测试 MetaTube
-          </Button>
-        </div>
+        <Button type='submit'>
+          <Save />
+          保存配置
+        </Button>
       </form>
     </Form>
   )

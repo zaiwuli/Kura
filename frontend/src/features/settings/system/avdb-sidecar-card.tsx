@@ -315,8 +315,7 @@ export function AvdbSidecarCard() {
             <div className='space-y-0.5'>
               <Label htmlFor='avdb-r18-cover'>启用 AVdb 本地 R18 封面库</Label>
               <p className='text-xs text-muted-foreground'>
-                免部署
-                MetaTube，直接只读共享卷秒查高清封面与剧照（每日自动增量）
+                直接只读共享卷秒查高清封面与剧照，并每 24 小时自动增量更新
               </p>
             </div>
             <Switch

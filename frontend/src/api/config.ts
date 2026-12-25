@@ -43,24 +43,6 @@ export function fetchDownloaderList() {
   })
 }
 
-export interface MetaTubeTestPayload {
-  url?: string
-  token?: string
-}
-
-export interface MetaTubeTestResult {
-  app?: string
-  version?: string
-}
-
-export function testMetaTubeConfig(data: MetaTubeTestPayload) {
-  return request<MetaTubeTestResult>({
-    url: '/config/metatube/test',
-    method: 'post',
-    data,
-  })
-}
-
 export interface AvdbSidecarConfig {
   api_url: string
   db_url: string
