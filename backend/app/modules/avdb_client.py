@@ -562,3 +562,26 @@ class AvdbClient:
                 "data": payload.get("data"),
             }
         raise AvdbClientError(f"触发 AVdb R18 库同步被拒绝: {msg}")
+
+    def clear_all_articles(self, token: str) -> dict[str, Any]:
+        """清空 AVdb 临时 article 表（保留版本水位与 r18_video 封面库）。"""
+        try:
+            resp = self.session.delete(
+                self._url("/api/v1/database/articles"),
+                headers=self._auth_headers(token),
+                timeout=max(self.timeout, 30),
+            )
+        except requests.RequestException as exc:
+            raise AvdbClientError(f"清空 AVdb 临时文章表请求失败: {exc}") from exc
+
+        payload = self._parse_json(resp)
+        if not resp.ok or (payload.get("code") not in (None, 0)):
+            raise AvdbClientError(
+                f"清空 AVdb 临时文章表被拒绝: {_extract_error_message(resp, payload)}"
+            )
+        data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
+        return {
+            "cleared": True,
+            "deleted": int(data.get("deleted") or 0),
+            "message": str(payload.get("message") or "AVdb 临时文章表已清空"),
+        }

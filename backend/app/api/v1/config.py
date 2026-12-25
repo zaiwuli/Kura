@@ -18,6 +18,7 @@ class AvdbSidecarPayload(BaseModel):
     trigger_remote_update: bool | None = None
     auto_ota_enabled: bool | None = None
     r18_cover_enabled: bool | None = None
+    clear_avdb_articles_after_sync: bool | None = None
     sync_proxy: bool | None = None
     proxy_override: str | None = None
     websites: list[str] | None = None

@@ -213,11 +213,12 @@ class TestAvdbSyncScheduler(unittest.TestCase):
                 patch.object(avdb_sync_scheduler, "session_scope", kura_db.session_scope),
                 patch.object(avdb_sync_scheduler, "_flush_batch", kura_db.flush_batch),
             ):
-                # 首次同步（关闭远端触发）
+                # 首次同步（关闭远端触发与同步后清空，验证增量水位路径）
                 res1 = fn(
                     websites=["sehuatang", "ltxjav"],
                     avdb_db_url=str(tmpdir),
                     trigger_remote_update=False,
+                    clear_avdb_articles_after_sync=False,
                 )
                 self.assertEqual(res1["saved_count"], 2)
                 self.assertEqual(res1["per_site"]["sehuatang"]["mode"], "full")
@@ -228,6 +229,7 @@ class TestAvdbSyncScheduler(unittest.TestCase):
                     websites=["sehuatang", "ltxjav"],
                     avdb_db_url=str(tmpdir),
                     trigger_remote_update=False,
+                    clear_avdb_articles_after_sync=False,
                 )
                 self.assertEqual(res2["saved_count"], 0)
                 self.assertEqual(res2["per_site"]["sehuatang"]["status"], "up_to_date")
@@ -265,6 +267,7 @@ class TestAvdbSyncScheduler(unittest.TestCase):
                     avdb_db_url=str(tmpdir),
                     trigger_remote_update=False,
                     lookback_hours=48,
+                    clear_avdb_articles_after_sync=False,
                 )
                 self.assertEqual(res3["saved_count"], 2)
                 self.assertEqual(res3["per_site"]["sehuatang"]["mode"], "incremental")
@@ -553,6 +556,51 @@ class TestAvdbSyncScheduler(unittest.TestCase):
             self.assertIn("sync_sht_by_max_page", funcs)
         finally:
             session.close()
+
+    def test_clear_avdb_articles_after_sync(self):
+        kura_db = _InMemoryKuraDB()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            avdb_file = Path(tmpdir) / "avdb.db"
+            _create_mock_avdb_sqlite(
+                avdb_file,
+                [
+                    (501, "sehuatang", "SSIS-501", "SSIS-501 title", "2026-12-25", "magnet:?xt=urn:btih:501", "", "", "", 100, 0, "hd", "sub", 0, "2026-12-25 10:00:00", None),
+                ],
+            )
+            fn = getattr(avdb_sync_scheduler.sync_avdb_library, "__wrapped__", avdb_sync_scheduler.sync_avdb_library)
+            with (
+                patch.object(avdb_sync_scheduler, "session_scope", kura_db.session_scope),
+                patch.object(avdb_sync_scheduler, "_flush_batch", kura_db.flush_batch),
+                patch.object(
+                    avdb_sync_scheduler,
+                    "_clear_avdb_staged_articles",
+                    return_value={"cleared": True, "deleted": 1, "message": "ok"},
+                ) as mock_clear,
+            ):
+                res = fn(
+                    websites=["sehuatang"],
+                    avdb_db_url=str(avdb_file),
+                    avdb_api_url="http://avdb:8000",
+                    trigger_remote_update=False,
+                    clear_avdb_articles_after_sync=True,
+                )
+                self.assertEqual(res["saved_count"], 1)
+                self.assertTrue(res["cleared_avdb_articles"]["cleared"])
+                self.assertEqual(res["cleared_avdb_articles"]["deleted"], 1)
+                mock_clear.assert_called_once()
+
+        # 同时验证 AvdbClient.clear_all_articles HTTP 调用
+        fake_resp = MagicMock()
+        fake_resp.ok = True
+        fake_resp.status_code = 200
+        fake_resp.json.return_value = {"code": 0, "data": {"deleted": 42}, "message": "资源库已清空"}
+        fake_resp.text = "{}"
+        with AvdbClient("http://avdb:8000") as client:
+            with patch.object(client.session, "delete", return_value=fake_resp) as mock_del:
+                out = client.clear_all_articles("tok-1")
+                self.assertTrue(out["cleared"])
+                self.assertEqual(out["deleted"], 42)
+                mock_del.assert_called_once()
 
 
 class TestImgProxy(unittest.TestCase):

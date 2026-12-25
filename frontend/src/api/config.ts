@@ -49,6 +49,7 @@ export interface AvdbSidecarConfig {
   trigger_remote_update: boolean
   auto_ota_enabled: boolean
   r18_cover_enabled: boolean
+  clear_avdb_articles_after_sync: boolean
   sync_proxy: boolean
   proxy_override: string
   websites: string[]
@@ -70,6 +71,7 @@ export interface AvdbSidecarSavePayload {
   trigger_remote_update?: boolean
   auto_ota_enabled?: boolean
   r18_cover_enabled?: boolean
+  clear_avdb_articles_after_sync?: boolean
   sync_proxy?: boolean
   proxy_override?: string
   websites?: string[]

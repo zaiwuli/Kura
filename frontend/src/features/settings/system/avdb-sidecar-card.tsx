@@ -52,6 +52,7 @@ interface FormState {
   trigger_remote_update: boolean
   auto_ota_enabled: boolean
   r18_cover_enabled: boolean
+  clear_avdb_articles_after_sync: boolean
   sync_proxy: boolean
   proxy_override: string
   websites: string[]
@@ -67,6 +68,7 @@ const DEFAULT_STATE: FormState = {
   trigger_remote_update: true,
   auto_ota_enabled: true,
   r18_cover_enabled: true,
+  clear_avdb_articles_after_sync: true,
   sync_proxy: true,
   proxy_override: '',
   websites: ['sehuatang', 'ltxjav', 'ltx'],
@@ -83,6 +85,7 @@ function mapConfigToForm(cfg: AvdbSidecarConfig): FormState {
     trigger_remote_update: cfg.trigger_remote_update ?? true,
     auto_ota_enabled: cfg.auto_ota_enabled ?? true,
     r18_cover_enabled: cfg.r18_cover_enabled ?? true,
+    clear_avdb_articles_after_sync: cfg.clear_avdb_articles_after_sync ?? true,
     sync_proxy: cfg.sync_proxy ?? true,
     proxy_override: cfg.proxy_override ?? '',
     websites:
@@ -138,6 +141,7 @@ export function AvdbSidecarCard() {
     trigger_remote_update: form.trigger_remote_update,
     auto_ota_enabled: form.auto_ota_enabled,
     r18_cover_enabled: form.r18_cover_enabled,
+    clear_avdb_articles_after_sync: form.clear_avdb_articles_after_sync,
     sync_proxy: form.sync_proxy,
     proxy_override: form.proxy_override.trim(),
     websites:
@@ -323,6 +327,25 @@ export function AvdbSidecarCard() {
               checked={form.r18_cover_enabled}
               onCheckedChange={(checked) =>
                 updateForm({ r18_cover_enabled: checked })
+              }
+            />
+          </div>
+
+          <div className='flex items-center justify-between gap-3 rounded-lg border p-3'>
+            <div className='space-y-0.5'>
+              <Label htmlFor='avdb-clear-after'>
+                同步完成后清空 AVdb 临时文章表
+              </Label>
+              <p className='text-xs text-muted-foreground'>
+                入库 Kura 后自动清理 AVdb 中转文章，避免双份占盘（保留 R18
+                封面库与版本水位）
+              </p>
+            </div>
+            <Switch
+              id='avdb-clear-after'
+              checked={form.clear_avdb_articles_after_sync}
+              onCheckedChange={(checked) =>
+                updateForm({ clear_avdb_articles_after_sync: checked })
               }
             />
           </div>

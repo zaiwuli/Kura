@@ -117,6 +117,7 @@ def _format_for_client(raw: dict[str, Any], ota_state: dict[str, Any] | None = N
         "trigger_remote_update": bool(raw.get("trigger_remote_update", True)),
         "auto_ota_enabled": bool(raw.get("auto_ota_enabled", True)),
         "r18_cover_enabled": bool(raw.get("r18_cover_enabled", True)),
+        "clear_avdb_articles_after_sync": bool(raw.get("clear_avdb_articles_after_sync", True)),
         "sync_proxy": bool(raw.get("sync_proxy", True)),
         "proxy_override": str(raw.get("proxy_override") or "").strip(),
         "websites": _normalize_websites(raw.get("websites")),
@@ -155,6 +156,8 @@ def save_sidecar_config(db: Session, payload: dict[str, Any]) -> dict[str, Any]:
         updated["auto_ota_enabled"] = bool(payload.get("auto_ota_enabled"))
     if "r18_cover_enabled" in payload:
         updated["r18_cover_enabled"] = bool(payload.get("r18_cover_enabled"))
+    if "clear_avdb_articles_after_sync" in payload:
+        updated["clear_avdb_articles_after_sync"] = bool(payload.get("clear_avdb_articles_after_sync"))
     if "sync_proxy" in payload:
         updated["sync_proxy"] = bool(payload.get("sync_proxy"))
     if "proxy_override" in payload:

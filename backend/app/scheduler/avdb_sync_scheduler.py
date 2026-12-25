@@ -1035,6 +1035,19 @@ def _normalize_website_list(websites: Any, fallback: list[str] | tuple[str, ...]
     return normalized or list(DEFAULT_WEBSITES)
 
 
+def _clear_avdb_staged_articles(
+    *,
+    api_url: str,
+    sidecar_cfg: dict[str, Any],
+) -> dict[str, Any]:
+    """确认全部入库成功后，调用 AVdb API 清空临时 article 表。"""
+    username = str(sidecar_cfg.get("username") or "").strip()
+    password = _decrypt_stored_password(str(sidecar_cfg.get("password") or ""))
+    with AvdbClient(api_url) as client:
+        token, _ = client.ensure_authenticated(username=username, password=password)
+        return client.clear_all_articles(token)
+
+
 @task_monitor
 def sync_avdb_library(
     websites: list[str] | None = None,
@@ -1044,6 +1057,7 @@ def sync_avdb_library(
     trigger_remote_update: bool | None = None,
     avdb_api_url: str | None = None,
     poll_timeout_seconds: int | None = None,
+    clear_avdb_articles_after_sync: bool | None = None,
     **kwargs,
 ) -> dict[str, Any]:
     """从 AVdb Sidecar 拉取上游并增量同步本地库到 Kura Article 表。"""
@@ -1080,6 +1094,11 @@ def sync_avdb_library(
         if trigger_remote_update is not None
         else bool(sidecar_cfg.get("trigger_remote_update", True))
     )
+    should_clear_after = (
+        bool(clear_avdb_articles_after_sync)
+        if clear_avdb_articles_after_sync is not None
+        else bool(sidecar_cfg.get("clear_avdb_articles_after_sync", True))
+    )
 
     # 阶段 A：联动触发 AVdb Sidecar 更新上游（失败仅告警降级，不阻断本地读取）
     remote_result: dict[str, Any] = {"triggered": False, "skipped_reason": ""}
@@ -1113,16 +1132,28 @@ def sync_avdb_library(
 
     total_saved = 0
     total_skipped = 0
+    total_source_rows = 0
     per_site: dict[str, dict[str, Any]] = {}
     cutoff_dt = datetime.now(timezone.utc) - timedelta(hours=effective_lookback)
 
     with _AvdbSourceReader(source_kind, source_target) as reader:
         for site in target_websites:
             snapshot = reader.get_site_snapshot(site)
+            total_source_rows += int(snapshot.get("count") or 0)
             prev_wm = _get_sync_watermark(site)
+
+            if should_clear_after and int(snapshot.get("count") or 0) == 0:
+                per_site[site] = {
+                    "status": "up_to_date",
+                    "saved": 0,
+                    "skipped": 0,
+                    "source_count": 0,
+                }
+                continue
 
             if (
                 not force_full
+                and not should_clear_after
                 and prev_wm
                 and int(prev_wm.get("count", -1)) == snapshot["count"]
                 and int(prev_wm.get("max_tid", -1)) == snapshot["max_tid"]
@@ -1137,7 +1168,8 @@ def sync_avdb_library(
                 continue
 
             has_watermark = bool(prev_wm and int(prev_wm.get("max_tid") or 0) > 0)
-            use_full_scan = bool(force_full) or not has_watermark
+            # 开启“同步后清空”时 AVdb 内仅存本轮新拉取的中转批，直接全扫并依赖 ON CONFLICT DO NOTHING 去重，避免水位错位
+            use_full_scan = bool(force_full) or should_clear_after or not has_watermark
             last_max_tid = int(prev_wm.get("max_tid") or 0) if has_watermark else 0
 
             site_saved = 0
@@ -1185,16 +1217,37 @@ def sync_avdb_library(
                 "source_count": snapshot["count"],
             }
 
+    clear_result: dict[str, Any] | None = None
+    if should_clear_after and effective_api_url and total_source_rows > 0:
+        try:
+            refreshed_cfg = _load_sidecar_config_raw()
+            clear_result = _clear_avdb_staged_articles(
+                api_url=effective_api_url,
+                sidecar_cfg=refreshed_cfg or sidecar_cfg,
+            )
+            logger.info(
+                f"已清理 AVdb 临时文章表 | deleted={clear_result.get('deleted', 0)}, message={clear_result.get('message')}"
+            )
+        except (AvdbClientError, Exception) as exc:
+            logger.warning(f"同步完成后清理 AVdb 临时文章表失败（不影响已入库数据） | error={exc}")
+            clear_result = {"cleared": False, "error": str(exc)}
+
     site_summary = ", ".join(
         f"{site}:+{info['saved']}({info['status']})" for site, info in per_site.items()
     )
-    message = f"AVdb 本地库同步完成 | 新增 {total_saved} 条，跳过 {total_skipped} 条 | {site_summary}"
+    clear_suffix = (
+        f" | 已清理 AVdb 临时文章 {clear_result.get('deleted', 0)} 条"
+        if clear_result and clear_result.get("cleared")
+        else ""
+    )
+    message = f"AVdb 本地库同步完成 | 新增 {total_saved} 条，跳过 {total_skipped} 条 | {site_summary}{clear_suffix}"
     logger.info(message)
     return {
         "saved_count": total_saved,
         "skipped_count": total_skipped,
         "source_kind": source_kind,
         "remote_update": remote_result,
+        "cleared_avdb_articles": clear_result,
         "per_site": per_site,
         "message": message,
     }
