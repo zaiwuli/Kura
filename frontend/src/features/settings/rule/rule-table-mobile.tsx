@@ -1,5 +1,6 @@
 ﻿import { Pencil, Trash2 } from 'lucide-react'
 import type { Rule } from '@/api/rule.ts'
+import { useUIStore } from '@/stores/ui-store'
 import { Badge } from '@/components/ui/badge.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { Card, CardContent, CardFooter } from '@/components/ui/card.tsx'
@@ -30,6 +31,7 @@ export function RuleTableMobile({
   onDelete: (id: number) => void
   isLoading: boolean
 }) {
+  const isSimple = useUIStore((s) => s.routeNamingMode === 'simple')
   return (
     <div className='space-y-2'>
       {isLoading && <Loading />}
@@ -40,7 +42,7 @@ export function RuleTableMobile({
             <dl className='space-y-3'>
               <div className='flex justify-between gap-4'>
                 <dt className='shrink-0 text-sm text-muted-foreground'>
-                  秩序ID
+                  {isSimple ? '规则ID' : '秩序ID'}
                 </dt>
                 <dd className='text-right text-sm'>{rule.id}</dd>
               </div>
@@ -97,7 +99,7 @@ export function RuleTableMobile({
             <ConfirmButton
               variant='outline'
               className='text-destructive'
-              title='删除秩序'
+              title={isSimple ? '删除规则' : '删除秩序'}
               description='删除后数据将无法恢复，是否确认？'
               triggerText={<Trash2 className='h-4 w-4' />}
               onConfirm={() => onDelete(rule.id)}

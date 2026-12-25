@@ -9,7 +9,7 @@ export function SettingsNotifications() {
 
   return (
     <ContentSection
-      title={isSimple ? '通知设置' : '传讯法阵'}
+      title={isSimple ? '通知设置' : '传讯通知'}
       desc={
         isSimple
           ? '配置 Telegram、Discord 等通知渠道。'

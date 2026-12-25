@@ -28,11 +28,11 @@ export function Tokens() {
 
       <Main fixed>
         <ContentTitle
-          title={isSimple ? '访问令牌' : '法印册'}
+          title={isSimple ? 'API 令牌' : '通天令牌'}
           description={
             isSimple
-              ? '管理 API Token，用于第三方应用访问。'
-              : '法印可授外界器物通行之权，以行宗门术法。'
+              ? '管理 API Token，用于第三方应用与插件访问。'
+              : '通天令牌可授外界器物通行之权，以行洞府术法。'
           }
           icon={<KeyRound className='h-8 w-8 text-primary' />}
         />

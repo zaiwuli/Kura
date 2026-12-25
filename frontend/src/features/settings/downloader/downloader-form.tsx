@@ -45,7 +45,7 @@ export function DownloaderForm({ initialTab }: { initialTab?: string }) {
             </TabsTrigger>
           ))}
           <TabsTrigger value={P115_TAB_ID}>
-            {isSimple ? '115 网盘' : '灵库凭证'}
+            {isSimple ? '115 网盘' : '115 灵库'}
           </TabsTrigger>
         </TabsList>
       </ScrollArea>

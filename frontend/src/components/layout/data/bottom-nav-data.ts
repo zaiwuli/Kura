@@ -24,20 +24,20 @@ import { useUIStore } from '@/stores/ui-store'
 const fantasyMainNavItems = [
   {
     id: 'dashboard',
-    label: '观星台',
+    label: '观星',
     url: '/',
     icon: Mountain,
   },
   {
     id: 'articles',
-    label: '藏经阁',
+    label: '藏经',
     url: '/articles',
     icon: ScrollText,
   },
   {
     id: 'subscribes',
     url: '/subscribes',
-    label: '灵契簿',
+    label: '灵契',
     icon: Heart,
   },
   { id: 'rank-overview', url: '/rank/movie', label: '天榜', icon: Trophy },
@@ -52,7 +52,7 @@ const simpleMainNavItems = [
   },
   {
     id: 'articles',
-    label: '磁力',
+    label: '资源',
     url: '/articles',
     icon: Newspaper,
   },
@@ -62,39 +62,39 @@ const simpleMainNavItems = [
     label: '订阅',
     icon: Heart,
   },
-  { id: 'rank-overview', url: '/rank/movie', label: '排行', icon: Trophy },
+  { id: 'rank-overview', url: '/rank/movie', label: '榜单', icon: Trophy },
 ]
 
 const fantasyMoreMenuItems = [
   {
-    title: '天机阁',
+    title: '常用工具',
     items: [
       {
         id: 'database-search',
         url: '/subscribes/search',
-        label: '巡天鉴',
+        label: '巡天搜片',
         icon: Compass,
       },
       {
         id: 'p115-extract',
         url: '/p115-extract',
-        label: '解印阁',
+        label: '解印云解压',
         icon: Archive,
       },
     ],
   },
   {
-    title: '时轮殿',
+    title: '时轮任务',
     items: [
       {
         id: 'tasks',
-        label: '阵令',
+        label: '任务令',
         url: '/tasks',
         icon: BookCheck,
       },
       {
         id: 'tasks-log',
-        label: '运转录',
+        label: '运转记录',
         url: '/tasks/log',
         icon: Clock3,
       },
@@ -105,31 +105,31 @@ const fantasyMoreMenuItems = [
     items: [
       {
         id: 'sub-config',
-        label: '灵枢阁',
+        label: '灵枢配置',
         url: '/sub-config',
         icon: WandSparkles,
       },
       {
         id: 'download-log',
-        label: '历练录',
+        label: '下载历练录',
         url: '/download-log',
         icon: Swords,
       },
       {
         id: 'tokens',
-        label: '法印',
+        label: '通天令牌',
         url: '/tokens',
         icon: KeyRound,
       },
       {
         id: 'settings',
-        label: '道枢',
+        label: '洞府设置',
         url: '/settings',
         icon: Shield,
       },
       {
         id: 'help-center',
-        label: '问道台',
+        label: '问道说明',
         url: '/help-center',
         icon: HelpCircle,
       },
@@ -144,13 +144,13 @@ const simpleMoreMenuItems = [
       {
         id: 'database-search',
         url: '/subscribes/search',
-        label: '资源搜索',
+        label: '全库搜索',
         icon: Search,
       },
       {
         id: 'p115-extract',
         url: '/p115-extract',
-        label: '云端解压',
+        label: '115 云解压',
         icon: Archive,
       },
     ],
@@ -166,7 +166,7 @@ const simpleMoreMenuItems = [
       },
       {
         id: 'tasks-log',
-        label: '任务记录',
+        label: '任务日志',
         url: '/tasks/log',
         icon: Clock3,
       },
@@ -177,7 +177,7 @@ const simpleMoreMenuItems = [
     items: [
       {
         id: 'sub-config',
-        label: '订阅配置',
+        label: '订阅规则',
         url: '/sub-config',
         icon: WandSparkles,
       },
@@ -189,19 +189,19 @@ const simpleMoreMenuItems = [
       },
       {
         id: 'tokens',
-        label: '访问令牌',
+        label: 'API 令牌',
         url: '/tokens',
         icon: KeyRound,
       },
       {
         id: 'settings',
-        label: '设置中心',
+        label: '系统设置',
         url: '/settings',
         icon: Settings,
       },
       {
         id: 'help-center',
-        label: '关于程序',
+        label: '关于系统',
         url: '/help-center',
         icon: HelpCircle,
       },

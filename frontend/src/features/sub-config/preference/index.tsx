@@ -9,11 +9,11 @@ export function SubConfigPreference() {
 
   return (
     <ContentSection
-      title={isSimple ? '偏好设置' : '灵犀偏好'}
+      title={isSimple ? '默认偏好' : '灵犀偏好'}
       desc={
         isSimple
-          ? '保存创建订阅时的默认偏好设置。'
-          : '保存 bot 创建演员订阅和综合订阅时可复用的默认偏好。'
+          ? '保存创建订阅时可复用的默认偏好设置。'
+          : '保存创建演员与影片灵契时可复用的默认偏好。'
       }
       icon={<Heart className='h-5 w-5 text-primary' />}
     >

@@ -9,7 +9,7 @@ export function SettingsAccount() {
 
   return (
     <ContentSection
-      title={isSimple ? '账号信息' : '身份簿'}
+      title={isSimple ? '账号信息' : '修士账号'}
       desc={
         isSimple
           ? '查看和修改当前用户的账号信息。'

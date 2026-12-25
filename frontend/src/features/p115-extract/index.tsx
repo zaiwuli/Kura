@@ -24,6 +24,7 @@ import {
   type P115ExtractTask,
   type P115StorageConfig,
 } from '@/api/p115-extract'
+import { useUIStore } from '@/stores/ui-store'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -67,6 +68,7 @@ const labels: Record<string, string> = {
 }
 
 export function P115ExtractPage() {
+  const isSimple = useUIStore((s) => s.routeNamingMode === 'simple')
   const [storage, setStorage] = useState<P115StorageConfig | null>(null)
   const [settings, setSettings] = useState(initialSettings)
   const [tasks, setTasks] = useState<P115ExtractTask[]>([])
@@ -164,8 +166,12 @@ export function P115ExtractPage() {
           data-main-scroll-container
         >
           <ContentTitle
-            title='云端解压'
-            description='解印阁 · 115 云端解压任务与策略'
+            title={isSimple ? '115 云解压' : '解印云解压'}
+            description={
+              isSimple
+                ? '管理 115 云端解压任务、密码本与清理策略。'
+                : '解印阁 · 115 云端解压任务、密匙与归档策略。'
+            }
             icon={<KeyRound className='h-8 w-8 text-primary' />}
           />
           <div className='mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3 text-sm'>
@@ -436,7 +442,8 @@ export function P115ExtractPage() {
               </div>
               <p className='text-xs text-muted-foreground'>
                 可在「设置 → 下载器 →
-                CloudDrive2」按保存目录开启自动云解压，或在「秩序规则」按规则开启。
+                CloudDrive2」按保存目录开启自动云解压，或在「
+                {isSimple ? '下载规则' : '入库秩序'}」按规则开启。
               </p>
               <div className='flex items-center justify-between gap-4'>
                 <div>

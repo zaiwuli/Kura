@@ -15,18 +15,18 @@ export function NavOrderForm() {
   const value = draft ?? saved
   const setValue = setDraft
   const labels: Record<string, string> = {
-    dashboard: mode === 'simple' ? '资源总览' : '观星台',
-    tasks: mode === 'simple' ? '任务管理' : '时轮殿',
-    'rank-overview': mode === 'simple' ? '排行榜' : '天榜',
-    'download-log': mode === 'simple' ? '下载记录' : '历练录',
-    subscribes: mode === 'simple' ? '订阅管理' : '灵契簿',
-    'database-search': mode === 'simple' ? '资源搜索' : '巡天鉴',
-    articles: mode === 'simple' ? '磁力资源' : '藏经阁',
-    'p115-extract': mode === 'simple' ? '云端解压' : '解印阁',
-    'sub-config': mode === 'simple' ? '订阅配置' : '灵枢阁',
-    settings: mode === 'simple' ? '设置中心' : '道枢',
-    tokens: mode === 'simple' ? '访问令牌' : '法印',
-    'help-center': mode === 'simple' ? '关于程序' : '问道台',
+    dashboard: mode === 'simple' ? '资源总览' : '观星总览',
+    tasks: mode === 'simple' ? '定时任务' : '时轮任务',
+    'rank-overview': mode === 'simple' ? '热门榜单' : '天榜排行',
+    'download-log': mode === 'simple' ? '下载记录' : '下载历练录',
+    subscribes: mode === 'simple' ? '订阅管理' : '灵契订阅',
+    'database-search': mode === 'simple' ? '全库搜索' : '巡天搜片',
+    articles: mode === 'simple' ? '磁力资源' : '藏经资源',
+    'p115-extract': mode === 'simple' ? '115 云解压' : '解印云解压',
+    'sub-config': mode === 'simple' ? '订阅规则' : '灵枢配置',
+    settings: mode === 'simple' ? '系统设置' : '洞府设置',
+    tokens: mode === 'simple' ? 'API 令牌' : '通天令牌',
+    'help-center': mode === 'simple' ? '关于系统' : '问道说明',
   }
   const move = (index: number, offset: number) => {
     const order = [...value.order]

@@ -43,8 +43,8 @@ export function RouteNamingForm() {
         </div>
         <p className='text-sm text-muted-foreground'>
           {isSimple
-            ? '当前使用通俗易懂的命名，如"仪表盘"、"任务管理"、"系统设置"等'
-            : '当前使用仙侠风格命名，如"观星台"、"时轮殿"、"道枢"等'}
+            ? '当前使用通俗直白命名，如「资源总览」「定时任务」「系统设置」等'
+            : '当前使用易懂仙侠命名，如「观星总览」「时轮任务」「洞府设置」等'}
         </p>
       </CardContent>
     </Card>

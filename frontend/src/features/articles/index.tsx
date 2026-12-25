@@ -140,11 +140,11 @@ export function Articles() {
 
       <Main fixed>
         <ContentTitle
-          title={isSimple ? '磁力资源' : '藏经阁'}
+          title={isSimple ? '磁力资源' : '藏经资源'}
           description={
             isSimple
-              ? '管理文章数据，支持导入、导出和搜索。'
-              : '收录诸篇卷册，可检索、导入、导出与翻阅。'
+              ? '浏览、搜索与下载本地同步的磁力资源。'
+              : '收录诸篇磁力卷册，可检索、翻阅与一键入库。'
           }
           icon={<Library className='h-8 w-8 text-primary' />}
           action={

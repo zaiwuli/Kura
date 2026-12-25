@@ -1,5 +1,6 @@
 ﻿import { Pencil, Trash2 } from 'lucide-react'
 import type { Rule } from '@/api/rule.ts'
+import { useUIStore } from '@/stores/ui-store'
 import { Badge } from '@/components/ui/badge.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import {
@@ -35,6 +36,7 @@ export function RuleTableDesktop({
   onDelete: (id: number) => void
   isLoading: boolean
 }) {
+  const isSimple = useUIStore((s) => s.routeNamingMode === 'simple')
   return (
     <div className='rounded-lg border'>
       <Table>
@@ -95,7 +97,7 @@ export function RuleTableDesktop({
                 </Button>
                 <ConfirmButton
                   variant='destructive'
-                  title='删除秩序'
+                  title={isSimple ? '删除规则' : '删除秩序'}
                   description='删除后数据将无法恢复，是否确认？'
                   triggerText={<Trash2 className='h-4 w-4' />}
                   onConfirm={() => onDelete(item.id)}

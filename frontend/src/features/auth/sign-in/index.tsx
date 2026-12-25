@@ -1,4 +1,5 @@
 import { useSearch } from '@tanstack/react-router'
+import { useUIStore } from '@/stores/ui-store'
 import {
   Card,
   CardContent,
@@ -18,14 +19,19 @@ import { UserAuthForm } from './components/user-auth-form'
 
 export function SignIn() {
   const { redirect } = useSearch({ from: '/(auth)/sign-in' })
+  const isSimple = useUIStore((s) => s.routeNamingMode === 'simple')
 
   return (
     <AuthLayout>
       <Card className={authCardClassName}>
         <CardHeader className={authCardHeaderClassName}>
-          <CardTitle className={authCardTitleClassName}>登入</CardTitle>
+          <CardTitle className={authCardTitleClassName}>
+            {isSimple ? '账号登录' : '洞府登入'}
+          </CardTitle>
           <CardDescription className={authCardDescriptionClassName}>
-            以宗门令鉴定身份后，进入控制台继续调度阵法与任务。
+            {isSimple
+              ? '输入账号与密码登录控制台，管理订阅与定时任务。'
+              : '以宗门令鉴定身份后，进入洞府继续调度任务。'}
           </CardDescription>
         </CardHeader>
         <CardContent className={authCardContentClassName}>

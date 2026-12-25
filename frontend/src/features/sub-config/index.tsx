@@ -13,12 +13,12 @@ import { TopNav } from '@/features/settings/components/top-nav.tsx'
 
 const fantasyNavItems = [
   {
-    title: '筛灵阵',
+    title: '筛灵过滤',
     href: '/sub-config',
     icon: <ListFilterPlus size={18} />,
   },
   {
-    title: '序位阵',
+    title: '序位排序',
     href: '/sub-config/priority',
     icon: <ArrowDown01 size={18} />,
   },
@@ -31,7 +31,7 @@ const fantasyNavItems = [
 
 const simpleNavItems = [
   {
-    title: '过滤器',
+    title: '过滤规则',
     href: '/sub-config',
     icon: <ListFilterPlus size={18} />,
   },
@@ -41,7 +41,7 @@ const simpleNavItems = [
     icon: <ArrowDown01 size={18} />,
   },
   {
-    title: '偏好设置',
+    title: '默认偏好',
     href: '/sub-config/preference',
     icon: <Heart size={18} />,
   },
@@ -66,10 +66,10 @@ export function SubConfig() {
 
       <Main fixed>
         <ContentTitle
-          title={routeNamingMode === 'simple' ? '订阅配置' : '灵枢阁'}
+          title={routeNamingMode === 'simple' ? '订阅规则' : '灵枢配置'}
           description={
             routeNamingMode === 'simple'
-              ? '配置过滤规则、优先级和默认偏好。'
+              ? '配置订阅过滤规则、资源优先级和默认偏好。'
               : '统摄过滤、排序与订阅偏好，使灵契依律而行。'
           }
           icon={<Star className='h-8 w-8 text-primary' />}

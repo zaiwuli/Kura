@@ -28,7 +28,7 @@ export function Subscribes() {
 
       <Main fixed>
         <ContentTitle
-          title={isSimple ? '订阅管理' : '灵契簿'}
+          title={isSimple ? '订阅管理' : '灵契订阅'}
           description={
             isSimple
               ? '管理影片和演员订阅，了解订阅状态。'

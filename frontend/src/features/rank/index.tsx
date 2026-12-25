@@ -38,7 +38,7 @@ export function RankPage({ defaultTab = 'movie' }: { defaultTab?: RankTab }) {
 
       <Main fixed>
         <ContentTitle
-          title={isSimple ? '排行榜' : '天榜'}
+          title={isSimple ? '热门榜单' : '天榜排行'}
           description={
             isSimple
               ? '查看各平台的影片和演员排行榜。'

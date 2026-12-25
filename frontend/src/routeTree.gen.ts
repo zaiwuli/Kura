@@ -29,6 +29,7 @@ import { Route as AuthenticatedErrorsErrorRouteImport } from './routes/_authenti
 import { Route as AuthenticatedHelpCenterIndexRouteImport } from './routes/_authenticated/help-center/index'
 import { Route as AuthenticatedSettingsIndexRouteImport } from './routes/_authenticated/settings/index'
 import { Route as AuthenticatedSettingsAccountRouteImport } from './routes/_authenticated/settings/account'
+import { Route as AuthenticatedSettingsAvdbRouteImport } from './routes/_authenticated/settings/avdb'
 import { Route as AuthenticatedSettingsDownloaderRouteImport } from './routes/_authenticated/settings/downloader'
 import { Route as AuthenticatedSettingsNotificationsRouteImport } from './routes/_authenticated/settings/notifications'
 import { Route as AuthenticatedSettingsRuleRouteImport } from './routes/_authenticated/settings/rule'
@@ -154,6 +155,12 @@ const AuthenticatedSettingsAccountRoute =
     path: '/account',
     getParentRoute: () => AuthenticatedSettingsRouteRoute,
   } as any)
+const AuthenticatedSettingsAvdbRoute =
+  AuthenticatedSettingsAvdbRouteImport.update({
+    id: '/avdb',
+    path: '/avdb',
+    getParentRoute: () => AuthenticatedSettingsRouteRoute,
+  } as any)
 const AuthenticatedSettingsDownloaderRoute =
   AuthenticatedSettingsDownloaderRouteImport.update({
     id: '/downloader',
@@ -265,6 +272,7 @@ export interface FileRoutesByFullPath {
   '/p115-extract': typeof AuthenticatedP115ExtractRoute
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
   '/settings/account': typeof AuthenticatedSettingsAccountRoute
+  '/settings/avdb': typeof AuthenticatedSettingsAvdbRoute
   '/settings/downloader': typeof AuthenticatedSettingsDownloaderRoute
   '/settings/notifications': typeof AuthenticatedSettingsNotificationsRoute
   '/settings/rule': typeof AuthenticatedSettingsRuleRoute
@@ -300,6 +308,7 @@ export interface FileRoutesByTo {
   '/': typeof AuthenticatedIndexRoute
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
   '/settings/account': typeof AuthenticatedSettingsAccountRoute
+  '/settings/avdb': typeof AuthenticatedSettingsAvdbRoute
   '/settings/downloader': typeof AuthenticatedSettingsDownloaderRoute
   '/settings/notifications': typeof AuthenticatedSettingsNotificationsRoute
   '/settings/rule': typeof AuthenticatedSettingsRuleRoute
@@ -339,6 +348,7 @@ export interface FileRoutesById {
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/errors/$error': typeof AuthenticatedErrorsErrorRoute
   '/_authenticated/settings/account': typeof AuthenticatedSettingsAccountRoute
+  '/_authenticated/settings/avdb': typeof AuthenticatedSettingsAvdbRoute
   '/_authenticated/settings/downloader': typeof AuthenticatedSettingsDownloaderRoute
   '/_authenticated/settings/notifications': typeof AuthenticatedSettingsNotificationsRoute
   '/_authenticated/settings/rule': typeof AuthenticatedSettingsRuleRoute
@@ -378,6 +388,7 @@ export interface FileRouteTypes {
     | '/p115-extract'
     | '/errors/$error'
     | '/settings/account'
+    | '/settings/avdb'
     | '/settings/downloader'
     | '/settings/notifications'
     | '/settings/rule'
@@ -413,6 +424,7 @@ export interface FileRouteTypes {
     | '/'
     | '/errors/$error'
     | '/settings/account'
+    | '/settings/avdb'
     | '/settings/downloader'
     | '/settings/notifications'
     | '/settings/rule'
@@ -451,6 +463,7 @@ export interface FileRouteTypes {
     | '/_authenticated/'
     | '/_authenticated/errors/$error'
     | '/_authenticated/settings/account'
+    | '/_authenticated/settings/avdb'
     | '/_authenticated/settings/downloader'
     | '/_authenticated/settings/notifications'
     | '/_authenticated/settings/rule'
@@ -628,6 +641,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSettingsAccountRouteImport
       parentRoute: typeof AuthenticatedSettingsRouteRoute
     }
+    '/_authenticated/settings/avdb': {
+      id: '/_authenticated/settings/avdb'
+      path: '/avdb'
+      fullPath: '/settings/avdb'
+      preLoaderRoute: typeof AuthenticatedSettingsAvdbRouteImport
+      parentRoute: typeof AuthenticatedSettingsRouteRoute
+    }
     '/_authenticated/settings/downloader': {
       id: '/_authenticated/settings/downloader'
       path: '/downloader'
@@ -745,6 +765,7 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedSettingsRouteRouteChildren {
   AuthenticatedSettingsAccountRoute: typeof AuthenticatedSettingsAccountRoute
+  AuthenticatedSettingsAvdbRoute: typeof AuthenticatedSettingsAvdbRoute
   AuthenticatedSettingsDownloaderRoute: typeof AuthenticatedSettingsDownloaderRoute
   AuthenticatedSettingsNotificationsRoute: typeof AuthenticatedSettingsNotificationsRoute
   AuthenticatedSettingsRuleRoute: typeof AuthenticatedSettingsRuleRoute
@@ -756,6 +777,7 @@ interface AuthenticatedSettingsRouteRouteChildren {
 const AuthenticatedSettingsRouteRouteChildren: AuthenticatedSettingsRouteRouteChildren =
   {
     AuthenticatedSettingsAccountRoute: AuthenticatedSettingsAccountRoute,
+    AuthenticatedSettingsAvdbRoute: AuthenticatedSettingsAvdbRoute,
     AuthenticatedSettingsDownloaderRoute: AuthenticatedSettingsDownloaderRoute,
     AuthenticatedSettingsNotificationsRoute:
       AuthenticatedSettingsNotificationsRoute,

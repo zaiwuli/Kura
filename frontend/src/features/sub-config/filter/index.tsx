@@ -9,7 +9,7 @@ export function SubConfigFilter() {
 
   return (
     <ContentSection
-      title={isSimple ? '过滤器' : '筛灵阵'}
+      title={isSimple ? '过滤规则' : '筛灵过滤'}
       desc={
         isSimple
           ? '配置过滤条件，排除不需要的资源。'

@@ -28,7 +28,7 @@ export function SubscribeSearchPage() {
 
       <Main fixed>
         <ContentTitle
-          title={isSimple ? '资源搜索' : '巡天鉴'}
+          title={isSimple ? '全库搜索' : '巡天搜片'}
           description={
             isSimple
               ? '按番号、演员等条件搜索可订阅的影片。'

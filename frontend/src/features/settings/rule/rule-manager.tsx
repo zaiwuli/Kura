@@ -19,6 +19,7 @@ import {
   type Rule,
   updateRule,
 } from '@/api/rule.ts'
+import { useUIStore } from '@/stores/ui-store'
 import { useIsMobile } from '@/hooks/use-mobile.tsx'
 import { Badge } from '@/components/ui/badge.tsx'
 import { Button } from '@/components/ui/button.tsx'
@@ -275,6 +276,7 @@ function buildCategoryOptions(
 }
 
 export default function RulesManager() {
+  const isSimple = useUIStore((s) => s.routeNamingMode === 'simple')
   const [editRule, setEditRule] = useState<Rule | null>(null)
   const [isFormOpen, setIsFormOpen] = useState(false)
   const queryClient = useQueryClient()
@@ -424,12 +426,20 @@ export default function RulesManager() {
         <DialogTrigger asChild>
           <Button onClick={() => setEditRule(null)} variant='outline'>
             <Scale />
-            创建秩序
+            {isSimple ? '创建规则' : '创建秩序'}
           </Button>
         </DialogTrigger>
         <DialogContent className='sm:max-w-xl'>
           <DialogHeader>
-            <DialogTitle>{editRule ? '编辑秩序' : '创建秩序'}</DialogTitle>
+            <DialogTitle>
+              {editRule
+                ? isSimple
+                  ? '编辑规则'
+                  : '编辑秩序'
+                : isSimple
+                  ? '创建规则'
+                  : '创建秩序'}
+            </DialogTitle>
           </DialogHeader>
           <Form {...form}>
             <form

@@ -28,11 +28,11 @@ export function TaskLog() {
 
       <Main fixed>
         <ContentTitle
-          title={isSimple ? '任务记录' : '运转录'}
+          title={isSimple ? '任务日志' : '运转记录'}
           description={
             isSimple
-              ? '查看所有任务的执行记录。'
-              : '凡已取回之物，皆录于此，以观得失。'
+              ? '查看所有定时任务的执行记录与耗时。'
+              : '记录诸般时轮任务的运转明细与耗时。'
           }
           icon={<ScrollText className='h-8 w-8 text-primary' />}
         ></ContentTitle>

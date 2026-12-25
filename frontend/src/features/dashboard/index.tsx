@@ -17,10 +17,7 @@ import { ThemeSwitch } from '@/components/theme-switch'
 import { CategoryCards } from '@/features/dashboard/components/category-cards.tsx'
 import { DashboardConfigSheet } from '@/features/dashboard/components/dashboard-config-sheet.tsx'
 import { DownloadDashboard } from '@/features/dashboard/components/download-state.tsx'
-import { MovieFrequencyStatsPanel } from '@/features/dashboard/components/movie-frequency-stats.tsx'
-import { SubscriptionRecommendations } from '@/features/dashboard/components/subscription-recommendations.tsx'
 import { SummaryCards } from '@/features/dashboard/components/summary-cards.tsx'
-import { RecentReleaseSubscribes } from '@/features/dashboard/components/today-release-subscribes.tsx'
 import {
   DASHBOARD_CONFIG_KEY,
   DASHBOARD_CONFIG_QUERY_KEY,
@@ -88,15 +85,12 @@ export function Dashboard() {
   const sectionComponents: Partial<
     Record<DashboardSectionKey, React.ReactNode>
   > = {
+    summary_cards: <SummaryCards data={data ?? []} />,
     download_dashboard: (
       <DownloadDashboard
         data={state ?? { download_count: 0, section_count: [] }}
       />
     ),
-    summary_cards: <SummaryCards data={data ?? []} />,
-    recent_release_subscribes: <RecentReleaseSubscribes />,
-    subscription_recommendations: <SubscriptionRecommendations />,
-    movie_frequency_stats: <MovieFrequencyStatsPanel />,
     category_cards: <CategoryCards data={data ?? []} />,
   }
 
@@ -116,11 +110,11 @@ export function Dashboard() {
       <Main>
         <div>
           <ContentTitle
-            title={isSimple ? '资源总览' : '观星台'}
+            title={isSimple ? '资源总览' : '观星总览'}
             description={
               isSimple
-                ? '总览系统状态、近期更新和订阅推荐。'
-                : '总览洞府灵机、近日新作与可纳之契。'
+                ? '查看资源库总量、下载统计与板块分布。'
+                : '总览洞府资源规模、下载态势与各板块分布。'
             }
             icon={<Mountain className='h-8 w-8 text-primary' />}
           />
@@ -137,7 +131,7 @@ export function Dashboard() {
                 <CardContent className='py-12 text-center text-sm text-muted-foreground'>
                   {isSimple
                     ? '当前没有显示任何组件，请通过右上角的配置面板添加。'
-                    : '此刻观星台未陈列任何栏目，可通过右上角的面板重新布设。'}
+                    : '当前未展示任何栏目，可通过右上角的面板重新开启。'}
                 </CardContent>
               </Card>
             )}

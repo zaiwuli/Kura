@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { getTasks, pageTaskLog } from '@/api/task.ts'
+import { useUIStore } from '@/stores/ui-store'
 import { formatDateTime } from '@/lib/utils.ts'
 import { Badge } from '@/components/ui/badge.tsx'
 import {
@@ -29,6 +30,7 @@ import { CommonPagination } from '@/components/pagination.tsx'
 const PAGE_SIZE = 20
 
 export function TaskLogTable() {
+  const isSimple = useUIStore((s) => s.routeNamingMode === 'simple')
   const [filter, setFilter] = useState({
     task_func: '',
     page: 1,
@@ -61,11 +63,13 @@ export function TaskLogTable() {
           }
         >
           <SelectTrigger className='w-full max-w-48'>
-            <SelectValue placeholder='选择一个阵法' />
+            <SelectValue placeholder={isSimple ? '选择任务' : '选择阵法'} />
           </SelectTrigger>
           <SelectContent>
             <SelectGroup>
-              <SelectItem value='all'>全部阵法</SelectItem>
+              <SelectItem value='all'>
+                {isSimple ? '全部任务' : '全部阵法'}
+              </SelectItem>
               {tasks?.map((item, index) => (
                 <SelectItem value={item.task_func} key={index}>
                   {item.task_name}
@@ -79,8 +83,8 @@ export function TaskLogTable() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>阵法名称</TableHead>
-              <TableHead>阵法核心</TableHead>
+              <TableHead>{isSimple ? '任务名称' : '阵法名称'}</TableHead>
+              <TableHead>{isSimple ? '任务标识' : '阵法核心'}</TableHead>
               <TableHead>开始时间</TableHead>
               <TableHead>结束时间</TableHead>
               <TableHead>执行耗时</TableHead>

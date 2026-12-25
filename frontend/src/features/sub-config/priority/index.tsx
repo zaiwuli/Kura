@@ -9,10 +9,10 @@ export function SubConfigPriority() {
 
   return (
     <ContentSection
-      title={isSimple ? '优先级' : '序位阵'}
+      title={isSimple ? '优先级' : '序位排序'}
       desc={
         isSimple
-          ? '设置订阅的优先级顺序。'
+          ? '设置下载资源的优先级顺序。'
           : '为目标定下先后次序，使强者先行、要者先至。'
       }
       icon={<ArrowDown01 className='h-5 w-5 text-primary' />}

@@ -1,5 +1,6 @@
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
 import type { DownloadState, SectionCount } from '@/api/download-log.ts'
+import { useUIStore } from '@/stores/ui-store'
 import { useTheme } from '@/context/theme-provider.tsx'
 import { Card, CardContent, CardFooter } from '@/components/ui/card'
 
@@ -288,6 +289,7 @@ function NightingaleChart({
 }
 
 export function DownloadDashboard({ data }: { data: DownloadState }) {
+  const isSimple = useUIStore((s) => s.routeNamingMode === 'simple')
   const isDark = useTheme().resolvedTheme === 'dark'
   const COLORS = isDark ? COLORS_DARK : COLORS_LIGHT
   const sortedSections = [...data.section_count].sort(
@@ -299,6 +301,14 @@ export function DownloadDashboard({ data }: { data: DownloadState }) {
     (l) => l.label === currentLevel.label
   )
   const nextLevel = LEVELS[currentLevelIndex + 1]
+  const currentBadgeLabel = isSimple
+    ? `下载等级 Lv.${currentLevelIndex + 1}`
+    : currentLevel.label
+  const nextBadgeLabel = nextLevel
+    ? isSimple
+      ? `Lv.${currentLevelIndex + 2}`
+      : nextLevel.label
+    : null
   const progress = nextLevel
     ? Math.min(
         ((data.download_count - currentLevel.threshold) /
@@ -318,20 +328,22 @@ export function DownloadDashboard({ data }: { data: DownloadState }) {
             <span className='text-5xl font-extrabold tracking-tight'>
               {data.download_count.toLocaleString()}
             </span>
-            <span className='text-sm text-muted-foreground'>灵力</span>
+            <span className='text-sm text-muted-foreground'>
+              {isSimple ? '次累计下载' : '灵力（累计下载）'}
+            </span>
           </div>
           <div className='mt-4 space-y-2'>
             <div
               className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold ${currentLevel.bgColor} ${currentLevel.color}`}
             >
               <span className='text-base'>{currentLevel.icon}</span>
-              <span>{currentLevel.label}</span>
+              <span>{currentBadgeLabel}</span>
             </div>
 
-            {nextLevel && (
+            {nextLevel && nextBadgeLabel && (
               <div className='space-y-1.5'>
                 <div className='flex items-center justify-between text-xs text-muted-foreground'>
-                  <span>距离 {nextLevel.label}</span>
+                  <span>距离 {nextBadgeLabel}</span>
                   <span className='font-medium'>{Math.round(progress)}%</span>
                 </div>
                 <div className='h-2 w-full overflow-hidden rounded-full bg-muted'>
@@ -361,7 +373,7 @@ export function DownloadDashboard({ data }: { data: DownloadState }) {
 
           <div className='mt-6 space-y-3'>
             <p className='text-sm font-medium text-muted-foreground'>
-              各灵根吸取状态
+              {isSimple ? '各板块下载分布' : '各灵根吸取状态（板块）'}
             </p>
             {sortedSections.map((item, index) => {
               const percentage =
@@ -394,7 +406,7 @@ export function DownloadDashboard({ data }: { data: DownloadState }) {
         <CardContent>
           <NightingaleChart
             data={sortedSections}
-            title={'灵根分布'}
+            title={isSimple ? '板块分布' : '灵根分布'}
             colors={COLORS}
             isDark={isDark}
           />

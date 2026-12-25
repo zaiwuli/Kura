@@ -28,11 +28,11 @@ export function Tasks() {
 
       <Main fixed>
         <ContentTitle
-          title={isSimple ? '任务计划' : '时轮殿'}
+          title={isSimple ? '任务计划' : '任务令'}
           description={
             isSimple
-              ? '查看和管理所有任务，包括进行中和已完成的任务。'
-              : '依时开阵，驱动诸务自行轮转。'
+              ? '集中管理定时同步、订阅执行与维护任务的开关与周期。'
+              : '依时开阵，调度同步、灵契与维护诸务自行轮转。'
           }
           icon={<BookCheck className='h-8 w-8 text-primary' />}
         />

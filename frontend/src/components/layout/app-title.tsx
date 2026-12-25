@@ -1,3 +1,4 @@
+import { useUIStore } from '@/stores/ui-store'
 import {
   SidebarMenu,
   SidebarMenuButton,
@@ -7,6 +8,8 @@ import {
 const brandLogo = `${import.meta.env.BASE_URL}hulu_vector_64.png?v=20260321`
 
 export function AppTitle() {
+  const isSimple = useUIStore((s) => s.routeNamingMode === 'simple')
+
   return (
     <SidebarMenu>
       <SidebarMenuItem>
@@ -19,17 +22,17 @@ export function AppTitle() {
             <div className='flex size-10 shrink-0 items-center justify-center rounded-2xl bg-white shadow-[0_12px_28px_rgba(15,15,15,0.14)] ring-1 ring-black/8'>
               <img
                 src={brandLogo}
-                alt='青灯不灭'
+                alt={isSimple ? 'Kura' : '青灯不灭'}
                 data-image-mode-exempt='true'
                 className='size-7 object-contain'
               />
             </div>
             <div className='grid flex-1 text-left leading-none group-data-[collapsible=icon]:hidden'>
               <span className='truncate text-[15px] font-semibold tracking-[0.12em] text-sidebar-foreground'>
-                青灯不灭
+                {isSimple ? 'Kura 归藏' : '青灯不灭'}
               </span>
               <span className='mt-1 truncate text-[11px] text-sidebar-foreground/65'>
-                观星辨势，藏卷养道
+                {isSimple ? '私有媒体资源管理' : '观星辨势，藏卷养道'}
               </span>
             </div>
           </div>

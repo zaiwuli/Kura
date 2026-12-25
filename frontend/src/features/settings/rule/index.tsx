@@ -9,11 +9,11 @@ export function SettingsRule() {
 
   return (
     <ContentSection
-      title={isSimple ? '规则管理' : '流转法则'}
+      title={isSimple ? '下载规则' : '入库秩序'}
       desc={
         isSimple
-          ? '配置资源归类和流转规则。'
-          : '一经立定，资源便会循着既定路径流转。'
+          ? '配置资源自动匹配下载器与保存路径的规则。'
+          : '一经立定，资源便会循着既定路径流转入库。'
       }
       icon={<Route className='h-5 w-5 text-primary' />}
     >

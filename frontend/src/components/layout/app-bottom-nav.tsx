@@ -91,7 +91,7 @@ export default function AppBottomNav() {
           >
             <div className='flex items-center justify-between border-b border-[var(--nav-active-border)]/40 px-6 py-3'>
               <h3 className='text-lg font-semibold text-foreground'>
-                {routeNamingMode === 'simple' ? '更多选项' : '天机阁'}
+                {routeNamingMode === 'simple' ? '更多功能' : '洞府诸阁'}
               </h3>
               <button
                 onClick={() => setShowMore(false)}
