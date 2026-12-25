@@ -21,7 +21,6 @@ from app.scheduler.rank_scheduler import sync_library_top_movie, sync_javdb_top_
 from app.scheduler.sht_sheduler import sync_sht_by_max_page, sht_section_list
 from app.scheduler.subscribe_scheduler import execute_subscribe, execute_rank_subscribe, execute_cast_subscribe, \
     execute_general_subscribe
-from app.scheduler.x1080x_scheduler import sync_x1080_by_max_page, x1080x_section_list
 from app.scheduler.report_scheduler import push_subscription_report
 from app.utils import logger
 
@@ -76,17 +75,6 @@ FUNC_MAP = [
         ]
     },
 
-    {
-        'func_name': 'sync_x1080_by_max_page',
-        'func_label': 'X1080X爬虫任务',
-        'func': sync_x1080_by_max_page,
-        'func_args_rule': [
-            {'label': '起始页码(默认1)', 'key': 'start_page', 'require': False, 'type': 'number'},
-            {'label': '最大页码(默认100)', 'key': 'max_page', 'require': False, 'type': 'number'},
-            {'label': '板块列表', 'key': 'section_id_list', 'require': False, 'type': 'multi-select',
-             'options': x1080x_section_list}
-        ]
-    },
     {
         'func_name': 'download_by_route',
         'func_label': '规则入库任务',
@@ -240,24 +228,18 @@ FUNC_MAP = [
     },
     {
         'func_name': 'sync_avdb_library',
-        'func_label': 'AVdb 云端库同步',
+        'func_label': 'AVdb 本地库同步',
         'func': sync_avdb_library,
         'func_args_rule': [
-            {'label': '同步站点', 'key': 'websites', 'require': False, 'type': 'multi-select',
+            {'label': '同步站点（留空沿用系统设置）', 'key': 'websites', 'require': False, 'type': 'multi-select',
              'options': [
                  {'label': '色花堂', 'value': 'sehuatang'},
-                 {'label': 'X1080X', 'value': 'x1080x'},
-                 {'label': 'LTX', 'value': 'ltx'},
                  {'label': 'LTXJAV', 'value': 'ltxjav'},
+                 {'label': 'LTX', 'value': 'ltx'},
              ]},
-            {'label': '同步源模式', 'key': 'source_mode', 'require': False, 'type': 'select',
-             'options': [
-                 {'label': '自动切换', 'value': 'auto'},
-                 {'label': 'GitHub', 'value': 'github'},
-                 {'label': 'Gitee', 'value': 'gitee'},
-             ]},
-            {'label': '强制全量同步', 'key': 'force_full', 'require': False, 'type': 'boolean'},
-            {'label': 'GitHub Token（可选）', 'key': 'github_token', 'require': False, 'type': 'string'},
+            {'label': '先驱动 AVdb 拉取上游（默认开启）', 'key': 'trigger_remote_update', 'require': False, 'type': 'boolean'},
+            {'label': '强制全量同步（忽略增量水位）', 'key': 'force_full', 'require': False, 'type': 'boolean'},
+            {'label': '增量回看窗口（小时，默认 48）', 'key': 'lookback_hours', 'require': False, 'type': 'number'},
         ]
     },
     {

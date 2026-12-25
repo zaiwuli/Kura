@@ -1,6 +1,7 @@
 ﻿import { Cog } from 'lucide-react'
 import { useUIStore } from '@/stores/ui-store'
 import { ContentSection } from '@/features/settings/components/content-section.tsx'
+import { AvdbSidecarCard } from '@/features/settings/system/avdb-sidecar-card'
 import { NavOrderForm } from '@/features/settings/system/nav-order-form'
 import { RouteNamingForm } from '@/features/settings/system/route-naming-form.tsx'
 import { SystemConfigForm } from '@/features/settings/system/system-config-form.tsx'
@@ -19,6 +20,7 @@ export function SettingsSystem() {
         <SystemConfigForm />
       </ContentSection>
 
+      <AvdbSidecarCard />
       <RouteNamingForm />
       <NavOrderForm />
     </div>

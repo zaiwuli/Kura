@@ -1,18 +1,19 @@
-import base64
-import hashlib
-import io
 import json
 import os
+import sqlite3
 import tempfile
 import unittest
-import zipfile
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import requests
-from Crypto.Cipher import AES
 from fastapi import Request
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
 
+from app.api.services import avdb_sidecar_service
 from app.api.services.article_service import (
     _apply_keyword_filters,
     _build_article_img_list,
@@ -21,172 +22,359 @@ from app.api.services.article_service import (
     _wrap_img_proxy_url,
 )
 from app.api.v1 import img_proxy
+from app.core.database import Base
+from app.core.secret_box import is_encrypted_secret
 from app.migration.setup import ensure_article_title_trgm_index
+from app.models.article import Article
+from app.models.config import Config
+from app.modules.avdb_client import AvdbClient, AvdbClientError
 from app.scheduler import avdb_sync_scheduler
 
 
-def _build_encrypted_avdb_zip(outer_path: Path, csv_content: str, csv_name: str = "data.csv") -> None:
-    """构造与 AVdb 格式一致的 AES-256-GCM 加密测试包。"""
-    inner_buf = io.BytesIO()
-    with zipfile.ZipFile(inner_buf, "w", compression=zipfile.ZIP_DEFLATED) as inner_zf:
-        inner_zf.writestr(csv_name, csv_content.encode("utf-8-sig"))
-    inner_bytes = inner_buf.getvalue()
+def _create_mock_avdb_sqlite(db_path: Path, rows: list[tuple]) -> None:
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(db_path))
+    try:
+        conn.execute(
+            """
+            CREATE TABLE article (
+                tid INTEGER PRIMARY KEY,
+                website TEXT,
+                number TEXT,
+                title TEXT,
+                publish_date TEXT,
+                magnet TEXT,
+                preview_images TEXT,
+                original_images TEXT,
+                detail_url TEXT,
+                size INTEGER,
+                size_bytes INTEGER,
+                section TEXT,
+                category TEXT,
+                rejected INTEGER DEFAULT 0,
+                create_time TEXT,
+                update_time TEXT
+            )
+            """
+        )
+        conn.executemany(
+            """
+            INSERT INTO article (
+                tid, website, number, title, publish_date, magnet, preview_images,
+                original_images, detail_url, size, size_bytes, section, category,
+                rejected, create_time, update_time
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            rows,
+        )
+        conn.commit()
+    finally:
+        conn.close()
 
-    salt = os.urandom(16)
-    nonce = os.urandom(12)
-    iterations = 1000
-    key = hashlib.pbkdf2_hmac(
-        "sha256",
-        avdb_sync_scheduler._RESOURCE_PASSWORD_DIGEST,
-        salt,
-        iterations,
-        dklen=32,
-    )
-    cipher = AES.new(key, AES.MODE_GCM, nonce=nonce)
-    ciphertext, tag = cipher.encrypt_and_digest(inner_bytes)
 
-    manifest = {
-        "format": avdb_sync_scheduler.RESOURCE_FORMAT_NAME,
-        "version": avdb_sync_scheduler.RESOURCE_FORMAT_VERSION,
-        "algorithm": "AES-256-GCM",
-        "kdf": "PBKDF2-HMAC-SHA256",
-        "iterations": iterations,
-        "salt": base64.b64encode(salt).decode("ascii"),
-        "nonce": base64.b64encode(nonce).decode("ascii"),
-        "tag": base64.b64encode(tag).decode("ascii"),
-        "payload": "avdb-resource-library.bin",
-    }
+class _InMemoryKuraDB:
+    """使用独立内存 SQLite 验证 Config 水位持久化，并以内存集合模拟 Article 幂等写入。"""
 
-    with zipfile.ZipFile(outer_path, "w") as outer_zf:
-        outer_zf.writestr(avdb_sync_scheduler.RESOURCE_MANIFEST_NAME, json.dumps(manifest))
-        outer_zf.writestr("avdb-resource-library.bin", ciphertext)
+    def __init__(self):
+        self.engine = create_engine("sqlite:///:memory:")
+        Base.metadata.create_all(self.engine, tables=[Config.__table__])
+        self.SessionLocal = sessionmaker(bind=self.engine)
+        self.articles: dict[tuple[int, str], dict] = {}
+
+    @contextmanager
+    def session_scope(self):
+        session = self.SessionLocal()
+        try:
+            yield session
+            session.commit()
+        except Exception:
+            session.rollback()
+            raise
+        finally:
+            session.close()
+
+    def flush_batch(self, _session, batch: list[dict]) -> int:
+        added = 0
+        for item in batch:
+            key = (int(item["tid"]), str(item["website"]))
+            if key not in self.articles:
+                self.articles[key] = dict(item)
+                added += 1
+        return added
 
 
 class TestAvdbSyncScheduler(unittest.TestCase):
-    def test_decrypt_and_map_csv_row(self):
-        long_title = "SSIS-001 " + ("超长标题" * 100)
-        csv_text = (
-            "tid,website,title,match_number,publish_date,magnet,edk,preview_images,detail_url,size,section,category\n"
-            f'12345,色花堂,"{long_title}",,2026-12-20,"magnet:?xt=urn:btih:abc","","https://img.example.com/1.jpg","https://example.com/t/12345",1024,"hd","sub"\n'
-        )
+    def test_sqlite_path_auto_detection_priority(self):
         with tempfile.TemporaryDirectory() as tmpdir:
-            pkg_path = Path(tmpdir) / "30D_sehuatang_2026-12-20-00-00-00.zip"
-            _build_encrypted_avdb_zip(pkg_path, csv_text)
-            csv_path, temps = avdb_sync_scheduler.extract_csv_from_package(pkg_path, tmpdir)
+            root = Path(tmpdir)
+            fallback_db = root / "avdb.db"
+            preferred_db = root / "avdb-go" / "avdb.db"
+            _create_mock_avdb_sqlite(fallback_db, [])
+
+            kind, target = avdb_sync_scheduler.resolve_avdb_db_source(str(root))
+            self.assertEqual(kind, "sqlite")
+            self.assertEqual(Path(target), fallback_db.resolve())
+
+            _create_mock_avdb_sqlite(preferred_db, [])
+            kind2, target2 = avdb_sync_scheduler.resolve_avdb_db_source(str(root))
+            self.assertEqual(kind2, "sqlite")
+            self.assertEqual(Path(target2), preferred_db.resolve())
+
+            # 验证严格只读模式（拒绝写入）
+            conn = avdb_sync_scheduler._open_readonly_sqlite(target2)
             try:
-                self.assertTrue(csv_path.exists())
-                row = {
-                    "tid": "12345",
-                    "website": "色花堂",
-                    "title": long_title,
-                    "match_number": "",
-                    "publish_date": "2026-12-20",
-                    "magnet": '["magnet:?xt=urn:btih:abc"]',
-                    "edk": "",
-                    "preview_images": "https://img.example.com/1.jpg,https://img.example.com/2.jpg",
-                    "detail_url": "https://example.com/" + ("a" * 300),
-                    "size": "1024",
-                    "section": "hd",
-                    "category": "sub",
-                }
-                mapped = avdb_sync_scheduler.map_csv_row_to_article(row)
-                self.assertIsNotNone(mapped)
-                self.assertEqual(mapped["website"], "sehuatang")
-                self.assertEqual(mapped["match_number"], "SSIS-001")
-                self.assertEqual(len(mapped["title"]), 255)
-                self.assertEqual(len(mapped["detail_url"]), 255)
-                self.assertEqual(mapped["magnet"], ["magnet:?xt=urn:btih:abc"])
-                self.assertEqual(len(mapped["preview_images"]), 2)
+                with self.assertRaises(sqlite3.OperationalError):
+                    conn.execute("DELETE FROM article")
             finally:
-                for p in temps:
-                    p.unlink(missing_ok=True)
+                conn.close()
 
-    def test_idempotent_skip_same_remote_filename(self):
-        fake_asset = {
-            "sehuatang": {
-                "website": "sehuatang",
-                "name": "30D_sehuatang_2026-12-20-00-00-00.zip",
-                "download_url": "https://example.com/30D_sehuatang.zip",
-                "source": "github",
-            }
-        }
-        with (
-            patch.object(avdb_sync_scheduler, "fetch_latest_assets", return_value=("github", fake_asset)),
-            patch.object(
-                avdb_sync_scheduler,
-                "_get_sync_watermark",
-                return_value="30D_sehuatang_2026-12-20-00-00-00.zip",
-            ),
-            patch.object(avdb_sync_scheduler, "download_asset") as mock_download,
-        ):
-            # 直接调用未包裹的逻辑（若被 @task_monitor 包装则取 __wrapped__）
-            fn = getattr(avdb_sync_scheduler.sync_avdb_library, "__wrapped__", avdb_sync_scheduler.sync_avdb_library)
-            result = fn(websites=["sehuatang"], source_mode="github", force_full=False)
-            self.assertEqual(result["sites"]["sehuatang"]["status"], "skipped")
-            mock_download.assert_not_called()
+    def test_avdb_real_schema_mappings_and_image_filtering(self):
+        # 1. rejected=True / 1 跳过
+        self.assertIsNone(
+            avdb_sync_scheduler.map_source_row_to_article(
+                {"tid": 1, "website": "ltx", "title": "SSIS-001 test", "rejected": 1}
+            )
+        )
 
-    def test_avdb_real_schema_mappings(self):
-        # 1. rejected=True 跳过
-        rejected_row = {"tid": "1", "website": "ltx", "title": "SSIS-001 test", "rejected": "True"}
-        self.assertIsNone(avdb_sync_scheduler.map_csv_row_to_article(rejected_row))
-
-        # 2. number 多番号回退 + ed2k 分流去重 + original_images 回退 + size_bytes 折算兜底
+        # 2. number 多番号回退 + ed2k 分流去重 + size_bytes 折算 + original_images 过滤内部相对路径
         row = {
-            "tid": "999",
+            "tid": 999,
             "website": "ltxjav",
             "title": "无番号标题",
-            "match_number": "",
             "number": "SSIS-001,SSIS-002",
             "magnet": '["magnet:?xt=urn:btih:111", "ED2K://|file|a.mp4|100|abc|/", "magnet:?xt=urn:btih:111"]',
-            "edk": "ed2k://|file|b.mp4|200|def|/",
             "preview_images": "",
-            "original_images": "https://orig.example.com/1.jpg,https://orig.example.com/2.jpg",
-            "size": "0",
-            "size_bytes": str(2048 * 1024 * 1024),
-            "rejected": "0",
+            "original_images": json.dumps([
+                "/api/v1/img-proxy/telegram/internal.jpg",
+                "//orig.example.com/1.jpg",
+                "https://orig.example.com/2.jpg",
+            ]),
+            "size": 0,
+            "size_bytes": 2048 * 1024 * 1024,
+            "rejected": 0,
             "section": "jav",
         }
-        mapped = avdb_sync_scheduler.map_csv_row_to_article(row)
+        mapped = avdb_sync_scheduler.map_source_row_to_article(row)
         self.assertIsNotNone(mapped)
         self.assertEqual(mapped["match_number"], "SSIS-001")
         self.assertEqual(mapped["magnet"], ["magnet:?xt=urn:btih:111"])
-        self.assertEqual(
-            mapped["edk"],
-            ["ED2K://|file|a.mp4|100|abc|/", "ed2k://|file|b.mp4|200|def|/"],
-        )
+        self.assertEqual(mapped["edk"], ["ED2K://|file|a.mp4|100|abc|/"])
         self.assertEqual(
             mapped["preview_images"],
             ["https://orig.example.com/1.jpg", "https://orig.example.com/2.jpg"],
         )
         self.assertEqual(mapped["size"], 2048)
 
-    def test_image_cleaning_and_merge_original_images(self):
-        row = {
-            "tid": "1001",
-            "website": "sehuatang",
-            "title": "SSIS-888 图片清洗测试",
+        # 3. preview_images 存在有效公网图时优先使用 preview_images，且 number 缺失时从 title 提取番号
+        row2 = {
+            "tid": 1001,
+            "website": "色花堂",
+            "title": "ABP-456 " + ("超长标题" * 100),
+            "number": "",
             "preview_images": json.dumps([
-                "/api/v1/img-proxy/telegram/abc.jpg",
-                "/relative/local.jpg",
-                "//cdn.example.com/a.jpg",
-                "https://img.example.com/b.jpg",
+                "/api/v1/img-proxy/telegram/bad.jpg",
+                "https://c0.jdbstatic.com/covers/w7/w7wk7.jpg",
             ]),
             "original_images": json.dumps([
-                "https://cdn.example.com/a.jpg",
-                "/api/v1/img-proxy/telegram/def.jpg",
-                "https://orig.example.com/c.jpg",
+                "/api/v1/img-proxy/telegram/internal2.jpg",
+                "https://should-not-append.example.com/x.jpg",
             ]),
+            "detail_url": "https://example.com/" + ("a" * 300),
+            "rejected": 0,
         }
-        mapped = avdb_sync_scheduler.map_csv_row_to_article(row)
-        self.assertIsNotNone(mapped)
-        self.assertEqual(
-            mapped["preview_images"],
-            [
-                "https://cdn.example.com/a.jpg",
-                "https://img.example.com/b.jpg",
-                "https://orig.example.com/c.jpg",
-            ],
-        )
+        mapped2 = avdb_sync_scheduler.map_source_row_to_article(row2)
+        self.assertIsNotNone(mapped2)
+        self.assertEqual(mapped2["website"], "sehuatang")
+        self.assertEqual(mapped2["match_number"], "ABP-456")
+        self.assertEqual(len(mapped2["title"]), 255)
+        self.assertEqual(len(mapped2["detail_url"]), 255)
+        self.assertEqual(mapped2["preview_images"], ["https://c0.jdbstatic.com/covers/w7/w7wk7.jpg"])
+
+    def test_incremental_sync_null_update_time_and_inverted_timestamps(self):
+        now = datetime.now(timezone.utc)
+        recent_create = (now - timedelta(hours=2)).strftime("%Y-%m-%d %H:%M:%S")
+        older_update = (now - timedelta(hours=3)).strftime("%Y-%m-%d %H:%M:%S")
+
+        kura_db = _InMemoryKuraDB()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            avdb_file = Path(tmpdir) / "avdb-go" / "avdb.db"
+            # 首批：sehuatang (update_time=NULL) + ltxjav (create_time > update_time) + rejected 行
+            _create_mock_avdb_sqlite(
+                avdb_file,
+                [
+                    (100, "sehuatang", "SSIS-100", "SSIS-100 title", "2026-12-24", "magnet:?xt=urn:btih:100", "https://img/1.jpg", "", "https://d/100", 1024, 0, "hd", "sub", 0, recent_create, None),
+                    (200, "ltxjav", "SSIS-200", "SSIS-200 title", "2026-12-24", "ed2k://|file|a|1|b|/", "https://img/2.jpg", "/api/v1/img-proxy/telegram/x", "https://d/200", 0, 1024 * 1024 * 500, "jav", "sub", 0, recent_create, older_update),
+                    (201, "ltxjav", "SSIS-201", "rejected row", "2026-12-24", "magnet:?xt=urn:btih:201", "", "", "", 100, 0, "jav", "sub", 1, recent_create, None),
+                ],
+            )
+
+            fn = getattr(avdb_sync_scheduler.sync_avdb_library, "__wrapped__", avdb_sync_scheduler.sync_avdb_library)
+            with (
+                patch.object(avdb_sync_scheduler, "session_scope", kura_db.session_scope),
+                patch.object(avdb_sync_scheduler, "_flush_batch", kura_db.flush_batch),
+            ):
+                # 首次同步（关闭远端触发）
+                res1 = fn(
+                    websites=["sehuatang", "ltxjav"],
+                    avdb_db_url=str(tmpdir),
+                    trigger_remote_update=False,
+                )
+                self.assertEqual(res1["saved_count"], 2)
+                self.assertEqual(res1["per_site"]["sehuatang"]["mode"], "full")
+                self.assertEqual(res1["per_site"]["ltxjav"]["mode"], "full")
+
+                # 第二次无变化，快照快速跳过
+                res2 = fn(
+                    websites=["sehuatang", "ltxjav"],
+                    avdb_db_url=str(tmpdir),
+                    trigger_remote_update=False,
+                )
+                self.assertEqual(res2["saved_count"], 0)
+                self.assertEqual(res2["per_site"]["sehuatang"]["status"], "up_to_date")
+                self.assertEqual(res2["per_site"]["ltxjav"]["status"], "up_to_date")
+
+                # 向 AVdb 插入一条低 tid 但近期时间的新行（模拟倒挂时间戳补录）+ 一条高 tid 且 update_time=NULL 的新行
+                conn = sqlite3.connect(str(avdb_file))
+                try:
+                    conn.execute(
+                        """
+                        INSERT INTO article (
+                            tid, website, number, title, publish_date, magnet, preview_images,
+                            original_images, detail_url, size, size_bytes, section, category,
+                            rejected, create_time, update_time
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (101, "sehuatang", "SSIS-101", "SSIS-101 new", "2026-12-25", "magnet:?xt=urn:btih:101", "", "", "", 500, 0, "hd", "sub", 0, recent_create, None),
+                    )
+                    conn.execute(
+                        """
+                        INSERT INTO article (
+                            tid, website, number, title, publish_date, magnet, preview_images,
+                            original_images, detail_url, size, size_bytes, section, category,
+                            rejected, create_time, update_time
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (150, "ltxjav", "SSIS-150", "SSIS-150 backfill", "2026-12-25", "magnet:?xt=urn:btih:150", "", "", "", 600, 0, "jav", "sub", 0, recent_create, older_update),
+                    )
+                    conn.commit()
+                finally:
+                    conn.close()
+
+                res3 = fn(
+                    websites=["sehuatang", "ltxjav"],
+                    avdb_db_url=str(tmpdir),
+                    trigger_remote_update=False,
+                    lookback_hours=48,
+                )
+                self.assertEqual(res3["saved_count"], 2)
+                self.assertEqual(res3["per_site"]["sehuatang"]["mode"], "incremental")
+                self.assertEqual(res3["per_site"]["ltxjav"]["mode"], "incremental")
+
+                tids = sorted(tid for tid, _site in kura_db.articles.keys())
+                self.assertEqual(tids, [100, 101, 150, 200])
+
+    def test_remote_trigger_auto_bootstrap_and_graceful_fallback(self):
+        kura_db = _InMemoryKuraDB()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            avdb_file = Path(tmpdir) / "avdb.db"
+            _create_mock_avdb_sqlite(
+                avdb_file,
+                [
+                    (300, "sehuatang", "SSIS-300", "SSIS-300 remote", "2026-12-25", "magnet:?xt=urn:btih:300", "", "", "", 100, 0, "hd", "sub", 0, "2026-12-25 10:00:00", None),
+                ],
+            )
+
+            fn = getattr(avdb_sync_scheduler.sync_avdb_library, "__wrapped__", avdb_sync_scheduler.sync_avdb_library)
+
+            # 1) 测试远端 API 失败时优雅降级继续读取本地库
+            with (
+                patch.object(avdb_sync_scheduler, "session_scope", kura_db.session_scope),
+                patch.object(avdb_sync_scheduler, "_flush_batch", kura_db.flush_batch),
+                patch.object(
+                    avdb_sync_scheduler,
+                    "_trigger_remote_avdb_update",
+                    side_effect=AvdbClientError("connection refused"),
+                ),
+            ):
+                res = fn(
+                    websites=["sehuatang"],
+                    avdb_db_url=str(avdb_file),
+                    trigger_remote_update=True,
+                    avdb_api_url="http://avdb:8000",
+                )
+                self.assertEqual(res["saved_count"], 1)
+                self.assertFalse(res["remote_update"]["triggered"])
+                self.assertIn("connection refused", res["remote_update"]["error"])
+
+    def test_avdb_client_auto_bootstrap_and_poll(self):
+        def _resp(payload, status_code=200):
+            r = MagicMock()
+            r.ok = 200 <= status_code < 300
+            r.status_code = status_code
+            r.json.return_value = payload
+            r.text = json.dumps(payload)
+            return r
+
+        with AvdbClient("http://avdb:8000") as client:
+            self.assertFalse(client.session.trust_env)
+            with (
+                patch.object(
+                    client.session,
+                    "get",
+                    side_effect=[
+                        _resp({"code": 0, "data": {"initialized": False}}),
+                        _resp({"code": 0, "data": {"running": True, "done": False, "phase": "下载中", "progress": 1, "total": 3}}),
+                        _resp({"code": 0, "data": {"running": False, "done": True, "phase": "完成", "progress": 3, "total": 3}}),
+                    ],
+                ),
+                patch.object(
+                    client.session,
+                    "post",
+                    side_effect=[
+                        _resp({"code": 0, "data": {}}),  # bootstrap_admin
+                        _resp({"code": 0, "data": {"access_token": "jwt-token-123"}}),  # login
+                        _resp({"code": 0, "message": "已启动"}),  # trigger_online_update
+                    ],
+                ),
+                patch.object(client.session, "patch", return_value=_resp({"code": 0})),
+                patch("app.modules.avdb_client.time.sleep"),
+            ):
+                token, new_creds = client.ensure_authenticated()
+                self.assertEqual(token, "jwt-token-123")
+                self.assertIsNotNone(new_creds)
+                self.assertEqual(new_creds["username"], "kura_sync")
+                self.assertTrue(new_creds["auto_managed"])
+
+                warnings = client.sync_runtime_settings(token, proxy_url="http://127.0.0.1:7890", silence_sidecar_extras=True)
+                self.assertEqual(warnings, [])
+
+                trig = client.trigger_online_update(token, websites=["sehuatang", "ltxjav"], force=False)
+                self.assertTrue(trig["started"])
+
+                wait_res = client.wait_for_update_completion(token, timeout_seconds=30, poll_interval=1.0)
+                self.assertTrue(wait_res["completed"])
+                self.assertFalse(wait_res["timed_out"])
+
+    def test_sidecar_service_encrypts_password_and_masks_readback(self):
+        kura_db = _InMemoryKuraDB()
+        with kura_db.session_scope() as session:
+            save_res = avdb_sidecar_service.save_sidecar_config(
+                session,
+                {
+                    "api_url": "http://avdb:8000",
+                    "username": "admin",
+                    "password": "my-secret-password",
+                    "websites": ["sehuatang", "ltxjav"],
+                },
+            )
+            self.assertEqual(save_res["code"], 0)
+            self.assertTrue(save_res["data"]["has_password"])
+            self.assertEqual(save_res["data"]["password"], "")
+
+            raw_cfg = session.query(Config).filter(Config.key == "AvdbSidecarConfig").first()
+            raw_json = json.loads(raw_cfg.content)
+            self.assertTrue(is_encrypted_secret(raw_json["password"]))
+            self.assertNotIn("my-secret-password", raw_cfg.content)
 
 
 class TestImgProxy(unittest.TestCase):

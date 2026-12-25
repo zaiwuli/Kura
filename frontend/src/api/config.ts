@@ -60,3 +60,76 @@ export function testMetaTubeConfig(data: MetaTubeTestPayload) {
     data,
   })
 }
+
+export interface AvdbSidecarConfig {
+  api_url: string
+  db_url: string
+  trigger_remote_update: boolean
+  sync_proxy: boolean
+  proxy_override: string
+  websites: string[]
+  lookback_hours: number
+  poll_timeout_seconds: number
+  username: string
+  password: string
+  has_password: boolean
+  auto_managed: boolean
+  effective_api_url: string
+  effective_db_hint: string
+}
+
+export interface AvdbSidecarSavePayload {
+  api_url?: string
+  db_url?: string
+  trigger_remote_update?: boolean
+  sync_proxy?: boolean
+  proxy_override?: string
+  websites?: string[]
+  lookback_hours?: number
+  poll_timeout_seconds?: number
+  username?: string
+  password?: string
+  clear_password?: boolean
+}
+
+export interface AvdbSidecarTestResult {
+  api: {
+    connected: boolean
+    bootstrapped: boolean
+    auto_managed: boolean
+    warnings: string[]
+    error: string
+  }
+  db: {
+    connected: boolean
+    db_kind: string
+    db_target: string
+    site_counts: Record<string, number>
+    total_articles: number
+    error: string
+  }
+  config: AvdbSidecarConfig
+}
+
+export function getAvdbSidecarConfig() {
+  return request<AvdbSidecarConfig>({
+    url: '/config/avdb-sidecar',
+    method: 'get',
+  })
+}
+
+export function saveAvdbSidecarConfig(data: AvdbSidecarSavePayload) {
+  return request<AvdbSidecarConfig>({
+    url: '/config/avdb-sidecar',
+    method: 'post',
+    data,
+  })
+}
+
+export function testAvdbSidecarConfig(data?: AvdbSidecarSavePayload) {
+  return request<AvdbSidecarTestResult>({
+    url: '/config/avdb-sidecar/test',
+    method: 'post',
+    data: data ?? {},
+  })
+}

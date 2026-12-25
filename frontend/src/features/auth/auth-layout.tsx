@@ -23,7 +23,7 @@ export function AuthLayout({ children }: AuthLayoutProps) {
             />
           </div>
           <p className='mt-4 text-xs font-medium tracking-[0.45em] text-amber-700/80 uppercase'>
-            {isSimple ? 'Media Console' : 'Immortal Console'}
+            {isSimple ? 'Media Console' : 'Kura Console'}
           </p>
           <h1 className='mt-2 text-3xl font-semibold tracking-[0.2em] text-stone-900'>
             {isSimple ? '登录' : '修真入口'}

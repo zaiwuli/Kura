@@ -1,0 +1,246 @@
+"""AVdb Sidecar 引擎配置与一键初始化/测试服务。"""
+
+from __future__ import annotations
+
+import json
+import os
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from app.core.config import config_manager
+from app.core.secret_box import decrypt_secret, encrypt_secret, is_encrypted_secret
+from app.enums import SystemConfigEnum
+from app.models.config import Config
+from app.modules.avdb_client import AvdbClient, AvdbClientError
+from app.scheduler.avdb_sync_scheduler import (
+    DEFAULT_AVDB_DATA_DIR,
+    DEFAULT_LOOKBACK_HOURS,
+    DEFAULT_POLL_TIMEOUT_SECONDS,
+    DEFAULT_WEBSITES,
+    AvdbSyncError,
+    probe_avdb_db_stats,
+)
+from app.schemas.response import error, success
+from app.utils.log import logger
+
+_CONFIG_KEY = SystemConfigEnum.AVDB_SIDECAR_CONFIG.value
+
+
+def _load_raw(db: Session) -> dict[str, Any]:
+    cfg = db.query(Config).filter(Config.key == _CONFIG_KEY).first()
+    if not cfg or not cfg.content:
+        return {}
+    try:
+        data = json.loads(str(cfg.content))
+        return data if isinstance(data, dict) else {}
+    except json.JSONDecodeError:
+        return {}
+
+
+def _save_raw(db: Session, data: dict[str, Any]) -> None:
+    serialized = json.dumps(data, ensure_ascii=False)
+    cfg = db.query(Config).filter(Config.key == _CONFIG_KEY).first()
+    if cfg is None:
+        db.add(Config(key=_CONFIG_KEY, content=serialized))
+    else:
+        cfg.content = serialized
+    db.flush()
+
+
+def _decrypt_password(raw_password: str) -> str:
+    text_val = str(raw_password or "").strip()
+    if not text_val:
+        return ""
+    if is_encrypted_secret(text_val):
+        try:
+            return decrypt_secret(text_val)
+        except Exception as exc:
+            logger.warning(f"解密 AVdb 密码失败: {exc}")
+            return ""
+    return text_val
+
+
+def _normalize_websites(raw: Any) -> list[str]:
+    if not isinstance(raw, list):
+        return list(DEFAULT_WEBSITES)
+    cleaned = [str(item).strip().lower() for item in raw if str(item).strip()]
+    return list(dict.fromkeys(cleaned)) or list(DEFAULT_WEBSITES)
+
+
+def _format_for_client(raw: dict[str, Any]) -> dict[str, Any]:
+    env_api_url = str(os.environ.get("AVDB_API_URL") or "").strip()
+    env_db_url = str(os.environ.get("AVDB_DATABASE_URL") or "").strip()
+    env_data_dir = str(os.environ.get("AVDB_DATA_DIR") or DEFAULT_AVDB_DATA_DIR).strip()
+
+    api_url = str(raw.get("api_url") or "").strip()
+    db_url = str(raw.get("db_url") or "").strip()
+    has_password = bool(str(raw.get("password") or "").strip())
+
+    return {
+        "api_url": api_url,
+        "db_url": db_url,
+        "trigger_remote_update": bool(raw.get("trigger_remote_update", True)),
+        "sync_proxy": bool(raw.get("sync_proxy", True)),
+        "proxy_override": str(raw.get("proxy_override") or "").strip(),
+        "websites": _normalize_websites(raw.get("websites")),
+        "lookback_hours": max(1, int(raw.get("lookback_hours") or DEFAULT_LOOKBACK_HOURS)),
+        "poll_timeout_seconds": max(
+            15,
+            int(raw.get("poll_timeout_seconds") or DEFAULT_POLL_TIMEOUT_SECONDS),
+        ),
+        "username": str(raw.get("username") or "").strip(),
+        "password": "",
+        "has_password": has_password,
+        "auto_managed": bool(raw.get("auto_managed", False)),
+        "effective_api_url": api_url or env_api_url,
+        "effective_db_hint": db_url or env_db_url or f"自动探测 ({env_data_dir})",
+    }
+
+
+def get_sidecar_config(db: Session) -> dict[str, Any]:
+    raw = _load_raw(db)
+    return success(_format_for_client(raw))
+
+
+def save_sidecar_config(db: Session, payload: dict[str, Any]) -> dict[str, Any]:
+    existing = _load_raw(db)
+    updated = dict(existing)
+
+    if "api_url" in payload:
+        updated["api_url"] = str(payload.get("api_url") or "").strip()
+    if "db_url" in payload:
+        updated["db_url"] = str(payload.get("db_url") or "").strip()
+    if "trigger_remote_update" in payload:
+        updated["trigger_remote_update"] = bool(payload.get("trigger_remote_update"))
+    if "sync_proxy" in payload:
+        updated["sync_proxy"] = bool(payload.get("sync_proxy"))
+    if "proxy_override" in payload:
+        updated["proxy_override"] = str(payload.get("proxy_override") or "").strip()
+    if "websites" in payload:
+        updated["websites"] = _normalize_websites(payload.get("websites"))
+    if "lookback_hours" in payload and payload.get("lookback_hours") is not None:
+        updated["lookback_hours"] = max(1, int(payload["lookback_hours"]))
+    if "poll_timeout_seconds" in payload and payload.get("poll_timeout_seconds") is not None:
+        updated["poll_timeout_seconds"] = max(15, int(payload["poll_timeout_seconds"]))
+    if "username" in payload:
+        new_username = str(payload.get("username") or "").strip()
+        if new_username != str(existing.get("username") or "").strip():
+            updated["auto_managed"] = False
+        updated["username"] = new_username
+
+    if payload.get("clear_password"):
+        updated["password"] = ""
+        updated["auto_managed"] = False
+    elif "password" in payload and str(payload.get("password") or "").strip():
+        updated["password"] = encrypt_secret(str(payload["password"]).strip())
+        updated["auto_managed"] = False
+
+    _save_raw(db, updated)
+    return success(_format_for_client(updated), message="AVdb 同步引擎配置已保存")
+
+
+def test_and_bootstrap_sidecar(
+    db: Session,
+    override: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """测试 AVdb Sidecar 连接；如为全新未初始化实例则自动创建托管账号并同步代理。"""
+    existing = _load_raw(db)
+    ov = override or {}
+
+    api_url = (
+        str(ov.get("api_url") if ov.get("api_url") is not None else existing.get("api_url") or "").strip()
+        or str(os.environ.get("AVDB_API_URL") or "").strip()
+    )
+    db_url = str(ov.get("db_url") if ov.get("db_url") is not None else existing.get("db_url") or "").strip()
+    sync_proxy = bool(
+        ov.get("sync_proxy") if ov.get("sync_proxy") is not None else existing.get("sync_proxy", True)
+    )
+    proxy_override = str(
+        ov.get("proxy_override")
+        if ov.get("proxy_override") is not None
+        else existing.get("proxy_override") or ""
+    ).strip()
+    username = str(
+        ov.get("username") if ov.get("username") is not None else existing.get("username") or ""
+    ).strip()
+    raw_input_password = str(ov.get("password") or "").strip()
+    password = raw_input_password or _decrypt_password(str(existing.get("password") or ""))
+
+    api_status: dict[str, Any] = {
+        "connected": False,
+        "bootstrapped": False,
+        "auto_managed": bool(existing.get("auto_managed", False)),
+        "warnings": [],
+        "error": "",
+    }
+
+    if api_url:
+        try:
+            with AvdbClient(api_url) as client:
+                token, new_creds = client.ensure_authenticated(username=username, password=password)
+                if new_creds:
+                    existing["username"] = new_creds["username"]
+                    existing["password"] = encrypt_secret(new_creds["password"])
+                    existing["auto_managed"] = True
+                    _save_raw(db, existing)
+                    api_status["bootstrapped"] = True
+                    api_status["auto_managed"] = True
+
+                proxy_to_sync = None
+                if sync_proxy:
+                    proxy_to_sync = proxy_override or str(getattr(config_manager.get(), "PROXY", "") or "").strip()
+                warnings = client.sync_runtime_settings(
+                    token,
+                    proxy_url=proxy_to_sync,
+                    silence_sidecar_extras=bool(new_creds),
+                )
+                api_status["connected"] = True
+                api_status["warnings"] = warnings
+        except AvdbClientError as exc:
+            api_status["error"] = str(exc)
+        except Exception as exc:
+            api_status["error"] = f"连接 AVdb 异常: {exc}"
+    else:
+        api_status["error"] = "未配置 AVdb API 地址（且环境变量 AVDB_API_URL 为空）"
+
+    db_status: dict[str, Any] = {
+        "connected": False,
+        "db_kind": "",
+        "db_target": "",
+        "site_counts": {},
+        "total_articles": 0,
+        "error": "",
+    }
+    try:
+        stats = probe_avdb_db_stats(db_url)
+        db_status.update({"connected": True, **stats})
+    except (AvdbSyncError, Exception) as exc:
+        db_status["error"] = str(exc)
+
+    result_data = {
+        "api": api_status,
+        "db": db_status,
+        "config": _format_for_client(existing),
+    }
+
+    if api_status["connected"] and db_status["connected"]:
+        msg = (
+            "已自动初始化 AVdb 托管账号并连接成功"
+            if api_status["bootstrapped"]
+            else f"AVdb Sidecar 与本地库均连接正常（源库共 {db_status['total_articles']} 条）"
+        )
+        return success(result_data, message=msg)
+    if api_status["connected"]:
+        msg = (
+            "AVdb API 已连接（自动初始化成功），但尚未检测到本地库文件（请先执行一次同步）"
+            if api_status["bootstrapped"]
+            else f"AVdb API 连接正常，但本地库暂不可用：{db_status['error']}"
+        )
+        return success(result_data, message=msg)
+    if db_status["connected"]:
+        return success(
+            result_data,
+            message=f"AVdb 本地库可读（共 {db_status['total_articles']} 条），但 API 暂不可用：{api_status['error']}",
+        )
+    return error(f"AVdb 连接测试失败：API({api_status['error']})；本地库({db_status['error']})")

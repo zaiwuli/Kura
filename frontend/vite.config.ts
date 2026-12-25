@@ -23,7 +23,7 @@ export default defineConfig({
       'article.05730116.xyz',
       'dev.example.com',
       'localhost',
-      'immortal.05730116.xyz',
+      'kura.05730116.xyz',
     ],
   },
   plugins: [

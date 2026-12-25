@@ -9,9 +9,31 @@ services:
       - "8000:8000"
     volumes:
       - ./data:/data
+      # 与 avdb 共享同一 SQLite 数据卷（勿加 :ro 以兼容 WAL -shm，Kura 代码层已强制只读打开）
+      - avdb_data:/avdb-data
     environment:
       - TZ=Asia/Shanghai
       - DATABASE_URL=postgresql://<USER>:<PASSWORD>@<HOST>:<PORT>/<DB>
       - JWT_SECRET_KEY=<CHANGE_ME_TO_A_RANDOM_SECRET>
-      # 如配置了 HTTP_PROXY/HTTPS_PROXY，请将内网地址加入 NO_PROXY
-      - NO_PROXY=localhost,127.0.0.1,<LAN_SERVICE_HOST>
+      # Kura 自动控制内网 AVdb Sidecar 的默认参数（无需手动打开 AVdb 网页）
+      - AVDB_API_URL=http://avdb:8000
+      - AVDB_DATA_DIR=/avdb-data
+      # 如配置了 HTTP_PROXY/HTTPS_PROXY，请务必保留 avdb 与内网地址在 NO_PROXY 中
+      - NO_PROXY=localhost,127.0.0.1,avdb,<LAN_SERVICE_HOST>
+    depends_on:
+      - avdb
+
+  avdb:
+    image: leolitaly/avdb:latest
+    container_name: kura-avdb
+    restart: unless-stopped
+    # 默认不向宿主机暴露端口，全程由 Kura 内网自动初始化与调度
+    read_only: true
+    volumes:
+      # 必须可写且可执行（AVdb Go 应用内 OTA 更新需要）
+      - avdb_data:/data
+    environment:
+      - TZ=Asia/Shanghai
+
+volumes:
+  avdb_data:

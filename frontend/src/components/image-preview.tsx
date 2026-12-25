@@ -61,7 +61,7 @@ function PCPreview({
         )}
       >
         <div className='flex min-w-0 items-center gap-2'>
-          <span className='font-serif text-xs tracking-[0.18em]'>IMMORTAL</span>
+          <span className='font-serif text-xs tracking-[0.18em]'>KURA</span>
           {(hasPrevArticle || hasNextArticle) && (
             <div className='flex items-center gap-2'>
               <Button

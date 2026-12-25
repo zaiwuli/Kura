@@ -16,6 +16,7 @@ class PusherEnum(Enum):
 class SystemConfigEnum(Enum):
     SYSTEM_CONFIG = "SystemConfig"
     SUBSCRIBE_PREFERENCE_CONFIG = "SubscribePreferenceConfig"
+    AVDB_SIDECAR_CONFIG = "AvdbSidecarConfig"
 
 
 @unique

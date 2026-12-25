@@ -7,11 +7,7 @@ from app.schemas.response import success
 
 
 def get_img_list(article):
-    if article.website == 'x1080x' and article.preview_images:
-        imgs = [f'/api/v1/img-proxy/?url={url}' if 'hxmmdd' in url else url for url in article.preview_images]
-        return imgs
-    else:
-        return article.preview_images
+    return article.preview_images
 
 
 def get_download_log_page(

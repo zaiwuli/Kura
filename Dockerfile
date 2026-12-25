@@ -46,7 +46,7 @@ ENV TZ="Asia/Shanghai" \
     DOCKER_ENV=true \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    IMMORTAL_VERSION=${KURA_VERSION}
+    KURA_VERSION=${KURA_VERSION}
 
 # 配置时区为 Asia/Shanghai
 RUN apt-get update \
@@ -59,7 +59,7 @@ COPY --from=backend-builder /usr/local /usr/local
 COPY --from=backend-builder /build/app /app/app
 COPY --from=frontend-builder /frontend/dist /frontend/dist
 
-RUN printf '%s\n' "${KURA_VERSION}" > /app/.immortal_version \
+RUN printf '%s\n' "${KURA_VERSION}" > /app/.kura_version \
     && mkdir -p /data
 
 EXPOSE 8000
