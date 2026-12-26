@@ -352,6 +352,7 @@ class TestAvdbSyncScheduler(unittest.TestCase):
                     token,
                     proxy_url="http://127.0.0.1:7890",
                     github_token="ghp_test_token_123",
+                    trawl_url="http://192.168.31.2:8191",
                     silence_sidecar_extras=True,
                 )
                 self.assertEqual(warnings, [])
@@ -362,7 +363,12 @@ class TestAvdbSyncScheduler(unittest.TestCase):
                 self.assertEqual(len(sys_patch_calls), 1)
                 self.assertEqual(
                     sys_patch_calls[0].kwargs["json"],
-                    {"PROXY": "http://127.0.0.1:7890", "GITHUB_API_TOKEN": "ghp_test_token_123"},
+                    {
+                        "PROXY": "http://127.0.0.1:7890",
+                        "GITHUB_API_TOKEN": "ghp_test_token_123",
+                        "TRAWL_URL": "http://192.168.31.2:8191",
+                        "CF_BYPASS_PROVIDER": "trawl",
+                    },
                 )
 
                 trig = client.trigger_online_update(token, websites=["sehuatang", "ltxjav"], force=False)
@@ -371,6 +377,48 @@ class TestAvdbSyncScheduler(unittest.TestCase):
                 wait_res = client.wait_for_update_completion(token, timeout_seconds=30, poll_interval=1.0)
                 self.assertTrue(wait_res["completed"])
                 self.assertFalse(wait_res["timed_out"])
+
+    def test_sidecar_ota_and_r18_sync_push_trawl_url(self):
+        from types import SimpleNamespace
+
+        kura_db = _InMemoryKuraDB()
+        fake_client = MagicMock()
+        fake_client.__enter__.return_value = fake_client
+        fake_client.__exit__.return_value = None
+        fake_client.ensure_authenticated.return_value = ("tok-1", None)
+        fake_client.check_and_apply_ota.return_value = {
+            "checked": True,
+            "has_update": False,
+            "applied": False,
+            "message": "已是最新",
+        }
+        fake_client.trigger_r18_sync.return_value = {
+            "triggered": True,
+            "mode": "dump_import",
+            "message": "ok",
+        }
+        fake_cfg = SimpleNamespace(TRAWL_URL="http://192.168.31.2:8191")
+        session = kura_db.SessionLocal()
+        try:
+            with (
+                patch.object(avdb_sidecar_service, "AvdbClient", return_value=fake_client),
+                patch.object(avdb_sidecar_service.config_manager, "get", return_value=fake_cfg),
+            ):
+                ota_res = avdb_sidecar_service.trigger_avdb_ota(
+                    session,
+                    {"api_url": "http://avdb:8000"},
+                )
+                r18_res = avdb_sidecar_service.trigger_avdb_r18_sync(
+                    session,
+                    {"api_url": "http://avdb:8000"},
+                )
+            self.assertEqual(ota_res["code"], 0)
+            self.assertEqual(r18_res["code"], 0)
+            self.assertEqual(fake_client.sync_runtime_settings.call_count, 2)
+            for call in fake_client.sync_runtime_settings.call_args_list:
+                self.assertEqual(call.kwargs["trawl_url"], "http://192.168.31.2:8191")
+        finally:
+            session.close()
 
     def test_sidecar_service_encrypts_password_and_masks_readback(self):
         kura_db = _InMemoryKuraDB()
@@ -547,6 +595,8 @@ class TestAvdbSyncScheduler(unittest.TestCase):
             # 插入旧榜单任务、已退役任务、历史 1 小时高频任务，以及用户已修改的 AVDB 任务
             session.add_all([
                 Task(task_name="旧JavDB榜", task_func="sync_javdb_top_movie", task_args="{}", task_cron="0 * * * *", enable=True),
+                Task(task_name="旧图书馆榜", task_func="sync_library_top_movie", task_args="{}", task_cron="interval:12h", enable=False),
+                Task(task_name="旧演员榜", task_func="sync_library_top_cast", task_args="{}", task_cron="interval:12h", enable=False),
                 Task(task_name="旧轮询", task_func="p115_extract_poll", task_args="{}", task_cron="*/5 * * * *", enable=True),
                 Task(task_name="影片元数据", task_func="sync_movies", task_args="{}", task_cron="0 * * * *", enable=True),
                 Task(task_name="订阅执行", task_func="execute_subscribe", task_args="{}", task_cron="interval:1h", enable=True),
@@ -560,11 +610,22 @@ class TestAvdbSyncScheduler(unittest.TestCase):
 
             rows = session.query(Task).all()
             funcs = {r.task_func: r for r in rows}
+            func_names = {spec["func_name"] for spec in FUNC_MAP}
+            self.assertNotIn("sync_library_top_movie", func_names)
+            self.assertNotIn("sync_library_top_cast", func_names)
+            self.assertIn("sync_ranks", func_names)
             self.assertNotIn("sync_javdb_top_movie", funcs)
+            self.assertNotIn("sync_library_top_movie", funcs)
+            self.assertNotIn("sync_library_top_cast", funcs)
             self.assertNotIn("p115_extract_poll", funcs)
             self.assertIn("sync_ranks", funcs)
             self.assertTrue(funcs["sync_ranks"].enable)
             self.assertEqual(funcs["sync_ranks"].task_cron, "interval:12h")
+            rank_args = json.loads(funcs["sync_ranks"].task_args)
+            self.assertEqual(
+                set(rank_args["rank_targets"]),
+                {"javdb-0-daily", "javdb-0-weekly", "javdb-0-monthly", "library-vl_mostwanted", "library-vl_bestrated", "cast-popular"},
+            )
             # 历史 5 段 1 小时 Cron 平滑迁移到 8 小时，但用户显式设置的 interval:1h 不覆盖
             self.assertEqual(funcs["sync_movies"].task_cron, "interval:8h")
             self.assertEqual(funcs["execute_subscribe"].task_cron, "interval:1h")
@@ -577,6 +638,95 @@ class TestAvdbSyncScheduler(unittest.TestCase):
             self.assertIn("sync_sht_by_max_page", funcs)
         finally:
             session.close()
+
+    def test_system_config_migrates_legacy_flaresolverr_url_to_trawl(self):
+        from app.core.config import config_manager, normalize_system_config_payload
+
+        self.assertEqual(
+            normalize_system_config_payload(
+                {"FLARE_SOLVERR_URL": " http://192.168.31.2:8191 ", "PROXY": "http://proxy:7890"}
+            ),
+            {"TRAWL_URL": "http://192.168.31.2:8191", "PROXY": "http://proxy:7890"},
+        )
+        self.assertEqual(
+            normalize_system_config_payload(
+                {"TRAWL_URL": "http://trawl:8191", "FLARE_SOLVERR_URL": "http://legacy:8191"}
+            ),
+            {"TRAWL_URL": "http://trawl:8191"},
+        )
+        self.assertEqual(
+            normalize_system_config_payload(
+                {"TRAWL_URL": " ", "FLARE_SOLVERR_URL": "http://legacy:8191"}
+            ),
+            {"TRAWL_URL": "http://legacy:8191"},
+        )
+        try:
+            config_manager.reload({"FLARE_SOLVERR_URL": "http://legacy:8191"})
+            self.assertEqual(config_manager.get().TRAWL_URL, "http://legacy:8191")
+        finally:
+            config_manager.reload({})
+
+    def test_load_system_config_persists_migrated_trawl_key(self):
+        import app.api as api_pkg
+        from app.core.config import config_manager
+
+        kura_db = _InMemoryKuraDB()
+        with kura_db.session_scope() as session:
+            session.add(
+                Config(
+                    key="SystemConfig",
+                    content=json.dumps({"FLARE_SOLVERR_URL": "http://192.168.31.2:8191", "PROXY": "http://proxy:7890"}),
+                )
+            )
+        try:
+            with patch.object(api_pkg, "session_scope", kura_db.session_scope):
+                api_pkg.load_system_config()
+            with kura_db.session_scope() as session:
+                stored = json.loads(
+                    session.query(Config).filter(Config.key == "SystemConfig").first().content
+                )
+            self.assertEqual(
+                stored,
+                {"TRAWL_URL": "http://192.168.31.2:8191", "PROXY": "http://proxy:7890"},
+            )
+            self.assertEqual(config_manager.get().TRAWL_URL, "http://192.168.31.2:8191")
+        finally:
+            config_manager.reload({})
+
+    def test_avdb_sync_passes_trawl_url_from_system_config(self):
+        kura_db = _InMemoryKuraDB()
+        fake_client = MagicMock()
+        fake_client.__enter__.return_value = fake_client
+        fake_client.__exit__.return_value = None
+        fake_client.ensure_authenticated.return_value = ("tok-1", None)
+        fake_client.sync_runtime_settings.return_value = []
+        fake_client.trigger_online_update.return_value = {"started": True, "already_running": False, "message": "ok"}
+        fake_client.wait_for_update_completion.return_value = {
+            "completed": True,
+            "timed_out": False,
+            "error": "",
+            "message": "done",
+        }
+
+        fake_cfg = MagicMock()
+        fake_cfg.TRAWL_URL = "http://192.168.31.2:8191"
+        fake_cfg.PROXY = "http://192.168.31.2:7890"
+        with (
+            patch.object(avdb_sync_scheduler, "session_scope", kura_db.session_scope),
+            patch.object(avdb_sync_scheduler, "_is_daily_ota_due", return_value=False),
+            patch.object(avdb_sync_scheduler, "AvdbClient", return_value=fake_client),
+            patch.object(avdb_sync_scheduler.config_manager, "get", return_value=fake_cfg),
+        ):
+            res = avdb_sync_scheduler._trigger_remote_avdb_update(
+                api_url="http://avdb:8000",
+                websites=["sehuatang"],
+                force_full=False,
+                sidecar_cfg={"username": "kura_sync", "password": "pw", "auto_ota_enabled": True},
+                poll_timeout_seconds=60,
+            )
+        self.assertTrue(res["triggered"])
+        call_kwargs = fake_client.sync_runtime_settings.call_args.kwargs
+        self.assertEqual(call_kwargs["trawl_url"], "http://192.168.31.2:8191")
 
     def test_clear_avdb_articles_after_sync(self):
         kura_db = _InMemoryKuraDB()

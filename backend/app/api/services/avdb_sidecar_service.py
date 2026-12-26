@@ -69,6 +69,14 @@ def _normalize_websites(raw: Any) -> list[str]:
     return list(dict.fromkeys(cleaned)) or list(DEFAULT_WEBSITES)
 
 
+def _resolve_trawl_url() -> str | None:
+    raw = getattr(config_manager.get(), "TRAWL_URL", None)
+    if raw is None:
+        return None
+    cleaned = str(raw).strip()
+    return cleaned or None
+
+
 def _load_ota_state(db: Session) -> dict[str, Any]:
     cfg = db.query(Config).filter(Config.key == OTA_WATERMARK_KEY).first()
     if not cfg or not cfg.content:
@@ -282,6 +290,7 @@ def test_and_bootstrap_sidecar(
                     token,
                     proxy_url=proxy_to_sync,
                     github_token=github_token_to_sync,
+                    trawl_url=_resolve_trawl_url(),
                     silence_sidecar_extras=bool(new_creds),
                     auto_ota_enabled=auto_ota_enabled,
                 )
@@ -371,8 +380,13 @@ def trigger_avdb_ota(
                 github_token_to_sync = str(ov.get("github_token") or "").strip()
             elif "github_token" in existing:
                 github_token_to_sync = str(existing.get("github_token") or "").strip()
-            if github_token_to_sync is not None:
-                client.sync_runtime_settings(token, github_token=github_token_to_sync)
+            trawl_url_to_sync = _resolve_trawl_url()
+            if github_token_to_sync is not None or trawl_url_to_sync is not None:
+                client.sync_runtime_settings(
+                    token,
+                    github_token=github_token_to_sync,
+                    trawl_url=trawl_url_to_sync,
+                )
 
             ota_result = client.check_and_apply_ota(token, wait_restart=True)
             _save_ota_state(db, ota_result)
@@ -424,8 +438,13 @@ def trigger_avdb_r18_sync(
                 github_token_to_sync = str(ov.get("github_token") or "").strip()
             elif "github_token" in existing:
                 github_token_to_sync = str(existing.get("github_token") or "").strip()
-            if github_token_to_sync is not None:
-                client.sync_runtime_settings(token, github_token=github_token_to_sync)
+            trawl_url_to_sync = _resolve_trawl_url()
+            if github_token_to_sync is not None or trawl_url_to_sync is not None:
+                client.sync_runtime_settings(
+                    token,
+                    github_token=github_token_to_sync,
+                    trawl_url=trawl_url_to_sync,
+                )
 
             r18_result = client.trigger_r18_sync(token)
             return success(

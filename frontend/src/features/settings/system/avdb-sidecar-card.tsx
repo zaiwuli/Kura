@@ -120,8 +120,9 @@ export function AvdbSidecarCard() {
     null
   )
   const [otaResult, setOtaResult] = useState<AvdbOtaResult['ota'] | null>(null)
-  const [credentials, setCredentials] =
-    useState<AvdbSidecarCredentials | null>(null)
+  const [credentials, setCredentials] = useState<AvdbSidecarCredentials | null>(
+    null
+  )
   const [showPassword, setShowPassword] = useState(false)
   const [isLoadingCredentials, setIsLoadingCredentials] = useState(false)
 
@@ -294,7 +295,7 @@ export function AvdbSidecarCard() {
         </div>
         <CardDescription>
           由 Kura 直接控制内网 AVdb Sidecar 拉取上游数据并增量入库，全程无需打开
-          AVdb 网页。
+          AVdb 网页；TRAWL 地址与代理配置会自动同步给 AVdb。
         </CardDescription>
       </CardHeader>
 
@@ -711,7 +712,8 @@ export function AvdbSidecarCard() {
               </Button>
             </div>
             <p className='text-xs text-muted-foreground'>
-              此密码由 Kura 加密托管，用于登录 AVdb 网页；请勿外泄，修改密码请勿直接改此处配置，以免托管同步断裂。
+              此密码由 Kura 加密托管，用于登录 AVdb
+              网页；请勿外泄，修改密码请勿直接改此处配置，以免托管同步断裂。
             </p>
           </div>
         )}

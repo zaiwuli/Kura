@@ -41,11 +41,11 @@ class SHT:
 
         logger.info(f"开始请求 (mode={self.mode}): {url}")
 
-        if self.mode == "flaresolverr":
-            # 直接走 FlareSolver
+        if self.mode == "trawl":
+            # 直接走 TRAWL
             html = self.bypass_cf(url)
             if html is None:
-                logger.error(f"FlareSolver 请求失败: {url}")
+                logger.error(f"TRAWL 请求失败: {url}")
                 return None
         else:
             # 直接请求
@@ -57,11 +57,11 @@ class SHT:
 
             html = res.text.encode('utf-8')
 
-            # 被 Cloudflare 拦截 → 切换到 FlareSolver 模式
+            # 被 Cloudflare 拦截 → 切换到 TRAWL 模式
             doc = pq(html)
             if 'Just a moment' in doc('head>title').text():
-                logger.info(f"检测到 Cloudflare 拦截，切换为 FlareSolver 模式: {url}")
-                self.mode = "flaresolverr"
+                logger.info(f"检测到 Cloudflare 拦截，切换为 TRAWL 模式: {url}")
+                self.mode = "trawl"
                 html = self.bypass_cf(url)
                 if html is None:
                     logger.error(f"Cloudflare 绕过失败: {url}")
@@ -88,12 +88,12 @@ class SHT:
         return html
 
     def bypass_cf(self, url, _retried=False):
-        if not config_manager.get().FLARE_SOLVERR_URL:
-            logger.warning("未配置FlareSolver")
+        if not config_manager.get().TRAWL_URL:
+            logger.warning("未配置 TRAWL")
             return None
-        flare_url = config_manager.get().FLARE_SOLVERR_URL.rstrip('/')
-        flare_url = flare_url if flare_url.endswith("/v1") else f"{flare_url}/v1"
-        logger.info(f"调用 FlareSolver 绕过 Cloudflare{'（重试）' if _retried else ''}: {url}")
+        trawl_url = config_manager.get().TRAWL_URL.rstrip('/')
+        trawl_url = trawl_url if trawl_url.endswith("/v1") else f"{trawl_url}/v1"
+        logger.info(f"调用 TRAWL 绕过 Cloudflare{'（重试）' if _retried else ''}: {url}")
         payload = {
             "cmd": "request.get",
             "url": url,
@@ -101,28 +101,28 @@ class SHT:
             "session": "sht_session",
             "cookies": [{"name": k, "value": v} for k, v in self.cookie.items()]
         }
-        res = safe_post(flare_url,
+        res = safe_post(trawl_url,
                         headers={"Content-Type": "application/json"},
                         timeout=70,
                         json=payload)
         if res is None:
-            logger.error(f"FlareSolver 请求失败: {res}")
+            logger.error(f"TRAWL 请求失败: {res}")
             return None
 
         try:
             result = res.json()
         except Exception:
-            logger.exception(f"FlareSolver 返回 JSON 解析失败: {url}")
+            logger.exception(f"TRAWL 返回 JSON 解析失败: {url}")
             return None
         solution = result.get("solution", {})
         status = solution.get("status")
         if status != 200:
-            logger.error(f"FlareSolver 返回非 200 状态: status={status}, {url}")
+            logger.error(f"TRAWL 返回非 200 状态: status={status}, {url}")
             return None
 
         response_text = solution.get("response")
         if not response_text:
-            logger.error(f"FlareSolver 返回内容为空: {url}")
+            logger.error(f"TRAWL 返回内容为空: {url}")
             return None
 
         html = response_text.encode("utf-8")
@@ -145,16 +145,16 @@ class SHT:
 
     def bypass_cf_get_cookies(self, url):
         """
-        使用 FlareSolverr 过 Cloudflare，仅获取并返回 cookies
+        使用 TRAWL 过 Cloudflare，仅获取并返回 cookies
         """
-        if not config_manager.get().FLARE_SOLVERR_URL:
-            logger.warning("未配置 FlareSolverr")
+        if not config_manager.get().TRAWL_URL:
+            logger.warning("未配置 TRAWL")
             return None
 
-        flare_url = config_manager.get().FLARE_SOLVERR_URL.rstrip('/')
-        flare_url = flare_url if flare_url.endswith("/v1") else f"{flare_url}/v1"
+        trawl_url = config_manager.get().TRAWL_URL.rstrip('/')
+        trawl_url = trawl_url if trawl_url.endswith("/v1") else f"{trawl_url}/v1"
 
-        logger.info(f"使用 FlareSolverr 获取 cookies: {url}")
+        logger.info(f"使用 TRAWL 获取 cookies: {url}")
 
         payload = {
             "cmd": "request.get",
@@ -164,14 +164,14 @@ class SHT:
         }
 
         res = safe_post(
-            flare_url,
+            trawl_url,
             headers={"Content-Type": "application/json"},
             timeout=70,
             json=payload
         )
 
         if res is None:
-            logger.error("FlareSolverr 请求失败")
+            logger.error("TRAWL 请求失败")
             return None
 
         try:
@@ -179,7 +179,7 @@ class SHT:
             solution = result.get("solution", {})
 
             if solution.get("status") != 200:
-                logger.error(f"FlareSolverr 返回非 200 状态: {solution.get('status')}")
+                logger.error(f"TRAWL 返回非 200 状态: {solution.get('status')}")
                 return None
 
             cookies = solution.get("cookies", [])
@@ -202,7 +202,7 @@ class SHT:
             return cookie_dict
 
         except Exception:
-            logger.exception("解析 FlareSolverr 返回结果失败")
+            logger.exception("解析 TRAWL 返回结果失败")
             return None
 
     def bypass_r18(self, html, url):

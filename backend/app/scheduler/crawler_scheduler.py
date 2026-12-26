@@ -220,27 +220,29 @@ def save_articles(articles):
 
 
 def create_session(session):
-    if config_manager.get().FLARE_SOLVERR_URL:
-        flare_url = config_manager.get().FLARE_SOLVERR_URL.rstrip('/')
-        flare_url = flare_url if flare_url.endswith("/v1") else f"{flare_url}/v1"
+    trawl_solver_url = config_manager.get().TRAWL_URL
+    if trawl_solver_url:
+        trawl_url = trawl_solver_url.rstrip('/')
+        trawl_url = trawl_url if trawl_url.endswith("/v1") else f"{trawl_url}/v1"
         payload = {
             "cmd": "sessions.create",
             "session": session,
             "proxy": {"url": config_manager.get().PROXY}
         }
-        safe_post(flare_url,
+        safe_post(trawl_url,
                   headers={"Content-Type": "application/json"},
                   json=payload)
 
 
 def destroy_session(session):
-    if config_manager.get().FLARE_SOLVERR_URL:
-        flare_url = config_manager.get().FLARE_SOLVERR_URL.rstrip('/')
-        flare_url = flare_url if flare_url.endswith("/v1") else f"{flare_url}/v1"
+    trawl_solver_url = config_manager.get().TRAWL_URL
+    if trawl_solver_url:
+        trawl_url = trawl_solver_url.rstrip('/')
+        trawl_url = trawl_url if trawl_url.endswith("/v1") else f"{trawl_url}/v1"
         payload = {
             "cmd": "sessions.destroy",
             "session": session
         }
-        safe_post(flare_url,
+        safe_post(trawl_url,
                   headers={"Content-Type": "application/json"},
                   json=payload)

@@ -217,10 +217,11 @@ class AvdbClient:
         *,
         proxy_url: str | None = None,
         github_token: str | None = None,
+        trawl_url: str | None = None,
         silence_sidecar_extras: bool = False,
         auto_ota_enabled: bool | None = None,
     ) -> list[str]:
-        """向 AVdb 同步必要运行配置（如代理、GitHub Token、自动 OTA）；失败仅记录告警不中断主流程。"""
+        """向 AVdb 同步必要运行配置（如代理、GitHub Token、TRAWL、自动 OTA）；失败仅记录告警不中断主流程。"""
         warnings: list[str] = []
         headers = self._auth_headers(token)
 
@@ -229,6 +230,9 @@ class AvdbClient:
             system_config_patch["PROXY"] = str(proxy_url).strip()
         if github_token is not None:
             system_config_patch["GITHUB_API_TOKEN"] = str(github_token).strip()
+        if trawl_url is not None:
+            system_config_patch["TRAWL_URL"] = str(trawl_url).strip()
+            system_config_patch["CF_BYPASS_PROVIDER"] = "trawl"
 
         if system_config_patch:
             try:

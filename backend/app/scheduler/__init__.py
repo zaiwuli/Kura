@@ -19,7 +19,7 @@ from app.scheduler.download_scheduler import download_by_route
 from app.scheduler.javdb_subscribe_scheduler import sync_javdb_by_subscribe
 from app.scheduler.movie_scheduler import sync_missing_cast_avatars, sync_movies
 from app.scheduler.p115_extract_scheduler import p115_cloud_scan, p115_retention_cleanup
-from app.scheduler.rank_scheduler import DEFAULT_RANK_TARGETS, sync_ranks
+from app.scheduler.rank_scheduler import DEFAULT_LIBRARY_MAX_PAGE, DEFAULT_RANK_TARGETS, sync_ranks
 from app.scheduler.report_scheduler import push_subscription_report
 from app.scheduler.sht_sheduler import sht_section_list, sync_sht_by_max_page
 from app.scheduler.subscribe_scheduler import (
@@ -85,8 +85,9 @@ UNIFIED_RANK_TARGET_OPTIONS = [
     {"label": "JavDB 有码日榜", "value": f"javdb-0-{javdb.DAILY}"},
     {"label": "JavDB 有码周榜", "value": f"javdb-0-{javdb.WEEKLY}"},
     {"label": "JavDB 有码月榜", "value": f"javdb-0-{javdb.MONTHLY}"},
-    {"label": "图书馆 最想要（兜底接口）", "value": f"library-{library.MOSTWANTED}"},
-    {"label": "JavDB 热门演员榜（女修榜）", "value": "cast-popular"},
+    {"label": "图书馆 最想要榜", "value": f"library-{library.MOSTWANTED}"},
+    {"label": "图书馆 高评分榜", "value": f"library-{library.BESTRATED}"},
+    {"label": "图书馆 演员榜（女修榜）", "value": "cast-popular"},
     {"label": "JavDB 无码日榜", "value": f"javdb-1-{javdb.DAILY}"},
     {"label": "JavDB 无码周榜", "value": f"javdb-1-{javdb.WEEKLY}"},
     {"label": "JavDB 无码月榜", "value": f"javdb-1-{javdb.MONTHLY}"},
@@ -147,13 +148,14 @@ FUNC_MAP = [
         "func_name": "sync_ranks",
         "func_label": "榜单同步",
         "category": "data",
-        "description": "统一同步 JavDB 影片榜、图书馆最想要榜与 JavDB 热门演员榜",
+        "description": "统一同步 JavDB 影片榜、图书馆影片榜与图书馆演员榜（抓取失败时使用 API 兜底）",
         "default_enable": True,
         "default_hours": 12,
         "default_args": {
             "rank_targets": list(DEFAULT_RANK_TARGETS),
             "javdb_web_host": "",
             "library_mostwanted_fallback_url": DEFAULT_MOSTWANTED_FALLBACK_URL,
+            "library_max_page": 5,
         },
         "func": sync_ranks,
         "func_args_rule": [
@@ -163,6 +165,12 @@ FUNC_MAP = [
                 "require": False,
                 "type": "multi-select",
                 "options": UNIFIED_RANK_TARGET_OPTIONS,
+            },
+            {
+                "label": "图书馆榜单最大页码",
+                "key": "library_max_page",
+                "require": False,
+                "type": "number",
             },
             {
                 "label": "JavDB 网页地址（留空默认 https://javdb.com）",
@@ -476,6 +484,7 @@ def ensure_preset_tasks(session=None) -> bool:
                     "library_mostwanted_fallback_url": (
                         DEFAULT_MOSTWANTED_FALLBACK_URL if fallback_url is None else str(fallback_url).strip()
                     ),
+                    "library_max_page": DEFAULT_LIBRARY_MAX_PAGE,
                 }
                 new_rank_task = Task(
                     task_name="榜单同步",

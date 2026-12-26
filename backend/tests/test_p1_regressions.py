@@ -477,7 +477,7 @@ class TestCrawlerThunderAndRouterImports(unittest.TestCase):
         bad_json_resp.json.side_effect = ValueError("not json")
         with (
             mock.patch("app.modules.crawler.sht.safe_post", return_value=bad_json_resp),
-            mock.patch("app.modules.crawler.sht.config_manager.get", return_value=mock.Mock(FLARE_SOLVERR_URL="http://flare")),
+            mock.patch("app.modules.crawler.sht.config_manager.get", return_value=mock.Mock(TRAWL_URL="http://trawl")),
         ):
             self.assertIsNone(a.bypass_cf("https://example.com/"))
 

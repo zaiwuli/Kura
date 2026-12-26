@@ -12,7 +12,7 @@ from starlette.responses import FileResponse, JSONResponse
 from starlette.staticfiles import StaticFiles
 
 import app.models  # noqa: F401
-from app.core.config import config_manager, root_path
+from app.core.config import config_manager, normalize_system_config_payload, root_path
 from app.core.database import Base, engine, session_scope
 from app.enums import DownloadClientEnum, PusherEnum, StorageEnum, SystemConfigEnum
 from app.migration.schema_sync import sync_schema
@@ -123,7 +123,11 @@ def load_system_config():
     with session_scope() as session:
         config = session.query(Config).filter(Config.key == SystemConfigEnum.SYSTEM_CONFIG.value).first()
         if config and config.content:
-            system_config = json.loads(config.content)
+            raw_config = json.loads(config.content)
+            system_config = normalize_system_config_payload(raw_config)
+            if system_config != raw_config:
+                config.content = json.dumps(system_config, ensure_ascii=False)
+                logger.info('系统配置已迁移历史 TRAWL 地址键')
             config_manager.reload(system_config)
 
 

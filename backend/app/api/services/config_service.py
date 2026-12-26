@@ -2,7 +2,7 @@ import json
 
 from sqlalchemy.orm import Session
 
-from app.core.config import config_manager
+from app.core.config import config_manager, normalize_system_config_payload
 from app.enums import DownloadClientEnum, PusherEnum, StorageEnum, SystemConfigEnum
 from app.api.services import subscribe_preference_service
 from app.models import Config
@@ -34,6 +34,8 @@ def save_option(json_payload: JsonPayload, db: Session):
         payload = normalize_navigation_config(payload)
     if key == SystemConfigEnum.SUBSCRIBE_PREFERENCE_CONFIG.value:
         payload = subscribe_preference_service.normalize_subscribe_preference_config(payload)
+    if key == SystemConfigEnum.SYSTEM_CONFIG.value:
+        payload = normalize_system_config_payload(payload)
     config = db.query(Config).filter(Config.key == key).first()
     if config is None:
         config = Config()
@@ -66,6 +68,8 @@ def get_option(key, db: Session):
         data = json.loads(str(config.content))
         if key == SystemConfigEnum.SUBSCRIBE_PREFERENCE_CONFIG.value:
             data = subscribe_preference_service.normalize_subscribe_preference_config(data)
+        if key == SystemConfigEnum.SYSTEM_CONFIG.value:
+            data = normalize_system_config_payload(data)
         if key == "UI.navigation":
             data = normalize_navigation_config(data)
         if key == "UI.navigation":

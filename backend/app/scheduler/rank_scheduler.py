@@ -200,6 +200,32 @@ def sync_library_top_cast():
 
 
 LIBRARY_EMPTY_PAGE_BREAK = 2
+DEFAULT_LIBRARY_MAX_PAGE = 5
+
+
+def _crawl_library_top_movie(rank_type, max_page, session_name='library_session'):
+    top_movie = []
+    empty_pages = 0
+    try:
+        page_limit = max(0, int(max_page))
+    except (TypeError, ValueError):
+        page_limit = DEFAULT_LIBRARY_MAX_PAGE
+    for page in range(1, page_limit + 1):
+        top = library.get_top_movie(rank_type, page, session_name)
+        if top:
+            empty_pages = 0
+            top_movie.extend(top)
+        else:
+            empty_pages += 1
+            logger.warning(
+                f"图书馆榜单抓取为空 rank={rank_type} page={page} consecutive_empty={empty_pages}/{LIBRARY_EMPTY_PAGE_BREAK}"
+            )
+            if empty_pages >= LIBRARY_EMPTY_PAGE_BREAK:
+                logger.warning(
+                    f"图书馆榜单连续 {empty_pages} 页为空，提前终止 rank={rank_type}"
+                )
+                break
+    return top_movie
 
 
 @task_monitor
@@ -211,22 +237,7 @@ def sync_library_top_movie(rank_type_list, max_page):
             logger.info(f"图书馆榜单同步开始 rank={rank_type} pages={max_page}")
             top_movie = []
             expected_count = int(max_page) * 20
-            empty_pages = 0
-            for page in range(1, int(max_page) + 1):
-                top = library.get_top_movie(rank_type, page, 'library_session')
-                if top:
-                    empty_pages = 0
-                    top_movie.extend(top)
-                else:
-                    empty_pages += 1
-                    logger.warning(
-                        f"图书馆榜单抓取为空 rank={rank_type} page={page} consecutive_empty={empty_pages}/{LIBRARY_EMPTY_PAGE_BREAK}"
-                    )
-                    if empty_pages >= LIBRARY_EMPTY_PAGE_BREAK:
-                        logger.warning(
-                            f"图书馆榜单连续 {empty_pages} 页为空，提前终止 rank={rank_type}"
-                        )
-                        break
+            top_movie = _crawl_library_top_movie(rank_type, max_page, 'library_session')
             if top_movie:
                 used_fallback = False
             elif rank_type == Library.MOSTWANTED:
@@ -317,8 +328,61 @@ DEFAULT_RANK_TARGETS = [
     f'javdb-0-{javdb.WEEKLY}',
     f'javdb-0-{javdb.MONTHLY}',
     f'library-{Library.MOSTWANTED}',
+    f'library-{Library.BESTRATED}',
     'cast-popular',
 ]
+
+
+def _resolve_library_max_page(library_max_page) -> int:
+    try:
+        value = int(library_max_page)
+    except (TypeError, ValueError):
+        return DEFAULT_LIBRARY_MAX_PAGE
+    return max(1, min(value, 50))
+
+
+def _fetch_library_rank_movies(rank_type: str, max_page: int, fallback_url: str | None) -> tuple[list[dict], str]:
+    """优先走 JavLibrary 爬虫，抓取为空或异常时仅对最想要榜走兜底接口。"""
+    top_movie: list[dict] = []
+    create_session('library_session')
+    try:
+        top_movie = _crawl_library_top_movie(rank_type, max_page, 'library_session') or []
+    except Exception as exc:
+        logger.warning(f"图书馆榜单爬虫异常，尝试兜底 | rank={rank_type} error={exc}")
+        top_movie = []
+    finally:
+        destroy_session('library_session')
+    if top_movie:
+        return top_movie, 'library'
+    if rank_type == Library.MOSTWANTED:
+        fallback_movies = library.get_mostwanted_fallback(fallback_url=fallback_url) or []
+        if fallback_movies:
+            return fallback_movies, 'worker_fallback'
+    return [], 'library'
+
+
+def _fetch_library_rank_casts(javdb_web_host: str | None) -> tuple[list[dict], str]:
+    """优先走 JavLibrary 演员榜爬虫，抓取为空或异常时回退 JavDB 匿名热门演员页。"""
+    top_casts: list[dict] = []
+    create_session('library_cast_session')
+    try:
+        top_casts = library.get_top_actor('library_cast_session') or []
+    except Exception as exc:
+        logger.warning(f"图书馆演员榜爬虫异常，尝试 JavDB 兜底 | error={exc}")
+        top_casts = []
+    finally:
+        destroy_session('library_cast_session')
+    if top_casts:
+        return top_casts, 'library'
+    logger.warning("图书馆演员榜抓取为空，尝试走 JavDB 匿名热门演员页兜底")
+    try:
+        top_casts = javdb_web.fetch_popular_actors('censored', base_url=javdb_web_host) or []
+    except Exception as exc:
+        logger.warning(f"JavDB 匿名热门演员页抓取失败 | error={exc}")
+        top_casts = []
+    if top_casts:
+        return top_casts, 'javdb_web'
+    return [], 'javdb_web'
 
 
 @task_monitor
@@ -326,14 +390,16 @@ def sync_ranks(
     rank_targets: list[str] | None = None,
     javdb_web_host: str | None = None,
     library_mostwanted_fallback_url: str | None = None,
+    library_max_page: int | None = None,
 ):
-    """统一榜单同步任务：合并 JavDB 影片榜、图书馆最想要兜底榜、JavDB 热门演员榜。"""
+    """统一榜单同步任务：合并 JavDB 影片榜、图书馆影片/演员榜与 JavDB 兜底源。"""
     targets = [str(item).strip() for item in (rank_targets or DEFAULT_RANK_TARGETS) if str(item).strip()]
     if not targets:
         targets = list(DEFAULT_RANK_TARGETS)
 
     clean_javdb_host = str(javdb_web_host or '').strip() or None
     clean_fallback_url = str(library_mostwanted_fallback_url or '').strip() or None
+    effective_library_max_page = _resolve_library_max_page(library_max_page)
 
     results: list[dict] = []
     synced_count = 0
@@ -341,12 +407,14 @@ def sync_ranks(
 
     for target in targets:
         if target == 'cast-popular':
-            logger.info(f"统一榜单同步：开始抓取热门演员榜 | javdb_host={clean_javdb_host or '(默认)'}")
+            logger.info(
+                f"统一榜单同步：开始抓取图书馆演员榜 | javdb_host={clean_javdb_host or '(默认)'}"
+            )
             try:
-                top_casts = javdb_web.fetch_popular_actors('censored', base_url=clean_javdb_host) or []
+                top_casts, source = _fetch_library_rank_casts(clean_javdb_host)
             except Exception as exc:
-                logger.warning(f"JavDB 热门演员榜抓取异常 | error={exc}")
-                top_casts = []
+                logger.warning(f"图书馆演员榜抓取异常，已安全降级为空 | error={exc}")
+                top_casts, source = [], 'library'
             rank_name = f'library-{library.STAR_MOSTFAV}'
             if top_casts:
                 save_result = save_top_cast(top_casts, rank_name)
@@ -357,33 +425,38 @@ def sync_ranks(
                     'count': len(top_casts),
                     'saved': save_result.get('saved', False),
                     'saved_count': save_result.get('count', 0),
-                    'source': 'javdb_web',
+                    'source': source,
                     'message': save_result.get('message') or '女修榜同步完成',
                 })
             else:
-                results.append({'rank_name': rank_name, 'count': 0, 'saved': False, 'message': '热门演员榜无结果'})
+                results.append({'rank_name': rank_name, 'count': 0, 'saved': False, 'source': source, 'message': '热门演员榜无结果'})
             continue
 
-        if target == f'library-{Library.MOSTWANTED}':
+        if target in (f'library-{Library.MOSTWANTED}', f'library-{Library.BESTRATED}'):
+            rank_type = target.split('-', 1)[1]
             logger.info(
-                f"统一榜单同步：开始抓取图书馆最想要榜（兜底接口） | url={clean_fallback_url or '(默认)'}"
+                f"统一榜单同步：开始抓取图书馆榜单 | rank={target} pages={effective_library_max_page} "
+                f"fallback_url={clean_fallback_url or '(默认)'}"
             )
-            top_movie = library.get_mostwanted_fallback(fallback_url=clean_fallback_url) or []
-            rank_name = f'library-{Library.MOSTWANTED}'
+            try:
+                top_movie, source = _fetch_library_rank_movies(rank_type, effective_library_max_page, clean_fallback_url)
+            except Exception as exc:
+                logger.warning(f"图书馆榜单抓取异常，已安全降级为空 | rank={target} error={exc}")
+                top_movie, source = [], 'library'
             if top_movie:
-                save_result = save_top_movie(top_movie, rank_name)
+                save_result = save_top_movie(top_movie, target)
                 synced_count += 1
                 total_items += len(top_movie)
                 results.append({
-                    'rank_name': rank_name,
+                    'rank_name': target,
                     'count': len(top_movie),
                     'saved': save_result.get('saved', False),
                     'saved_count': save_result.get('count', 0),
-                    'source': 'worker_fallback',
-                    'message': save_result.get('message') or '图书馆最想要榜同步完成',
+                    'source': source,
+                    'message': save_result.get('message') or '图书馆榜单同步完成',
                 })
             else:
-                results.append({'rank_name': rank_name, 'count': 0, 'saved': False, 'message': '图书馆最想要榜无结果'})
+                results.append({'rank_name': target, 'count': 0, 'saved': False, 'source': source, 'message': '图书馆榜单无结果'})
             continue
 
         if target.startswith('javdb-'):

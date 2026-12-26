@@ -800,6 +800,14 @@ def _resolve_proxy_for_avdb(sidecar_cfg: dict[str, Any]) -> str | None:
     return global_proxy
 
 
+def _resolve_trawl_url_for_avdb() -> str | None:
+    raw = getattr(config_manager.get(), "TRAWL_URL", None)
+    if raw is None:
+        return None
+    cleaned = str(raw).strip()
+    return cleaned or None
+
+
 def _get_ota_state() -> dict[str, Any]:
     with session_scope() as session:
         cfg = session.query(Config).filter(Config.key == OTA_WATERMARK_KEY).first()
@@ -936,6 +944,7 @@ def _trigger_remote_avdb_update(
             token,
             proxy_url=proxy_url,
             github_token=github_token,
+            trawl_url=_resolve_trawl_url_for_avdb(),
             silence_sidecar_extras=auto_managed and bool(new_creds),
             auto_ota_enabled=auto_ota_enabled,
         )

@@ -90,12 +90,12 @@ class Library:
     STAR_MOSTFAV = 'star_mostfav'
 
     def crawler_html(self, url, session):
-        flare_solver_url = config_manager.get().FLARE_SOLVERR_URL
-        if not flare_solver_url:
-            logger.warning("未配置 FlareSolverr，无法抓取 JavLibrary 页面")
+        trawl_solver_url = config_manager.get().TRAWL_URL
+        if not trawl_solver_url:
+            logger.warning("未配置 TRAWL，无法抓取 JavLibrary 页面")
             return None
-        flare_url = flare_solver_url.rstrip('/')
-        flare_url = flare_url if flare_url.endswith("/v1") else f"{flare_url}/v1"
+        trawl_url = trawl_solver_url.rstrip('/')
+        trawl_url = trawl_url if trawl_url.endswith("/v1") else f"{trawl_url}/v1"
         max_timeout_ms = 60000
         http_timeout = max_timeout_ms // 1000 + 15
         payload = {
@@ -105,28 +105,28 @@ class Library:
             "session": session,
             "tabs_till_verify": 8
         }
-        res = safe_post(flare_url,
+        res = safe_post(trawl_url,
                         headers={"Content-Type": "application/json"},
                         timeout=http_timeout,
                         json=payload)
         if not res:
-            logger.error(f"FlareSolverr 请求失败或超时（请检查 FlareSolverr 地址/连通性及代理） url={url} flare_url={flare_url}")
+            logger.error(f"TRAWL 请求失败或超时（请检查 TRAWL 地址/连通性及代理） url={url} trawl_url={trawl_url}")
             return None
         try:
             result = res.json()
         except Exception as exc:
-            logger.error(f"FlareSolverr 响应 JSON 解析失败 url={url} error={exc}")
+            logger.error(f"TRAWL 响应 JSON 解析失败 url={url} error={exc}")
             return None
         if result.get("status") not in (None, "ok"):
             logger.warning(
-                f"FlareSolverr 过盾失败或返回异常 url={url} status={result.get('status')} message={result.get('message')}"
+                f"TRAWL 过盾失败或返回异常 url={url} status={result.get('status')} message={result.get('message')}"
             )
             return None
         solution = result.get("solution", {})
         status = solution.get("status")
         if status == 200:
             return solution.get("response")
-        logger.warning(f"FlareSolverr 返回非 200 状态 url={url} solution_status={status}")
+        logger.warning(f"TRAWL 返回非 200 状态 url={url} solution_status={status}")
         return None
 
     def get_top_movie(self, rank_type, page, session):
@@ -148,7 +148,7 @@ class Library:
         return movies
 
     def get_mostwanted_fallback(self, fallback_url: str | None = None) -> list[dict]:
-        """当 FlareSolverr/Byparr 抓取 vl_mostwanted 失败或为空时请求兜底 JSON 接口。"""
+        """当 TRAWL/Byparr 抓取 vl_mostwanted 失败或为空时请求兜底 JSON 接口。"""
         effective_url = (
             str(fallback_url).strip()
             if fallback_url is not None and str(fallback_url).strip()

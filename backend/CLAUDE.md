@@ -14,7 +14,7 @@
 
 - **框架**: FastAPI + SQLAlchemy + uvicorn
 - **数据库**: PostgreSQL（通过 `app.env` 配置）
-- **代理**: 支持 FlareSolverr 绕过反爬
+- **代理**: 支持 TRAWL 绕过反爬
 - **AI 集成**: Page Agent（通过第三方 LLM 实现内容分析）
 
 ---
@@ -190,7 +190,7 @@ python -m app.main
 |------|------|
 | `DATABASE_URL` | 数据库连接 URL |
 | `PROXY` | 代理地址 |
-| `FLARE_SOLVERR_URL` | FlareSolverr 地址 |
+| `TRAWL_URL` | TRAWL 地址（兼容读取旧键 `FLARE_SOLVERR_URL`） |
 | `JAVDB_API_HOST` | JAVDB API 地址 |
 | `JAVDB_WEB_HOST` | JavDB 网页地址（默认 `https://javdb.com`） |
 | `POSTGRES_*` | PostgreSQL 连接参数 |

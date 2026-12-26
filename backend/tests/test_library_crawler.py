@@ -22,8 +22,8 @@ class TestLibraryCrawler(unittest.TestCase):
     @patch("app.modules.crawler.library.logger")
     @patch("app.modules.crawler.library.safe_post")
     @patch("app.modules.crawler.library.config_manager")
-    def test_unconfigured_flaresolverr_returns_none_with_warning(self, mock_cfg, mock_post, mock_logger):
-        mock_cfg.get.return_value = SimpleNamespace(FLARE_SOLVERR_URL="")
+    def test_unconfigured_trawl_returns_none_with_warning(self, mock_cfg, mock_post, mock_logger):
+        mock_cfg.get.return_value = SimpleNamespace(TRAWL_URL="")
         result = self.lib.crawler_html("https://www.javlibrary.com/cn/vl_bestrated.php?page=1", "library_session")
         self.assertIsNone(result)
         mock_post.assert_not_called()
@@ -32,7 +32,7 @@ class TestLibraryCrawler(unittest.TestCase):
     @patch("app.modules.crawler.library.safe_post")
     @patch("app.modules.crawler.library.config_manager")
     def test_payload_and_timeout_buffer(self, mock_cfg, mock_post):
-        mock_cfg.get.return_value = SimpleNamespace(FLARE_SOLVERR_URL="http://192.168.31.2:8191/")
+        mock_cfg.get.return_value = SimpleNamespace(TRAWL_URL="http://192.168.31.2:8191/")
         mock_res = MagicMock()
         mock_res.json.return_value = {
             "status": "ok",
@@ -55,19 +55,19 @@ class TestLibraryCrawler(unittest.TestCase):
     @patch("app.modules.crawler.library.safe_post")
     @patch("app.modules.crawler.library.config_manager")
     def test_connection_failure_logs_error(self, mock_cfg, mock_post, mock_logger):
-        mock_cfg.get.return_value = SimpleNamespace(FLARE_SOLVERR_URL="http://192.168.31.2:8191/v1")
+        mock_cfg.get.return_value = SimpleNamespace(TRAWL_URL="http://192.168.31.2:8191/v1")
         mock_post.return_value = None
 
         html = self.lib.crawler_html("https://www.javlibrary.com/cn/vl_bestrated.php?page=1", "library_session")
         self.assertIsNone(html)
         mock_logger.error.assert_called_once()
-        self.assertIn("FlareSolverr", mock_logger.error.call_args[0][0])
+        self.assertIn("TRAWL", mock_logger.error.call_args[0][0])
 
     @patch("app.modules.crawler.library.logger")
     @patch("app.modules.crawler.library.safe_post")
     @patch("app.modules.crawler.library.config_manager")
     def test_non_200_and_error_status_log_warning(self, mock_cfg, mock_post, mock_logger):
-        mock_cfg.get.return_value = SimpleNamespace(FLARE_SOLVERR_URL="http://192.168.31.2:8191")
+        mock_cfg.get.return_value = SimpleNamespace(TRAWL_URL="http://192.168.31.2:8191")
 
         mock_res_500 = MagicMock()
         mock_res_500.json.return_value = {"status": "ok", "solution": {"status": 503, "response": "cf"}}
@@ -388,6 +388,123 @@ class TestCastRankJavdbFallback(unittest.TestCase):
         mock_fetch.assert_not_called()
         self.assertEqual(res["source"], "library")
         self.assertEqual(res["count"], 1)
+
+
+class TestUnifiedRankSchedulerLibrary(unittest.TestCase):
+    @patch("app.scheduler.rank_scheduler.save_top_cast", return_value={"saved": True, "count": 2, "message": "ok"})
+    @patch("app.scheduler.rank_scheduler.save_top_movie", return_value={"saved": True, "count": 20, "message": "ok"})
+    @patch("app.scheduler.rank_scheduler.javdb_web.fetch_popular_actors")
+    @patch("app.scheduler.rank_scheduler.library")
+    @patch("app.scheduler.rank_scheduler.destroy_session")
+    @patch("app.scheduler.rank_scheduler.create_session")
+    def test_sync_ranks_uses_library_crawler_for_library_and_cast(
+        self, mock_create, mock_destroy, mock_library, mock_fetch, mock_save_movie, mock_save_cast
+    ):
+        mock_library.MOSTWANTED = "vl_mostwanted"
+        mock_library.BESTRATED = "vl_bestrated"
+        mock_library.STAR_MOSTFAV = "star_mostfav"
+        mock_library.get_top_movie.return_value = [
+            {"number": f"ABP-{i:03d}", "title": "t", "poster": "p", "banner": "b"}
+            for i in range(20)
+        ]
+        mock_library.get_top_actor.return_value = [
+            {"name": "三上悠亜", "avatar": "https://img/1.jpg"},
+            {"name": "田中檸檬", "avatar": "https://img/2.jpg"},
+        ]
+
+        fn = getattr(rank_scheduler.sync_ranks, "__wrapped__", rank_scheduler.sync_ranks)
+        res = fn(
+            rank_targets=["library-vl_mostwanted", "library-vl_bestrated", "cast-popular"],
+            library_max_page=1,
+        )
+
+        self.assertEqual(mock_library.get_top_movie.call_count, 2)
+        mock_library.get_top_actor.assert_called_once_with("library_cast_session")
+        mock_library.get_mostwanted_fallback.assert_not_called()
+        mock_fetch.assert_not_called()
+        self.assertEqual(mock_save_cast.call_count, 1)
+        self.assertEqual(mock_save_movie.call_count, 2)
+        self.assertEqual([r["source"] for r in res["results"]], ["library", "library", "library"])
+        self.assertEqual(res["synced_ranks"], 3)
+
+    @patch("app.scheduler.rank_scheduler.save_top_cast", return_value={"saved": True, "count": 2, "message": "ok"})
+    @patch("app.scheduler.rank_scheduler.save_top_movie", return_value={"saved": True, "count": 50, "message": "ok"})
+    @patch("app.scheduler.rank_scheduler.javdb_web.fetch_popular_actors")
+    @patch("app.scheduler.rank_scheduler.library")
+    @patch("app.scheduler.rank_scheduler.destroy_session")
+    @patch("app.scheduler.rank_scheduler.create_session")
+    def test_sync_ranks_falls_back_only_for_mostwanted_and_cast(
+        self, mock_create, mock_destroy, mock_library, mock_fetch, mock_save_movie, mock_save_cast
+    ):
+        fallback_50 = [
+            {"number": f"MW-{i:03d}", "title": "t", "poster": "p", "banner": "b"}
+            for i in range(50)
+        ]
+        mock_library.MOSTWANTED = "vl_mostwanted"
+        mock_library.BESTRATED = "vl_bestrated"
+        mock_library.STAR_MOSTFAV = "star_mostfav"
+        mock_library.get_top_movie.return_value = []
+        mock_library.get_top_actor.return_value = []
+        mock_library.get_mostwanted_fallback.return_value = fallback_50
+        mock_fetch.return_value = [
+            {"name": "三上悠亜", "avatar": "https://img/1.jpg"},
+            {"name": "田中檸檬", "avatar": "https://img/2.jpg"},
+        ]
+
+        fn = getattr(rank_scheduler.sync_ranks, "__wrapped__", rank_scheduler.sync_ranks)
+        res = fn(
+            rank_targets=["library-vl_mostwanted", "library-vl_bestrated", "cast-popular"],
+            javdb_web_host="https://javdb.example",
+            library_mostwanted_fallback_url="https://worker.example/mostwanted",
+            library_max_page=1,
+        )
+
+        mock_library.get_mostwanted_fallback.assert_called_once_with(
+            fallback_url="https://worker.example/mostwanted"
+        )
+        mock_fetch.assert_called_once_with("censored", base_url="https://javdb.example")
+        mock_save_movie.assert_called_once_with(fallback_50, "library-vl_mostwanted")
+        mock_save_cast.assert_called_once()
+        self.assertEqual(
+            [r["source"] for r in res["results"]],
+            ["worker_fallback", "library", "javdb_web"],
+        )
+        self.assertEqual(res["results"][1]["count"], 0)
+        self.assertFalse(res["results"][1]["saved"])
+
+    @patch("app.scheduler.rank_scheduler.save_top_cast", return_value={"saved": True, "count": 1, "message": "ok"})
+    @patch("app.scheduler.rank_scheduler.save_top_movie", return_value={"saved": True, "count": 1, "message": "ok"})
+    @patch("app.scheduler.rank_scheduler.javdb_web.fetch_popular_actors")
+    @patch("app.scheduler.rank_scheduler.library")
+    @patch("app.scheduler.rank_scheduler.destroy_session")
+    @patch("app.scheduler.rank_scheduler.create_session")
+    def test_sync_ranks_falls_back_when_library_crawler_raises(
+        self, mock_create, mock_destroy, mock_library, mock_fetch, mock_save_movie, mock_save_cast
+    ):
+        mock_library.MOSTWANTED = "vl_mostwanted"
+        mock_library.BESTRATED = "vl_bestrated"
+        mock_library.STAR_MOSTFAV = "star_mostfav"
+        mock_library.get_top_movie.side_effect = RuntimeError("TRAWL timeout")
+        mock_library.get_top_actor.side_effect = RuntimeError("TRAWL timeout")
+        mock_library.get_mostwanted_fallback.return_value = [
+            {"number": "MW-001", "title": "t", "poster": "p", "banner": "b"}
+        ]
+        mock_fetch.return_value = [{"name": "三上悠亜", "avatar": "https://img/1.jpg"}]
+
+        fn = getattr(rank_scheduler.sync_ranks, "__wrapped__", rank_scheduler.sync_ranks)
+        res = fn(
+            rank_targets=["library-vl_mostwanted", "library-vl_bestrated", "cast-popular"],
+            library_max_page=1,
+        )
+
+        mock_library.get_mostwanted_fallback.assert_called_once_with(fallback_url=None)
+        mock_fetch.assert_called_once_with("censored", base_url=None)
+        self.assertEqual(
+            [r["source"] for r in res["results"]],
+            ["worker_fallback", "library", "javdb_web"],
+        )
+        self.assertEqual(mock_save_movie.call_count, 1)
+        self.assertEqual(mock_save_cast.call_count, 1)
 
 
 if __name__ == "__main__":

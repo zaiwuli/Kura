@@ -18,7 +18,7 @@ import {
 import { Input } from '@/components/ui/input'
 
 const formScheme = z.object({
-  FLARE_SOLVERR_URL: z.string(),
+  TRAWL_URL: z.string(),
   PROXY: z.string(),
 })
 
@@ -27,7 +27,7 @@ const CONFIG_KEY = 'SystemConfig'
 const CONFIG_QUERY_KEY = [CONFIG_KEY] as const
 
 const DEFAULT_VALUES: formValues = {
-  FLARE_SOLVERR_URL: '',
+  TRAWL_URL: '',
   PROXY: '',
 }
 
@@ -62,7 +62,7 @@ export function SystemConfigForm() {
   useEffect(() => {
     if (data) {
       form.reset({
-        FLARE_SOLVERR_URL: String(data.FLARE_SOLVERR_URL ?? ''),
+        TRAWL_URL: String(data.TRAWL_URL ?? ''),
         PROXY: String(data.PROXY ?? ''),
       })
     }
@@ -76,12 +76,12 @@ export function SystemConfigForm() {
       >
         <FormField
           control={form.control}
-          name='FLARE_SOLVERR_URL'
+          name='TRAWL_URL'
           render={({ field }) => (
             <FormItem>
-              <FormLabel>FlareSolverr</FormLabel>
+              <FormLabel>TRAWL</FormLabel>
               <FormControl>
-                <Input placeholder='输入 FlareSolverr 地址' {...field} />
+                <Input placeholder='输入 TRAWL 地址' {...field} />
               </FormControl>
               <FormMessage />
             </FormItem>
